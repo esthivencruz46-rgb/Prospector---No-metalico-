@@ -13,6 +13,7 @@ esquema que MineLINK: frontend en Vercel, backend en Render).
 """
 
 import os
+from urllib.parse import quote
 
 
 def _cargar_env_local() -> None:
@@ -275,6 +276,57 @@ def supermaduras_foto(archivo: str):
     if not ruta:
         raise HTTPException(404, "No existe esa foto")
     return FileResponse(ruta, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800"})
+
+
+# ---------------------------------------------------------------- BIBLIOTECA DE BOLETINES (29/11/2026)
+@app.get("/biblioteca/estado")
+def biblioteca_estado():
+    """Boletines leídos e indexados (la carpeta se revisa sola: lo nuevo se lee al llegar)."""
+    import biblioteca
+    return biblioteca.estado()
+
+
+@app.post("/biblioteca/revisar")
+def biblioteca_revisar():
+    """Revisar la carpeta «boletines» ahora (indexa en segundo plano lo nuevo o cambiado)."""
+    import biblioteca
+    if not biblioteca.CARPETA.is_dir():
+        raise HTTPException(404, "La biblioteca funciona en la laptop, donde está la carpeta «boletines».")
+    return biblioteca.revisar(forzar=True)
+
+
+@app.get("/biblioteca/buscar")
+def biblioteca_buscar(q: str, todas: bool = False, boletin: str | None = None, limite: int = 80):
+    """Conjunto de palabras o frases separadas por comas → páginas de los boletines que las mencionan (con sinónimos
+    geológicos), unidades nombradas y palabras relacionadas."""
+    import biblioteca
+    if not q.strip() or len(q) > 400:
+        raise HTTPException(422, "Escribe una o más palabras (máx. 400 caracteres).")
+    try:
+        return biblioteca.buscar(q, todas=todas, limite=max(1, min(limite, 200)), boletin=boletin)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.get("/biblioteca/catalogo")
+def biblioteca_catalogo(refrescar: bool = False):
+    """Todos los boletines de GEOCATMIN: los descargados y los que faltan, priorizados."""
+    import biblioteca
+    try:
+        return biblioteca.catalogo(refrescar=refrescar)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"No se pudo armar el catálogo ({type(e).__name__}).") from e
+
+
+@app.get("/biblioteca/pdf/{archivo}")
+def biblioteca_pdf(archivo: str):
+    """El PDF del boletín (para abrirlo en la página exacta con #page=N)."""
+    import biblioteca
+    from fastapi.responses import FileResponse
+    ruta = biblioteca.ruta_pdf(archivo)
+    if not ruta:
+        raise HTTPException(404, "No existe ese boletín en la carpeta")
+    return FileResponse(ruta, media_type="application/pdf", headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(archivo)}"})
 
 
 @app.get("/supermaduras/celda/{codigo}")

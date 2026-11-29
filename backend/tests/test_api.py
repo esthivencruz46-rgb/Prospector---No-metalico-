@@ -1025,3 +1025,38 @@ def test_informe_unidades_elegidas():
     png = informe.unidades({"tipo": "unidades", "celda": celda, "unidades": uds, "lamina": "01", "total": "01"})
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 50000
     assert TestClient(app).post("/lamina", json={"tipo": "unidades", "celda": celda, "unidades": uds}).status_code == 200
+
+
+def test_biblioteca_lee_sola_y_busca_con_sinonimos(tmp_path, monkeypatch):
+    """(29/11/2026) Un PDF guardado en la carpeta se lee solo e indexa por página; la búsqueda por conjunto de palabras
+    usa sinónimos y plural, da la página, las unidades nombradas y palabras relacionadas; un PDF borrado sale del índice."""
+    import fitz
+    import biblioteca as b
+    carpeta = tmp_path / "boletines"
+    carpeta.mkdir()
+    monkeypatch.setattr(b, "CARPETA", carpeta)
+    monkeypatch.setattr(b, "DB", tmp_path / "bib.sqlite")
+    b._estado.update(estado="sin_revisar", ultima_revision=0.0)
+    doc = fitz.open()
+    textos = ["Introducción general del cuadrángulo.",
+              "La Formación Chimú consiste de ortocuarcitas blancas de grano medio, muy puras, en bancos potentes.",
+              "Arenas silíceas blanquecinas de la Formación Farrat; muestra 15G-RNM-110 con SiO2 95,27 % y Fe2O3 0,09 %.",
+              "Calizas grises de la Formación Santa con niveles de lutitas."]
+    for t in textos * 3:   # 12 páginas: el vocabulario necesita palabras repetidas
+        doc.new_page().insert_text((50, 72), t, fontsize=9)
+    doc.save(carpeta / "A-031-Boletin_Prueba.pdf")
+    b.revisar(forzar=True, esperar=True)
+    e = b.estado()
+    assert e["n_boletines"] == 1 and e["n_paginas"] == 12 and e["boletines"][0]["codigo"] == "31-A"
+    r = b.buscar("arena cuarzosa, blanca", todas=True)
+    assert r["total_paginas"] == 3 and {x["pagina"] for x in r["resultados"]} == {3, 7, 11}   # «arenas silíceas blanquecinas»
+    assert "Formación Farrat" in r["resultados"][0]["unidades"]
+    r2 = b.buscar("cuarcita")
+    assert {x["pagina"] for x in r2["resultados"]} == {2, 6, 10}                               # ortocuarcitas (sinónimo)
+    r3 = b.buscar("SiO2")
+    assert r3["total_paginas"] == 3 and "«SiO2»" in r3["resultados"][0]["fragmento"]
+    assert b.ruta_pdf("../secreto.pdf") is None and b.ruta_pdf("A-031-Boletin_Prueba.pdf") is not None
+    assert b.codigo_de("B-033-Estudio.pdf") == "33-B" and b.codigo_de("A044-Boletin_Mala.PDF") == "44-A"
+    (carpeta / "A-031-Boletin_Prueba.pdf").unlink()
+    b.revisar(forzar=True, esperar=True)
+    assert b.estado()["n_boletines"] == 0 and b.buscar("cuarcita")["total_paginas"] == 0

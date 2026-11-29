@@ -22,3 +22,4 @@ revision_informe/
 /*.xlsx
 /*.docx
 boletines_fotos/
+backend/datos/biblioteca.sqlite

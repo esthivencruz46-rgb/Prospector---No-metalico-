@@ -1246,3 +1246,29 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .cat-p.turquesa i, .barra-prio .turquesa { background: #14b8a6; }
 .cat-p.violeta i, .barra-prio .violeta { background: #a855f7; }
 .nota-restr { display: block; margin: 4px 0 2px; color: var(--suave); font-size: 11.5px; border-left: 2px solid #14b8a6; padding-left: 6px; }
+/* (29/11/2026) Biblioteca de boletines */
+.panel-biblio { border-color: rgba(192, 138, 74, .55); }
+.panel-biblio .seg-sm button.on { background: rgba(192, 138, 74, .2); border-color: rgba(192, 138, 74, .6); color: #f5e1c4; }
+.busca-bib { display: flex; gap: 6px; }
+.busca-bib input { flex: 1; min-width: 0; }
+.fila-bib { display: flex; gap: 6px; align-items: center; }
+.leyendo { color: #e9c99c; }
+.chips-bib { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.chips-bib small { color: var(--suave); font-size: 11.5px; margin-right: 2px; }
+.chip-bib { padding: 2px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--linea, #2a3542); background: transparent; color: inherit; cursor: pointer; }
+.chip-bib i { font-style: normal; opacity: .65; font-family: var(--mono, monospace); font-size: 11px; }
+.chip-bib.rel { border-color: rgba(192, 138, 74, .5); }
+.chip-bib.uni { border-color: rgba(90, 169, 230, .5); }
+.chip-bib.on { background: rgba(192, 138, 74, .22); }
+.lista-bib { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.lista-bib li { padding: 7px 9px; border: 1px solid var(--linea, #2a3542); border-radius: 8px; display: flex; flex-direction: column; gap: 2px; }
+.lista-bib li .fila-q { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.lista-bib li .fila-q b { font-family: var(--mono, monospace); font-size: 12.5px; }
+.lista-bib li a { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
+.tit-bib { color: var(--suave); font-size: 11.5px; }
+.frag-bib { margin: 2px 0; font-size: 12.5px; line-height: 1.45; }
+.frag-bib mark { background: rgba(233, 201, 156, .28); color: #fde7c4; padding: 0 2px; border-radius: 3px; }
+.meta-bib { display: flex; flex-wrap: wrap; gap: 4px; }
+.con-bib, .uni-bib { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--linea, #2a3542); }
+.uni-bib { border-color: rgba(90, 169, 230, .45); color: #bcdcf5; }
+.panel-biblio .cab-pet b { color: #e9c99c; }

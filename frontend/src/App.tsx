@@ -15,10 +15,11 @@ import CortesS2, { type CapaCorte, type FocoCorte } from "./CortesS2";
 import { aplicarCortes, capasConCorte, conNdviBsi, siliceLimpiaPorUnidad, type ResultadoUnidad, cortesDe, cortesGuardados, guardarCortes, mismosCortes, recalculable, sinCapasViejas } from "./cortes";
 import PanelPetitorio, { usePetitorio } from "./Petitorio";
 import Ranking, { type CeldaCalor } from "./Ranking";
+import Biblioteca from "./Biblioteca";
 import Supermaduras, { SupermadurasCelda } from "./Supermaduras";
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import {
-  Bell, BookOpen, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
+  Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
   CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, PanelLeftOpen, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
 import { componerPrioridadSilice, mascaraZonas, type PrioridadLibre } from "./prioridadLibre";
 import {
@@ -370,6 +371,7 @@ export default function App() {
   const [rankingMapa, setRankingMapa] = useState<CeldaCalor[]>([]);
   // unidades supermaduras (informe de boletines): mismo mecanismo que el ranking (mapa de calor = capa del barrido)
   const [verSuper, setVerSuper] = useState(false);
+  const [verBiblio, setVerBiblio] = useState(false);   // biblioteca de boletines (lectura automática y búsqueda)
   const [superMapa, setSuperMapa] = useState<CeldaCalor[]>([]);
   const [superUnidad, setSuperUnidad] = useState<string | null>(null);
   const petitorioMapa = useMemo(() => (verPetitorio && pet.activo ? { activo: pet.eligiendo, celdas: pet.activo.cuadriculas } : undefined),
@@ -2485,6 +2487,7 @@ export default function App() {
           }} />
       )}
 
+      {verBiblio && <Biblioteca onCerrar={() => setVerBiblio(false)} />}
       {verSuper && (
         <Supermaduras onCerrar={() => setVerSuper(false)} onMapa={setSuperMapa} unidadInicial={superUnidad}
           onIr={(codigo) => {
@@ -2613,10 +2616,13 @@ export default function App() {
         </button>
         <button title="Ranking nacional: cuadrículas con geología silícea libre y utilizable" aria-label="Ranking nacional"
           className={verRanking ? "activo" : ""}
-          onClick={() => { setVerRanking((v) => !v); setVerSuper(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><Trophy size={20} /></button>
+          onClick={() => { setVerRanking((v) => !v); setVerSuper(false); setVerBiblio(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><Trophy size={20} /></button>
         <button title="Unidades supermaduras: arenas y areniscas casi solo de cuarzo (51 boletines de INGEMMET)" aria-label="Unidades supermaduras"
           className={verSuper ? "activo" : ""}
-          onClick={() => { setVerSuper((v) => !v); setSuperUnidad(null); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><Gem size={20} /></button>
+          onClick={() => { setVerSuper((v) => !v); setSuperUnidad(null); setVerBiblio(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><Gem size={20} /></button>
+        <button title="Biblioteca de boletines: búsqueda por palabras en todos los PDF y boletines por descargar" aria-label="Biblioteca de boletines"
+          className={verBiblio ? "activo" : ""}
+          onClick={() => { setVerBiblio((v) => !v); setVerSuper(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><BookText size={20} /></button>
         <button title="Barrido de una región: puntúa muchas cuadrículas a la vez" aria-label="Barrido de región" className={verBarrido ? "secundario activo-barrido" : "secundario"}
           onClick={() => { setVerBarrido((v) => !v); setVerSuper(false); setVerCapas(false); }}><Radar size={20} /></button>
         <button title="Ruta por carretera: toca un punto del mapa" aria-label="Ruta por carretera" className={modoRuta ? "activo-ruta" : ""}
