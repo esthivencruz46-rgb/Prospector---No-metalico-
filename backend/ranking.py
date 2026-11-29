@@ -220,6 +220,14 @@ def vidrio() -> list[dict]:
 _cache_desc: dict = {"firma": None, "filas": None}
 
 
+def _boletin(e: dict | None) -> dict | None:
+    """Resumen de la evidencia de los boletines para una fila del ranking (o None si no la nombran)."""
+    if not e:
+        return None
+    return {"n_paginas": e["n_paginas"], "niveles": e.get("niveles", {}), "cita": e.get("cita"),
+            "quimica": (e.get("quimica") or [])[:3], "boletines": e.get("boletines", [])}
+
+
 def descripcion() -> list[dict]:
     """POR DESCRIPCIÓN (pedido del usuario, 24/11/2026): cuadrículas ordenadas por la aptitud para vidrio flotado que
     da la DESCRIPCIÓN de INGEMMET de su mejor unidad con ≥ 0,5 km² libres y utilizables (vidrio_desc.aptitud =
@@ -227,12 +235,14 @@ def descripcion() -> list[dict]:
     → puntaje → km² libres. Una arenisca cuarzosa blanca de grano grueso intercalada con limoarcillitas pardas o
     lutitas negras baja de nivel."""
     import vidrio_desc
-    rutas = [os.path.join(DATOS, f) for f in ("censo_descripcion.json", "censo_bosque.json")]
+    rutas = [os.path.join(DATOS, f) for f in ("censo_descripcion.json", "censo_bosque.json", "evidencia_biblioteca.json")]
     firma = tuple(os.path.getmtime(r) if os.path.exists(r) else 0 for r in rutas)
     if _cache_desc["firma"] == firma and _cache_desc["filas"] is not None:
         return _cache_desc["filas"]
     celdas = _leer("censo_descripcion.json")
     bosque = _leer("censo_bosque.json")
+    # lo que dicen los BOLETINES de la biblioteca sobre la unidad (scripts/evidencia_biblioteca.py, 29/11/2026)
+    evid = _leer("evidencia_biblioteca.json")
     out = []
     for cod, v in celdas.items():
         m = v.get("mejor")
@@ -245,7 +255,8 @@ def descripcion() -> list[dict]:
                     "estratos": m["estratos"], "espesor": m["espesor"], "km2_libre": m["km2_libre"], "km2": m["km2"],
                     "km2_nivel": v.get("km2_nivel", {}), "otras": [{"unidad": x["unidad"], "nivel": x["nivel"], "puntaje": x["puntaje"],
                                                                    "km2_libre": x["km2_libre"]} for x in v.get("descripciones", [])[1:5]],
-                    "bosque_pct": b_, "selva": (b_ or 0) >= 50, "km_fabrica": round(_km(lat, lon))})
+                    "bosque_pct": b_, "selva": (b_ or 0) >= 50, "km_fabrica": round(_km(lat, lon)),
+                    "boletin": _boletin(evid.get(cod, {}).get(m["unidad"]))})
     out.sort(key=lambda f: (vidrio_desc.ORDEN_NIVEL[f["nivel"]], -f["puntaje"], -f["km2_libre"]))
     for i, f in enumerate(out, 1):
         f["puesto"] = i

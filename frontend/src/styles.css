@@ -1135,10 +1135,16 @@ details.toma.plegable.alerta { border-left-color: #fbbf24; }
 .lista-desc .estr-rk mark { padding: 0 5px; margin-right: 4px; border-radius: 3px; color: #0b1118; font-weight: 600; background: #fde68a; }
 .lista-desc .estr-rk mark.potente { background: #86efac; }
 .lista-desc .estr-rk mark.delgado { background: #fdba74; }
-.tags-rk i.nv-alta { color: #4ade80; border-color: #22c55e; }
-.tags-rk i.nv-media { color: #facc15; border-color: #eab308; }
-.tags-rk i.nv-baja { color: #fb923c; border-color: #f97316; }
-.tags-rk i.nv-no { color: #f87171; border-color: #ef4444; }
+.lista-desc .bol-rk { grid-column: 1 / -1; display: block; margin-top: 4px; padding: 5px 8px; border-left: 2px solid var(--cobre, #c08a4a); background: var(--sup-1, rgba(255,255,255,.03)); color: var(--suave); line-height: 1.45; cursor: default; }
+.lista-desc .bol-rk .eti { font-variant: small-caps; letter-spacing: .04em; color: var(--cobre, #c08a4a); font-weight: 600; }
+.lista-desc .bol-rk .cita-rk { display: block; margin-top: 3px; color: var(--texto, #e5e7eb); }
+.lista-desc .bol-rk .cita-rk i { border: 1px solid; font-style: normal; font-size: 10.5px; font-weight: 600; padding: 0 5px; border-radius: 3px; margin-right: 2px; }
+.lista-desc .bol-rk a { color: var(--acento, #5aa9e6); text-decoration: none; font-family: "JetBrains Mono", monospace; font-size: 10.5px; }
+.lista-desc .bol-rk .quim-rk { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 3px; }
+.tags-rk i.nv-alta, .cita-rk i.nv-alta { color: #4ade80; border-color: #22c55e; }
+.tags-rk i.nv-media, .cita-rk i.nv-media { color: #facc15; border-color: #eab308; }
+.tags-rk i.nv-baja, .cita-rk i.nv-baja { color: #fb923c; border-color: #f97316; }
+.tags-rk i.nv-no, .cita-rk i.nv-no { color: #f87171; border-color: #ef4444; }
 
 
 /* ---- zonas resaltadas en el mapa (aptas para vidrio) y geología más transparente ---- */

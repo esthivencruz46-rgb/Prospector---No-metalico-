@@ -30,6 +30,13 @@ export interface FilaDesc {
   a_favor: string[]; en_contra: string[]; estratos: AptitudVidrio["estratos"]; espesor: string | null; km2_libre: number; km2: number;
   km2_nivel: Partial<Record<AptitudVidrio["nivel"], number>>; otras: { unidad: string; nivel: AptitudVidrio["nivel"]; puntaje: number; km2_libre: number }[];
   bosque_pct: number | null; selva: boolean; km_fabrica: number; puesto: number;
+  /** Lo que dicen los BOLETINES de la biblioteca sobre la unidad (texto y OCR; scripts/evidencia_biblioteca.py). */
+  boletin?: BoletinEvid | null;
+}
+export interface CitaBoletin { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean; nivel: AptitudVidrio["nivel"]; puntaje: number; a_favor: string[]; en_contra: string[] }
+export interface BoletinEvid {
+  n_paginas: number; niveles: Partial<Record<AptitudVidrio["nivel"], number>>; cita: CitaBoletin | null; boletines: string[];
+  quimica: { SiO2: number; Fe2O3: number | null; codigo: string; archivo: string; pagina: number; ocr: boolean }[];
 }
 interface Datos {
   total: number; con_tipos: boolean; con_supermaduras?: boolean; con_vidrio?: boolean; vidrio?: FilaVidrio[];
@@ -52,6 +59,7 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
   const [nivelMin, setNivelMin] = useState<"alta" | "media" | "baja" | "todas">("alta");
   const [soloSinMezcla, setSoloSinMezcla] = useState(false);
   const [soloEstrato, setSoloEstrato] = useState(false);
+  const [soloBoletin, setSoloBoletin] = useState(false);
   const [grano, setGrano] = useState<"todos" | "medio" | "medio a grueso" | "grueso">("todos");
   const [soloQuimica, setSoloQuimica] = useState(false);
   const [soloLibre, setSoloLibre] = useState(false);
@@ -99,8 +107,9 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
   const listaDesc = useMemo(() => (datos?.descripcion ?? []).filter((f) =>
     (nivelMin === "todas" || R_NIVEL[f.nivel] <= R_NIVEL[nivelMin]) && (selva === "todas" || (selva === "con") === f.selva)
     && (!dist || f.km_fabrica <= dist) && (!soloEstrato || f.estratos.length > 0)
+    && (!soloBoletin || (!!f.boletin?.cita && R_NIVEL[f.boletin.cita.nivel] <= 1))
     && (!soloSinMezcla || !aptitudVidrio(f.descripcion).tramos.some((t) => t.tono === "malo"))), // eslint-disable-line react-hooks/exhaustive-deps
-  [datos, nivelMin, selva, dist, soloEstrato, soloSinMezcla]);
+  [datos, nivelMin, selva, dist, soloEstrato, soloSinMezcla, soloBoletin]);
 
   // páginas de 100 con flechas: se recorren TODAS las cuadrículas (antes solo las 150 primeras)
   const pag = usePaginas(lista);
@@ -133,10 +142,13 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
     if (criterio === "desc") {
       const n = (v: number | null) => (v == null ? "" : String(Math.round(v * 100) / 100).replace(".", ","));
       const q = (t: string) => `"${(t ?? "").replace(/"/g, "'")}"`;
-      const cab = "puesto;cuadricula;aptitud;puntaje;unidad;roca;km2_libres_utilizables;km2_unidad;a_favor;en_contra;estratos;espesor_unidad;selva;km_fabrica;carta;descripcion_INGEMMET";
+      const cab = "puesto;cuadricula;aptitud;puntaje;unidad;roca;km2_libres_utilizables;km2_unidad;a_favor;en_contra;estratos;espesor_unidad;selva;km_fabrica;carta;descripcion_INGEMMET;paginas_en_boletines;boletin_aptitud;boletin_cita;boletin_referencia;boletin_quimica";
       const filas = listaDesc.map((f, i) => [i + 1, f.codigo, NIVEL_TEXTO[f.nivel], f.puntaje, q(f.unidad), f.roca ?? "", n(f.km2_libre), n(f.km2),
         q(f.a_favor.slice(1).join(" · ")), q(f.en_contra.join(" · ")), q(f.estratos.map((e) => e.texto).join(" · ")), f.espesor ?? "",
-        f.selva ? "sí" : "no", f.km_fabrica, f.carta === "50K" ? "1:50 000" : "1:100 000", q(f.descripcion)].join(";"));
+        f.selva ? "sí" : "no", f.km_fabrica, f.carta === "50K" ? "1:50 000" : "1:100 000", q(f.descripcion),
+        f.boletin?.n_paginas ?? 0, f.boletin?.cita ? NIVEL_TEXTO[f.boletin.cita.nivel] : "", q(f.boletin?.cita?.texto ?? ""),
+        f.boletin?.cita ? `${f.boletin.cita.codigo} p. ${f.boletin.cita.pagina}${f.boletin.cita.ocr ? " (OCR)" : ""}` : "",
+        q((f.boletin?.quimica ?? []).map((x) => `SiO2 ${x.SiO2}${x.Fe2O3 != null ? ` Fe2O3 ${x.Fe2O3}` : ""} (${x.codigo} p. ${x.pagina})`).join(" · "))].join(";"));
       void guardarArchivo(new Blob(["\ufeff" + [cab, ...filas].join("\r\n")], { type: "text/csv" }), "ranking_por_descripcion_vidrio.csv");
       return;
     }
@@ -238,6 +250,8 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
                   Solo sin rocas finas intercaladas (sin limolitas, lutitas, limoarcillitas…)</label>
                 <label className="exactas-rk"><input type="checkbox" checked={soloEstrato} onChange={(e) => setSoloEstrato(e.target.checked)} />
                   Solo si la descripción indica el estrato</label>
+                <label className="exactas-rk"><input type="checkbox" checked={soloBoletin} onChange={(e) => setSoloBoletin(e.target.checked)} />
+                  Solo si un boletín la describe apta o media para vidrio</label>
               </div>
               <div className="resumen-rk">
                 <span><b>{listaDesc.length.toLocaleString("es-PE")}</b><small>cuadrículas</small></span>
@@ -264,6 +278,7 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
                       {f.estratos.length > 0
                         ? <small className="estr-rk">Estrato: {f.estratos.map((e, k) => <mark key={k} className={e.tipo}>{e.texto}</mark>)}{f.espesor ? ` · unidad ≈ ${f.espesor}` : ""}</small>
                         : <small className="estr-rk sin">Estrato: no lo indica{f.espesor ? ` · unidad ≈ ${f.espesor}` : ""}</small>}
+                      {f.boletin && <EvidenciaBoletin b={f.boletin} />}
                     </li>
                   );
                 })}
@@ -335,5 +350,34 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
         </>
       )}
     </div>
+  );
+}
+
+
+/** Lo que dicen los boletines de la unidad: mejor cita (con su aptitud, boletín y página), conteo de párrafos por
+ *  aptitud y química citada cerca de la unidad. El PDF se abre en la página (solo en la laptop: biblioteca local). */
+function EvidenciaBoletin({ b }: { b: BoletinEvid }) {
+  const c = b.cita;
+  const pdf = (archivo: string, pagina: number) => `${API_URL}/biblioteca/pdf/${encodeURIComponent(archivo)}#page=${pagina}`;
+  const n = b.niveles;
+  return (
+    <small className="bol-rk" onClick={(e) => e.stopPropagation()}>
+      <span className="eti">Boletines</span> {b.n_paginas} {b.n_paginas === 1 ? "página la nombra" : "páginas la nombran"}
+      {" "}({(["alta", "media", "baja", "no"] as const).filter((k) => n[k]).map((k) => `${n[k]} ${NIVEL_TEXTO[k].toLowerCase()}`).join(" · ")})
+      {c && (
+        <span className="cita-rk">
+          <i className={`nv-${c.nivel}`}>{NIVEL_TEXTO[c.nivel]}</i>{" "}
+          «{c.texto.length > 280 ? c.texto.slice(0, 280) + "…" : c.texto}»{" "}
+          <a href={pdf(c.archivo, c.pagina)} target="_blank" rel="noreferrer">{c.codigo} p. {c.pagina}</a>
+          {c.ocr && <span className="ocr-bib">leído de imagen · OCR</span>}
+        </span>
+      )}
+      {b.quimica.length > 0 && (
+        <span className="quim-rk"><FlaskConical size={10} /> {b.quimica.map((q, k) => (
+          <a key={k} href={pdf(q.archivo, q.pagina)} target="_blank" rel="noreferrer" title="Química citada cerca de la unidad en el boletín: revisar en el PDF">
+            SiO₂ {q.SiO2}{q.Fe2O3 != null ? ` · Fe₂O₃ ${q.Fe2O3}` : ""} ({q.codigo} p. {q.pagina}{q.ocr ? ", OCR" : ""})</a>
+        ))}</span>
+      )}
+    </small>
   );
 }
