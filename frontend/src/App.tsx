@@ -1507,6 +1507,11 @@ export default function App() {
     return (formacionSel.palabras ?? []).every((w) => txt.includes(w));
   }), [res, formacionSel]);
 
+  // EN EL MAPA solo la geología elegida en «Unidades en la Prioridad» (pedido del usuario, 29/11/2026: «cuando le doy
+  // clic a la geología específica que aparezca y si no, que desaparezca»); la lista de zonas las sigue mostrando todas
+  const afloramientosMapa = useMemo(() => (res && !res.soloSatelite
+    ? afloramientosVisibles.filter((a) => unidadesPrio.has(a.unidad)) : afloramientosVisibles), [res, afloramientosVisibles, unidadesPrio]);
+
   const vidrioPorId = useMemo(() => Object.fromEntries((res?.afloramientos ?? []).map((a) =>
     [a.id, aptitudVidrio(a.descripcion, a.litologia, a.roca_dominante)])) as Record<string, AptitudVidrio>, [res]);
   const nNoAptas = afloramientosVisibles.filter((a) => vidrioPorId[a.id]?.nivel === "no").length;
@@ -1916,7 +1921,7 @@ export default function App() {
         onCursor={(la, lo) => setCursor([la, lo])}
         petitorio={petitorioMapa}
         area={area}
-        afloramientos={afloramientosVisibles}
+        afloramientos={afloramientosMapa}
         sentinel={s2Mapa}
         opacidades={opac}
         statsPorId={statsPorId}
