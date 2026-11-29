@@ -1060,3 +1060,31 @@ def test_biblioteca_lee_sola_y_busca_con_sinonimos(tmp_path, monkeypatch):
     (carpeta / "A-031-Boletin_Prueba.pdf").unlink()
     b.revisar(forzar=True, esperar=True)
     assert b.estado()["n_boletines"] == 0 and b.buscar("cuarcita")["total_paginas"] == 0
+
+
+def test_biblioteca_lee_paginas_de_imagen_con_ocr(tmp_path, monkeypatch):
+    """(29/11/2026) Una página que es IMAGEN (escaneada) se lee con Tesseract y lo hallado sale marcado «ocr»."""
+    import fitz
+    import biblioteca as b
+    if not b.ocr_activo():
+        pytest.skip("Tesseract no instalado")
+    carpeta = tmp_path / "boletines"
+    carpeta.mkdir()
+    monkeypatch.setattr(b, "CARPETA", carpeta)
+    monkeypatch.setattr(b, "DB", tmp_path / "bib.sqlite")
+    b._estado.update(estado="sin_revisar", ultima_revision=0.0)
+    # página de texto que se convierte en imagen pura (como un escaneo)
+    tmp = fitz.open()
+    tmp.new_page().insert_text((50, 90), "Ortocuarcitas blancas de la Formacion Chimu con 98 por ciento de silice.", fontsize=14)
+    png = tmp[0].get_pixmap(dpi=200).tobytes("png")
+    doc = fitz.open()
+    doc.new_page().insert_text((50, 72), "Pagina con texto normal sobre calizas grises de la Formacion Santa, en capas delgadas.", fontsize=11)
+    pg = doc.new_page()
+    pg.insert_image(pg.rect, stream=png)
+    doc.save(carpeta / "A-031-Escaneado.pdf")
+    b.revisar(forzar=True, esperar=True)
+    e = b.estado()
+    assert e["boletines"][0]["ocr"] == 1 and e["n_sin_texto"] == 0
+    r = b.buscar("ortocuarcitas")
+    assert r["total_paginas"] == 1 and r["resultados"][0]["pagina"] == 2 and r["resultados"][0]["ocr"] is True
+    assert b.buscar("calizas")["resultados"][0]["ocr"] is False

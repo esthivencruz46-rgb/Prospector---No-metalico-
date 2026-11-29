@@ -4,8 +4,8 @@ conjunto de palabras y que me dé lo relacionado», para cualquier materia prima
 - LECTURA AUTOMÁTICA: cada PDF que el usuario guarde en la carpeta `boletines/` se lee UNA sola vez (capa de texto
   del PDF con PyMuPDF, ~0,6 s por boletín) y queda en un índice SQLite FTS5 por página (`datos/biblioteca.sqlite`).
   La carpeta se revisa sola (como máximo cada 60 s, cuando la app consulta la biblioteca): lo nuevo se indexa, lo
-  cambiado se reindexa y lo borrado se quita. Las páginas escaneadas sin texto se cuentan aparte (OCR opcional con
-  Tesseract, `BIBLIOTECA_OCR=tesseract`; OCRia-nano NO: su licencia prohíbe el uso comercial en empresas grandes).
+  cambiado se reindexa y lo borrado se quita. Las páginas escaneadas y las tablas o gráficos pegados como imagen se leen
+  con OCR Tesseract (ver «OCR» abajo; OCRia-nano NO: su licencia prohíbe el uso comercial en empresas grandes).
 - DESCARGA: NO es automática. El repositorio de INGEMMET tiene protección anti-bots (Anubis) y no se elude. El
   catálogo (`catalogo()`) lista TODOS los boletines del índice espacial de GEOCATMIN (SERV_BOLETINES), marca los que
   ya están en la carpeta y prioriza los que faltan por la geología silícea A/B de su área (censo) y la distancia a la
@@ -22,7 +22,9 @@ import json
 import math
 import os
 import re
+import shutil
 import sqlite3
+import subprocess
 import threading
 import time
 import unicodedata
@@ -143,10 +145,16 @@ def _fts(variantes: list[str]) -> str:
 def _conexion() -> sqlite3.Connection:
     DB.parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(DB, timeout=30, check_same_thread=False)
+    cols = [r[1] for r in c.execute("PRAGMA table_info(boletines)")]
+    if cols and "ocr" not in cols:      # índice anterior al OCR (29/11/2026): se rehace entero
+        for t in ("boletines", "paginas", "vocab"):
+            c.execute(f"DROP TABLE IF EXISTS {t}")
     c.execute("""CREATE TABLE IF NOT EXISTS boletines (archivo TEXT PRIMARY KEY, codigo TEXT, titulo TEXT, paginas INT,
-                 sin_texto INT, tam INT, mtime REAL, indexado TEXT, segundos REAL)""")
+                 sin_texto INT, tam INT, mtime REAL, indexado TEXT, segundos REAL, ocr INT, motor TEXT)""")
+    # origen: «texto» (capa del PDF) · «ocr» (página escaneada) · «texto+ocr» (texto + lo leído en sus imágenes,
+    # después del separador SEP_OCR)
     c.execute("""CREATE VIRTUAL TABLE IF NOT EXISTS paginas USING fts5(archivo UNINDEXED, pagina UNINDEXED, texto,
-                 tokenize = "unicode61 remove_diacritics 2")""")
+                 origen UNINDEXED, tokenize = "unicode61 remove_diacritics 2")""")
     c.execute("CREATE TABLE IF NOT EXISTS vocab (palabra TEXT PRIMARY KEY, df INT)")
     c.execute("CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor TEXT)")
     return c
@@ -158,7 +166,11 @@ def codigo_de(nombre: str) -> str | None:
     return f"{int(m.group(2))}-{m.group(1)}" if m else None
 
 
-def _titulo_de(nombre: str) -> str:
+def _titulo_de(nombre: str, primera: str = "") -> str:
+    if not codigo_de(nombre):      # tesis, informes…: el título entre comillas de la carátula, si lo hay
+        m = re.search(r"[“\"]([^”\"]{15,220})[”\"]", primera)
+        if m:
+            return re.sub(r"\s+", " ", m.group(1)).strip()
     t = re.sub(r"\.pdf$", "", nombre, flags=re.I)
     t = re.sub(r"^[ABCD]-?\d{1,3}-?", "", t)
     return re.sub(r"[_]+", " ", t).replace("Boletin-", "").replace("Boletin ", "").strip(" -")
@@ -175,32 +187,110 @@ def _pdfs() -> list[Path]:
     return out
 
 
-def _ocr(pagina) -> str:
-    if os.environ.get("BIBLIOTECA_OCR", "").lower() != "tesseract":
-        return ""
+# ---------------------------------------------------------------- OCR (29/11/2026)
+# Páginas que son IMAGEN (escaneadas) y tablas o gráficos pegados como imagen dentro de páginas con texto se leen con
+# TESSERACT (libre, sin restricción comercial). Medido el 29/11/2026: en 40 páginas de boletines pasadas a imagen
+# recupera 95,8 % de las palabras (OCRia-nano 97,7 %); en la tesis de la cantera Santa Rosa (221 págs) 98,3 % vs
+# 99,3 %, y con 4 procesos a la vez es MÁS RÁPIDO (0,31 vs 0,56 s/pág). OCRia-nano no se usa: su licencia prohíbe el
+# uso comercial en empresas grandes. `BIBLIOTECA_OCR=no` lo apaga; `TESSERACT_EXE` indica dónde está.
+TESSERACT = next((x for x in (os.environ.get("TESSERACT_EXE"), shutil.which("tesseract"),
+                              r"C:\Program Files\Tesseract-OCR\tesseract.exe") if x and Path(x).is_file()), None)
+OCR_HILOS = 4
+OCR_DPI = 250
+OCR_AREA_MIN = 0.10      # una imagen dentro de una página con texto se lee si ocupa ≥ 10 % de la página
+SEP_OCR = "\f"          # en las páginas «texto+ocr», lo leído de sus imágenes va después de este separador
+
+
+def ocr_activo() -> bool:
+    return bool(TESSERACT) and os.environ.get("BIBLIOTECA_OCR", "tesseract").lower() not in ("no", "0", "off")
+
+
+def _tesseract(png: bytes) -> str:
+    """Texto de una imagen PNG con Tesseract en español (por stdin/stdout, sin archivos temporales)."""
     try:
-        return pagina.get_textpage_ocr(language="spa", dpi=200, full=True).extractText()
-    except Exception:  # noqa: BLE001  (Tesseract no instalado)
+        r = subprocess.run([TESSERACT, "stdin", "stdout", "-l", "spa", "--psm", "3"], input=png,
+                           capture_output=True, timeout=180)
+        return r.stdout.decode("utf-8", errors="ignore")
+    except Exception:  # noqa: BLE001
         return ""
+
+
+def _limpiar_ocr(t: str) -> str:
+    """Quita la «basura» que el OCR saca de mapas y fotos: deja las líneas donde la mayoría de los tokens son palabras
+    (con vocal) o cifras."""
+    buenas = []
+    for linea in t.splitlines():
+        toks = linea.split()
+        if not toks:
+            continue
+        ok = sum(1 for w in toks if re.fullmatch(r"[\d.,%()+-]+", w) or
+                 (len(re.sub(r"\W", "", w)) >= 3 and re.search(r"[aeiouáéíóú]", w, flags=re.I)))
+        if ok / len(toks) >= 0.6 and len("".join(toks)) >= 6:
+            buenas.append(linea.strip())
+    return corregir_formulas("\n".join(buenas))
+
+
+# Tesseract lee la «O» de los óxidos como cero (Si02, Fe203, Al203, Ca0…): sin esto, buscar «SiO2» no hallaba las
+# tablas de química leídas de imagen (medido el 29/11/2026: 49 páginas OCR con «Si02», 24 con «Fe203»).
+_FORMULAS = {"si02": "SiO2", "fe203": "Fe2O3", "al203": "Al2O3", "ti02": "TiO2", "ca0": "CaO", "mg0": "MgO",
+             "k20": "K2O", "na20": "Na2O", "mn0": "MnO", "p205": "P2O5", "fe0": "FeO", "cr203": "Cr2O3", "s03": "SO3"}
+_RE_FORMULAS = re.compile(r"\b(" + "|".join(_FORMULAS) + r")\b", re.I)
+
+
+def corregir_formulas(t: str) -> str:
+    return _RE_FORMULAS.sub(lambda m: _FORMULAS[m.group(1).lower()], t)
+
+
+def _trabajos_ocr(doc) -> list[tuple[int, str, bytes]]:
+    """(índice de página, «pagina»|«imagen», PNG) de lo que hay que leer por OCR."""
+    import fitz
+    out = []
+    for i, pag in enumerate(doc):
+        if len(pag.get_text().strip()) < MIN_TEXTO:
+            out.append((i, "pagina", pag.get_pixmap(dpi=OCR_DPI).tobytes("png")))
+            continue
+        area = abs(pag.rect)
+        vistos: list = []
+        for info in pag.get_image_info():
+            r = fitz.Rect(info["bbox"]) & pag.rect
+            if r.is_empty or abs(r) < OCR_AREA_MIN * area or any(abs(r & v) > 0.8 * abs(r) for v in vistos):
+                continue
+            vistos.append(r)
+            out.append((i, "imagen", pag.get_pixmap(dpi=OCR_DPI, clip=r).tobytes("png")))
+    return out
 
 
 def _indexar_uno(c: sqlite3.Connection, p: Path) -> None:
     import fitz
+    from concurrent.futures import ThreadPoolExecutor
     t0 = time.time()
     doc = fitz.open(p)
-    filas, sin = [], 0
-    for i, pag in enumerate(doc):
-        txt = pag.get_text()
-        if len(txt.strip()) < MIN_TEXTO:
-            txt = _ocr(pag) or txt
-            if len(txt.strip()) < MIN_TEXTO:
-                sin += 1
-        filas.append((p.name, i + 1, txt))
+    textos = [corregir_formulas(pag.get_text()) for pag in doc]
+    origen = ["texto"] * len(doc)
+    if ocr_activo():
+        trabajos = _trabajos_ocr(doc)
+        with ThreadPoolExecutor(OCR_HILOS) as ex:
+            leidos = list(ex.map(lambda t: _limpiar_ocr(_tesseract(t[2])), trabajos))
+        extra: dict[int, list[str]] = {}
+        for (i, tipo, _), txt in zip(trabajos, leidos):
+            if len(txt) < 20:
+                continue
+            if tipo == "pagina":
+                textos[i], origen[i] = txt, "ocr"
+            else:
+                extra.setdefault(i, []).append(txt)
+        for i, xs in extra.items():
+            textos[i] += SEP_OCR + "\n".join(xs)
+            origen[i] = "texto+ocr"
+    n_ocr = sum(o != "texto" for o in origen)
+    sin = sum(1 for t in textos if len(t.strip()) < MIN_TEXTO)
     st = p.stat()
     c.execute("DELETE FROM paginas WHERE archivo = ?", (p.name,))
-    c.executemany("INSERT INTO paginas (archivo, pagina, texto) VALUES (?, ?, ?)", filas)
-    c.execute("INSERT OR REPLACE INTO boletines VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), ?)",
-              (p.name, codigo_de(p.name), _titulo_de(p.name), len(doc), sin, st.st_size, st.st_mtime, round(time.time() - t0, 2)))
+    c.executemany("INSERT INTO paginas (archivo, pagina, texto, origen) VALUES (?, ?, ?, ?)",
+                  [(p.name, i + 1, t, o) for i, (t, o) in enumerate(zip(textos, origen))])
+    c.execute("INSERT OR REPLACE INTO boletines VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, ?, ?)",
+              (p.name, codigo_de(p.name), _titulo_de(p.name, textos[0] if textos else ""), len(doc), sin, st.st_size,
+               st.st_mtime, round(time.time() - t0, 2), n_ocr, "tesseract" if ocr_activo() else None))
     c.commit()
 
 
@@ -270,15 +360,16 @@ def estado() -> dict:
     if disponible:
         revisar()
     c = _conexion()
-    filas = c.execute("SELECT archivo, codigo, titulo, paginas, sin_texto, indexado, segundos FROM boletines ORDER BY codigo").fetchall()
+    filas = c.execute("SELECT archivo, codigo, titulo, paginas, sin_texto, indexado, segundos, ocr FROM boletines ORDER BY codigo").fetchall()
     c.close()
     with _candado:
         e = dict(_estado)
     return {
         "disponible": disponible, "carpeta": str(CARPETA), **e,
         "n_boletines": len(filas), "n_paginas": sum(f[3] or 0 for f in filas), "n_sin_texto": sum(f[4] or 0 for f in filas),
-        "boletines": [{"archivo": a, "codigo": cod, "titulo": t, "paginas": n, "sin_texto": s, "indexado": ix, "segundos": sg}
-                      for a, cod, t, n, s, ix, sg in filas],
+        "n_ocr": sum(f[7] or 0 for f in filas), "ocr": "Tesseract" if ocr_activo() else None,
+        "boletines": [{"archivo": a, "codigo": cod, "titulo": t, "paginas": n, "sin_texto": s, "indexado": ix, "segundos": sg, "ocr": o or 0}
+                      for a, cod, t, n, s, ix, sg, o in filas],
         "nota": None if disponible else "La biblioteca funciona en la laptop, donde está la carpeta «boletines» con los PDF.",
     }
 
@@ -313,6 +404,13 @@ def _cuenta(texto_n: str, variantes: list[str]) -> int:
     return sum(len(re.findall(r"\b" + re.escape(v) + r"\b", texto_n)) for v in variantes)
 
 
+def _en_ocr(texto: str, frag: str) -> bool:
+    """Página «texto+ocr»: ¿alguna palabra resaltada aparece SOLO en lo leído de sus imágenes (después de SEP_OCR)?"""
+    capa, _, ocr = texto.partition(SEP_OCR)
+    capa_n, ocr_n = sin_tildes(capa), sin_tildes(ocr)
+    return any(m in ocr_n and m not in capa_n for m in (sin_tildes(x) for x in re.findall(r"«([^»]+)»", frag)))
+
+
 def buscar(consulta: str, todas: bool = False, limite: int = 80, boletin: str | None = None) -> dict:
     cs = conceptos(consulta)
     if not cs:
@@ -324,20 +422,22 @@ def buscar(consulta: str, todas: bool = False, limite: int = 80, boletin: str | 
         filtro, args = " AND archivo = ?", [expr, boletin]
     t0 = time.time()
     try:
-        filas = c.execute(f"""SELECT archivo, pagina, texto, snippet(paginas, 2, '«', '»', ' … ', 28), bm25(paginas)
+        filas = c.execute(f"""SELECT archivo, pagina, texto, snippet(paginas, 2, '«', '»', ' … ', 28), bm25(paginas), origen
                               FROM paginas WHERE paginas MATCH ?{filtro} ORDER BY bm25(paginas) LIMIT 600""", args).fetchall()
     except sqlite3.OperationalError as e:
         c.close()
         raise ValueError(f"Consulta no válida: {e}") from e
     meta = {r[0]: (r[1], r[2]) for r in c.execute("SELECT archivo, codigo, titulo FROM boletines")}
     res = []
-    for archivo, pag, texto, frag, bm in filas:
+    for archivo, pag, texto, frag, bm, origen in filas:
         tn = sin_tildes(texto)
         cuentas = [_cuenta(tn, x["variantes"]) for x in cs]
         hallados = [x["texto"] for x, n in zip(cs, cuentas) if n]
         res.append({"archivo": archivo, "codigo": meta.get(archivo, (None, None))[0], "titulo": meta.get(archivo, (None, archivo))[1],
                     "pagina": pag, "fragmento": re.sub(r"\s+", " ", frag).strip(), "conceptos": hallados,
-                    "veces": sum(cuentas), "puntaje": round(len(hallados) * 10 - bm, 2), "_texto": texto})
+                    "veces": sum(cuentas), "puntaje": round(len(hallados) * 10 - bm, 2), "_texto": texto,
+                    # ¿lo hallado salió de una IMAGEN (OCR)? página escaneada, o el resaltado cae en la parte leída de sus imágenes
+                    "ocr": origen == "ocr" or (origen == "texto+ocr" and _en_ocr(texto, frag))})
     # más conceptos distintos en la página primero; luego bm25
     res.sort(key=lambda r: -r["puntaje"])
     # PALABRAS RELACIONADAS: tf en las páginas halladas × idf en todo el corpus

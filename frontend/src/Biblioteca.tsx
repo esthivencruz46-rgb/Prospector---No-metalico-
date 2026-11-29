@@ -10,12 +10,12 @@ import { BookText, Download, ExternalLink, RefreshCw, Search, X } from "lucide-r
 import { API_URL } from "./api";
 import Paginador, { usePaginas } from "./Paginador";
 
-interface BoletinLocal { archivo: string; codigo: string | null; titulo: string; paginas: number; sin_texto: number; indexado: string; segundos: number }
+interface BoletinLocal { archivo: string; codigo: string | null; titulo: string; paginas: number; sin_texto: number; indexado: string; segundos: number; ocr: number }
 interface EstadoBib {
   disponible: boolean; carpeta: string; estado: string; hechos: number; total: number; actual: string | null; error: string | null;
-  n_boletines: number; n_paginas: number; n_sin_texto: number; boletines: BoletinLocal[]; nota: string | null;
+  n_boletines: number; n_paginas: number; n_sin_texto: number; n_ocr: number; ocr: string | null; boletines: BoletinLocal[]; nota: string | null;
 }
-interface Resultado { archivo: string; codigo: string | null; titulo: string; pagina: number; fragmento: string; conceptos: string[]; veces: number; unidades: string[] }
+interface Resultado { archivo: string; codigo: string | null; titulo: string; pagina: number; fragmento: string; conceptos: string[]; veces: number; unidades: string[]; ocr: boolean }
 interface Busqueda {
   consulta: string; segundos: number; total_paginas: number; resultados: Resultado[];
   conceptos: { texto: string; sinonimos: string[]; n_variantes: number }[];
@@ -121,7 +121,8 @@ export default function Biblioteca({ onCerrar }: { onCerrar: () => void }) {
       {est && !est.disponible && <p className="explica">{est.nota}</p>}
       {est?.disponible && (
         <small className="explica">
-          {est.n_boletines} boletines leídos · {est.n_paginas.toLocaleString("es-PE")} páginas
+          {est.n_boletines} documentos leídos · {est.n_paginas.toLocaleString("es-PE")} páginas
+          {est.n_ocr > 0 && <> · {est.n_ocr.toLocaleString("es-PE")} con contenido de imagen leído por OCR</>}
           {indexando && est.total > 0 && <> · <b className="leyendo">leyendo {est.hechos}/{est.total}{est.actual ? ` (${est.actual.slice(0, 28)}…)` : ""}</b></>}
         </small>
       )}
@@ -179,9 +180,9 @@ export default function Biblioteca({ onCerrar }: { onCerrar: () => void }) {
               <Paginador p={pag} />
               <ol ref={pag.ref} className="lista-bib">
                 {pag.items.map((r) => (
-                  <li key={`${r.archivo}|${r.pagina}`}>
+                  <li key={`${r.archivo}|${r.pagina}`} className={r.ocr ? "de-ocr" : undefined}>
                     <div className="fila-q">
-                      <b>{r.codigo ?? "—"} · pág. {r.pagina}</b>
+                      <b>{r.codigo ?? "—"} · pág. {r.pagina}{r.ocr && <span className="ocr-bib" title="Lo hallado estaba como IMAGEN en el PDF (página escaneada, tabla o gráfico) y se leyó con OCR: revisa las cifras en el PDF">leído de imagen · OCR</span>}</b>
                       <a href={urlPdf(r.archivo, r.pagina)} target="_blank" rel="noreferrer" title="Abrir el PDF en esta página"><ExternalLink size={13} /> PDF</a>
                     </div>
                     <small className="tit-bib">{r.titulo}</small>
@@ -203,7 +204,9 @@ export default function Biblioteca({ onCerrar }: { onCerrar: () => void }) {
         <>
           <small className="explica">
             Carpeta: <code>{est.carpeta}</code>. Guarda ahí cualquier boletín en PDF: se lee solo (≈ 1 s cada uno) y entra a la búsqueda.
-            {est.n_sin_texto > 0 && <> {est.n_sin_texto.toLocaleString("es-PE")} páginas son escaneadas sin texto (casi todas mapas y fotos): no entran.</>}
+            {est.ocr ? <> Las páginas escaneadas y las tablas o gráficos pegados como imagen se leen con OCR ({est.ocr}); en los resultados salen marcados «leído de imagen».</>
+              : <> Sin OCR instalado: lo que está como imagen no entra.</>}
+            {est.n_sin_texto > 0 && <> {est.n_sin_texto.toLocaleString("es-PE")} páginas quedan sin texto legible (mapas y fotos).</>}
           </small>
           <button className="enlace" disabled={indexando} onClick={async () => { try { setEst({ ...est, ...(await pedir<Partial<EstadoBib>>("/biblioteca/revisar", { method: "POST" })) }); } catch (e) { setErrEst((e as Error).message); } }}>
             <RefreshCw size={13} /> Revisar la carpeta ahora
@@ -214,7 +217,7 @@ export default function Biblioteca({ onCerrar }: { onCerrar: () => void }) {
               <li key={b.archivo}>
                 <div className="fila-q"><b>{b.codigo ?? "—"}</b><a href={urlPdf(b.archivo)} target="_blank" rel="noreferrer"><ExternalLink size={13} /> PDF</a></div>
                 <small className="tit-bib">{b.titulo}</small>
-                <small>{b.paginas} págs{b.sin_texto ? ` · ${b.sin_texto} escaneadas` : ""} · leído en {b.segundos} s</small>
+                <small>{b.paginas} págs{b.ocr ? ` · ${b.ocr} con imagen leída por OCR` : ""}{b.sin_texto ? ` · ${b.sin_texto} sin texto legible` : ""} · leído en {b.segundos} s</small>
               </li>
             ))}
           </ul>

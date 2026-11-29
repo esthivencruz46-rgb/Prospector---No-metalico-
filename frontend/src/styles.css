@@ -1272,3 +1272,5 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .con-bib, .uni-bib { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--linea, #2a3542); }
 .uni-bib { border-color: rgba(90, 169, 230, .45); color: #bcdcf5; }
 .panel-biblio .cab-pet b { color: #e9c99c; }
+.lista-bib li.de-ocr { border-left: 3px solid #e9c99c; }
+.ocr-bib { margin-left: 8px; font-family: Inter, sans-serif; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: rgba(233, 201, 156, .18); color: #f5d9ae; border: 1px solid rgba(233, 201, 156, .5); }
