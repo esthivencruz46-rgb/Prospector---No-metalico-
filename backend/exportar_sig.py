@@ -34,7 +34,8 @@ PRJ_WGS84 = ('GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",63781
 ESTILO = {
     "limite": ((220, 38, 38), 0), "A": ((220, 38, 38), 90), "B": ((245, 158, 11), 90), "C": ((250, 204, 21), 70),
     "prio_libre": ((22, 197, 94), 150), "prio_concesion": ((37, 99, 235), 130), "prio_no_apto": ((250, 204, 21), 130),
-    "prio_extinguido": ((125, 211, 252), 140),
+    "prio_extinguido": ((125, 211, 252), 140), "prio_libre_restr": ((20, 184, 166), 150), "prio_concesion_restr": ((168, 85, 247), 130),
+    "libre_restr": ((20, 184, 166), 120),
     "libre": ((22, 163, 74), 120), "extinguido": ((125, 211, 252), 130), "urbano": ((126, 34, 206), 130),
     "poblados": ((236, 72, 153), 120), "rios": ((14, 165, 233), 130), "vias": ((82, 82, 91), 130), "agua": ((37, 99, 235), 130),
     "cultivo": ((234, 179, 8), 130),
@@ -119,7 +120,9 @@ def capas(p: dict) -> list[dict]:
         cls = np.zeros(img.shape[:2], np.uint8)
         cats = [(1, lib.PRIO_VERDE, "prio_libre", "Libre"), (2, lib.PRIO_AZUL, "prio_concesion", "En concesión titulada o en trámite"),
                 (3, lib.PRIO_AMARILLO, "prio_no_apto", "Libre, pero chacra, poblado, vía o río"),
-                (4, lib.PRIO_CELESTE, "prio_extinguido", "Sobre derecho extinguido")]
+                (4, lib.PRIO_CELESTE, "prio_extinguido", "Sobre derecho extinguido"),
+                (5, lib.PRIO_VERDE_R, "prio_libre_restr", "Libre en área restringida (operar requiere permiso)"),
+                (6, lib.PRIO_AZUL_R, "prio_concesion_restr", "En concesión dentro de un área restringida (con permiso)")]
         for k, col, _, _ in cats:
             cls[(np.abs(img[..., :3] - np.array(col[:3])).max(axis=2) < 16) & (img[..., 3] > 100)] = k
         po, ps, pe, pn = pr["bbox"]
@@ -148,10 +151,16 @@ def capas(p: dict) -> list[dict]:
     util = libre_legal & ~ya
     cls[util & ~mk["extinguido"]] = 1
     cls[util & mk["extinguido"]] = 2
+    # (29/11/2026) libre DENTRO de un área restringida y apto: se puede pedir, operar requiere permiso
+    no_apto = np.zeros_like(tierra)
+    for k in orden:
+        no_apto |= mk[k]
+    cls[tierra & mk.get("libre_restringido", np.zeros_like(tierra)) & ~no_apto] = 9
     polis = _vectorizar(cls, lz.x0, lz.y0, lz.x1, lz.y1)
     fl = []
     nombres = {1: ("libre", "Libre y utilizable"), 2: ("extinguido", "Libre: derecho extinguido (falta publicar la libre denunciabilidad)"),
-               **{i: (k, f"Libre pero no apto: {NOMBRE_MOTIVO[k]}") for i, k in enumerate(orden, start=3)}}
+               **{i: (k, f"Libre pero no apto: {NOMBRE_MOTIVO[k]}") for i, k in enumerate(orden, start=3)},
+               9: ("libre_restr", "Libre en área restringida (se puede pedir; operar requiere permiso)")}
     for k, geom in polis.items():
         geom = _poligonal(sh_transform(_merc_a_geo, geom).intersection(celda))
         if geom is None:

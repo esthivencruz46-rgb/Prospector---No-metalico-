@@ -133,8 +133,8 @@ function leerHistorial(id: string = materiaGuardada()): ResumenCelda[] {
 // (24/11/2026, pedido del usuario) fuera: cuarzo ASTER, cocientes, hierro final, férrico y ferroso
 type IdVista = "s2_prioridad_libre" | "s2_arcillas" | "s2_natural" | "s2_swir" | "s2_ndvi" | "s2_bsi" | "s2_ferruginosas";
 const VISTAS_S2: { id: IdVista; grupo: "resultado" | "continua" | "indice" | "bandas"; nombre: string; muestra: string; explica: string }[] = [
-  { id: "s2_prioridad_libre", grupo: "resultado", nombre: "Prioridad libre", muestra: "linear-gradient(90deg, #16c55e 0 40%, #2563eb 40% 70%, #facc15 70%)",
-    explica: "Zonas A y B que pasan los TRES filtros a la vez (NDVI bajo · anomalía ferruginosa baja · arcilla baja; cortes por percentil en el histograma) − áreas protegidas. Verde = libre · azul = concesión titulada o en trámite · amarillo = chacra, poblado, vía o río · celeste = derecho extinguido." },
+  { id: "s2_prioridad_libre", grupo: "resultado", nombre: "Prioridad libre", muestra: "linear-gradient(90deg, #16c55e 0 30%, #2563eb 30% 55%, #14b8a6 55% 70%, #a855f7 70% 82%, #facc15 82%)",
+    explica: "Zonas A y B que pasan los TRES filtros a la vez (NDVI bajo · anomalía ferruginosa baja · arcilla baja; cortes por percentil en el histograma) − áreas protegidas. Verde = libre · azul = concesión titulada o en trámite · turquesa = libre en área restringida (con permiso) · violeta = concesión en área restringida · amarillo = chacra, poblado, vía o río · celeste = derecho extinguido. Lo prohibido (parque o santuario nacional, arqueológica, defensa) no se pinta." },
   { id: "s2_ndvi", grupo: "continua", nombre: "NDVI (vegetación)", muestra: "linear-gradient(90deg, #784824, #d6c7a1, #86be5a, #14532d)",
     explica: "NDVI = (B8 − B4)/(B8 + B4), escala continua con el 100 % de los datos: pardo = sin vegetación (roca o suelo) → verde oscuro = vegetación densa." },
   { id: "s2_bsi", grupo: "continua", nombre: "BSI (suelo y roca desnuda)", muestra: "linear-gradient(90deg, #0f3c46, #96967d, #e2d6b4, #fffcf0)",
@@ -2423,9 +2423,9 @@ export default function App() {
             return { nombre, libre: suma("haLibre"), negociable: suma("haNegociable"), pasa: prioUnidades[nombre]?.pctPasa ?? null };
           })}
           geologiaLibre={geoLibre ? { url: geoLibre.url, bbox: geoLibre.bbox, libre: geoLibre.haLibre, negociable: geoLibre.haNegociable,
-            noApto: geoLibre.haNoApto, extinguido: geoLibre.haExtinguido, sinSatelite: true, unidades: [...unidadesPrio] } : null}
+            noApto: geoLibre.haNoApto, extinguido: geoLibre.haExtinguido, libreRestr: geoLibre.haLibreRestr, negRestr: geoLibre.haNegRestr, sinSatelite: true, unidades: [...unidadesPrio] } : null}
           prioridadLibre={prioLibre ? { url: prioLibre.url, bbox: prioLibre.bbox, libre: prioLibre.haLibre, negociable: prioLibre.haNegociable,
-            noApto: prioLibre.haNoApto, extinguido: prioLibre.haExtinguido, sinSatelite: prioLibre.sinSatelite, unidades: [...unidadesPrio] } : null}
+            noApto: prioLibre.haNoApto, extinguido: prioLibre.haExtinguido, libreRestr: prioLibre.haLibreRestr, negRestr: prioLibre.haNegRestr, sinSatelite: prioLibre.sinSatelite, unidades: [...unidadesPrio] } : null}
           ruta={(() => {
             // 1) la ruta abierta · 2) la última trazada en esta cuadrícula (aunque se haya cerrado el panel)
             const cands = [destino, destinosCelda[celdaArea.codigo]].filter(Boolean) as { lat: number; lon: number }[];
@@ -3197,17 +3197,19 @@ export default function App() {
                 })()}
                 {prioLibre ? (() => {
                   const pl = prioLibre;
-                  const resto = Math.max(0, pl.haAlta - pl.haLibre - pl.haNegociable - pl.haNoApto - pl.haExtinguido);
+                  const lr = pl.haLibreRestr ?? 0, nr = pl.haNegRestr ?? 0;
+                  const resto = Math.max(0, pl.haAlta - pl.haLibre - pl.haNegociable - pl.haNoApto - pl.haExtinguido - lr - nr);
                   const tot = Math.max(pl.haAlta, 1e-9);
                   const ct = s2?.disponible ? cortesDe(s2) : null;
                   const cats: [string, string, number][] = [["verde", "Libre", pl.haLibre], ["azul", "Concesión titulada / en trámite", pl.haNegociable],
+                    ["turquesa", "Libre en área restringida (con permiso)", lr], ["violeta", "Concesión en área restringida (con permiso)", nr],
                     ["amarillo", "Chacra, poblado, vía o río", pl.haNoApto], ["celeste", "Derecho extinguido", pl.haExtinguido],
-                    ["gris", "Área protegida u otra concesión", resto]];
+                    ["gris", "Área prohibida u otra concesión", resto]];
                   return (
                     <div className="prio-libre principal">
                       <div className="fila-prio-tit">
                         <span><b className="eti-kpi">Prioridad libre</b><small>{pl.haAlta.toLocaleString("es-PE")} ha de {unidadesPrio.size === 1 ? "la unidad elegida" : `las ${unidadesPrio.size} unidades elegidas`}{pl.sinSatelite ? " (sin limpiar)" : " que pasan los filtros"}</small></span>
-                        <span className="cifra-prio"><b>{Math.round(pl.haLibre).toLocaleString("es-PE")}</b><small>ha libres</small></span>
+                        <span className="cifra-prio"><b>{Math.round(pl.haLibre).toLocaleString("es-PE")}</b><small>ha libres{lr >= 1 ? ` + ${Math.round(lr).toLocaleString("es-PE")} con permiso` : ""}</small></span>
                         <button className={capas.s2_prioridad_libre ? "btn-libres on" : "btn-libres"} onClick={() => alternarVista("s2_prioridad_libre")}>
                           {capas.s2_prioridad_libre ? "Ocultar" : "Ver en el mapa"}</button>
                       </div>
@@ -3226,6 +3228,7 @@ export default function App() {
                             {" "}· ferruginosa &lt; P{Math.round((ct?.p_ferruginosa ?? 0.3) * 100)} · arcilla &lt; P{Math.round((ct?.arcilla ?? 0.3) * 100)}
                             {" "}(<button className="enlace" onClick={() => { setPestana("sentinel"); abrirCortes(null); }}>ajustar</button>).</>}
                         {" "}Carta {res.escala_usada === "100K" ? "1:100 000" : "1:50 000"}; solo las unidades marcadas arriba.
+                        {(lr >= 0.5 || nr >= 0.5) && <> <b>Con permiso</b> = dentro de un área restringida (ANP de uso directo, amortiguamiento, propuesta de ANP, faja marginal, concesión forestal…): se puede pedir o negociar, pero operar requiere la opinión o autorización de SERNANP, ANA, SERFOR u otra autoridad. Lo prohibido (parque o santuario nacional, arqueológica, defensa) queda fuera.</>}
                       </small>
                       {s2?.disponible && (s2.pct_area_valida ?? 100) < 30 && (
                         <small className="nota alerta"><Leaf size={12} /> Sentinel-2 solo ve el <b>{s2.pct_area_valida} %</b> de la cuadrícula (vegetación, nubes o agua):
@@ -3267,6 +3270,11 @@ export default function App() {
                               <span><i className="con" />concesiones (resto) {Math.round(Math.max(0, L_.concesiones_pct - (L_.negociable_util_pct ?? 0)) * 10) / 10} %</span>
                               <span><i className="pro" />protegida/restringida {L_.protegido_pct} %</span>
                             </div>
+                            {((L_.libre_restringido_pct ?? 0) >= 0.1 || (L_.negociable_restringido_pct ?? 0) >= 0.1) && (
+                              <small className="nota-restr">De la parte protegida/restringida, <b>se puede pedir con permiso</b> el {L_.libre_restringido_pct ?? 0} % de la cuadrícula
+                                {" "}({(L_.libre_restringido_ha ?? 0).toLocaleString("es-PE")} ha libres){(L_.negociable_restringido_pct ?? 0) >= 0.1 ? ` y hay ${L_.negociable_restringido_pct} % concesionado (negociable con permiso)` : ""}:
+                                {" "}área restringida (ANP de uso directo, amortiguamiento, propuesta de ANP, faja marginal…), no prohibida. Turquesa/violeta en el mapa.</small>
+                            )}
                           </>
                         );
                       })()}
@@ -3486,12 +3494,15 @@ export default function App() {
                             <div className={`prio-zona ${z.haLibre > 0 ? "si" : "no"}`}>
                               <div title={`De ${z.haAlta.toLocaleString("es-PE")} ha${prioLibre?.sinSatelite ? "" : " limpias"} de la zona`}><b className="ha-libre">{Math.round(z.haLibre).toLocaleString("es-PE")} ha libres</b>
                                 <small> · {Math.round(z.haNegociable).toLocaleString("es-PE")} concesión · {Math.round(z.haNoApto).toLocaleString("es-PE")} chacra/vía
-                                  {z.haExtinguido >= 1 ? ` · ${Math.round(z.haExtinguido).toLocaleString("es-PE")} extinguidas` : ""}</small></div>
+                                  {z.haExtinguido >= 1 ? ` · ${Math.round(z.haExtinguido).toLocaleString("es-PE")} extinguidas` : ""}
+                                  {(z.haLibreRestr ?? 0) >= 1 ? ` · ${Math.round(z.haLibreRestr).toLocaleString("es-PE")} libres con permiso` : ""}</small></div>
                               <div className="barra-prio mini" aria-hidden>
                                 <i className="verde" style={{ width: `${(100 * z.haLibre) / t}%` }} />
                                 <i className="azul" style={{ width: `${(100 * z.haNegociable) / t}%` }} />
                                 <i className="amarillo" style={{ width: `${(100 * z.haNoApto) / t}%` }} />
                                 <i className="celeste" style={{ width: `${(100 * z.haExtinguido) / t}%` }} />
+                                <i className="turquesa" style={{ width: `${(100 * (z.haLibreRestr ?? 0)) / t}%` }} />
+                                <i className="violeta" style={{ width: `${(100 * (z.haNegRestr ?? 0)) / t}%` }} />
                               </div>
                             </div>
                           );

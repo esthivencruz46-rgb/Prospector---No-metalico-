@@ -22,10 +22,10 @@ interface Props {
   s2: ResultadoSentinel | null;
   materia: string;                          // nombre de la materia prima
   /** Prioridad libre ya compuesta (PNG en la grilla de `bbox`) y sus hectáreas por color. */
-  prioridadLibre?: { url: string; bbox: number[]; libre: number; negociable: number; noApto: number; extinguido: number;
+  prioridadLibre?: { url: string; bbox: number[]; libre: number; negociable: number; noApto: number; extinguido: number; libreRestr?: number; negRestr?: number;
                      sinSatelite: boolean; unidades?: string[] } | null;
   /** las unidades elegidas recortadas a las zonas libres, SIN los filtros satelitales (lámina «geologia_libre») */
-  geologiaLibre?: { url: string; bbox: number[]; libre: number; negociable: number; noApto: number; extinguido: number;
+  geologiaLibre?: { url: string; bbox: number[]; libre: number; negociable: number; noApto: number; extinguido: number; libreRestr?: number; negRestr?: number;
                     sinSatelite: boolean; unidades?: string[] } | null;
   ruta?: { ruta: Ruta; destino: { lat: number; lon: number; nombre: string } } | null;
   /** si no hay ruta trazada, la lámina de ruta la calcula sola (planta → zona con más ha libres o centro de la cuadrícula) */
@@ -277,12 +277,15 @@ export default function Laminas({ celda, res, s2, materia, prioridadLibre, geolo
           leyenda: [{ color: "#16c55e", texto: "Unidad elegida LIBRE y utilizable" },
             { color: "#2563eb", texto: "En concesión titulada o en trámite (negociable)" },
             { color: "#facc15", texto: "Libre, pero chacra, poblado, vía o río" },
-            { color: "#7dd3fc", texto: "Sobre derecho extinguido" }, ...leyendaElegidas],
+            { color: "#7dd3fc", texto: "Sobre derecho extinguido" },
+            { color: "#14b8a6", texto: "Libre en área restringida (se puede pedir; operar requiere permiso)" },
+            { color: "#a855f7", texto: "En concesión dentro de un área restringida (con permiso)" }, ...leyendaElegidas],
           datos: [...datosBase.slice(0, 2),
-            ["Criterio", "Unidades elegidas ∩ áreas libres − áreas protegidas (sin filtros satelitales)"],
+            ["Criterio", "Unidades elegidas ∩ áreas libres − áreas prohibidas (las restringidas, aparte: con permiso; sin filtros satelitales)"],
             ...(gl.unidades?.length ? [["Unidades usadas", gl.unidades.map((u) => u.replace(/^Grupo [^-]+ - /, "")).join(", ")] as [string, string]] : []),
             ["Libre (verde)", fha(gl.libre)], ["En concesión (azul)", fha(gl.negociable)],
             ["Chacra, poblado, vía (amarillo)", fha(gl.noApto)], ["Derecho extinguido (celeste)", fha(gl.extinguido)],
+            ["Libre con permiso (turquesa)", fha(gl.libreRestr ?? 0)], ["Concesión con permiso (violeta)", fha(gl.negRestr ?? 0)],
             ["Distancia a la fábrica", `≈ ${kmFab} km en línea recta`]],
           fuente: "INGEMMET (geología, catastro, áreas reservadas) · ESA WorldCover" };
       }
@@ -294,14 +297,17 @@ export default function Laminas({ celda, res, s2, materia, prioridadLibre, geolo
           leyenda: [{ color: "#16c55e", texto: pl.sinSatelite ? "Unidad elegida LIBRE" : "Unidad elegida que pasa los 3 filtros y está LIBRE" },
             { color: "#2563eb", texto: "En concesión titulada o en trámite (negociable)" },
             { color: "#facc15", texto: "Libre, pero chacra, poblado, vía o río" },
-            { color: "#7dd3fc", texto: "Sobre derecho extinguido" }, ...leyendaElegidas],
+            { color: "#7dd3fc", texto: "Sobre derecho extinguido" },
+            { color: "#14b8a6", texto: "Libre en área restringida (se puede pedir; operar requiere permiso)" },
+            { color: "#a855f7", texto: "En concesión dentro de un área restringida (con permiso)" }, ...leyendaElegidas],
           datos: [...datosBase.slice(0, 2),
-            ["Criterio", pl.sinSatelite ? "Unidades elegidas − áreas protegidas (sin Sentinel-2: no descuenta hierro ni arcillas)"
-              : "Unidades elegidas ∩ NDVI bajo ∩ ferruginosa baja ∩ arcilla baja − áreas protegidas"],
+            ["Criterio", pl.sinSatelite ? "Unidades elegidas − áreas prohibidas (sin Sentinel-2: no descuenta hierro ni arcillas)"
+              : "Unidades elegidas ∩ NDVI bajo ∩ ferruginosa baja ∩ arcilla baja − áreas prohibidas (restringidas aparte: con permiso)"],
             ...(pl.unidades?.length ? [["Unidades usadas", pl.unidades.map((u) => u.replace(/^Grupo [^-]+ - /, "")).join(", ")] as [string, string]] : []),
             ...(!pl.sinSatelite ? [["Filtros (percentil dentro de cada unidad)", filtros] as [string, string]] : []),
             ["Libre (verde)", fha(pl.libre)], ["En concesión (azul)", fha(pl.negociable)],
             ["Chacra, poblado, vía (amarillo)", fha(pl.noApto)], ["Derecho extinguido (celeste)", fha(pl.extinguido)],
+            ["Libre con permiso (turquesa)", fha(pl.libreRestr ?? 0)], ["Concesión con permiso (violeta)", fha(pl.negRestr ?? 0)],
             ...(pl.sinSatelite ? [] : [["Toma Sentinel-2", toma] as [string, string]]),
             ["Distancia a la fábrica", `≈ ${kmFab} km en línea recta`]],
           fuente: pl.sinSatelite ? "INGEMMET (geología, catastro, áreas reservadas) · ESA WorldCover"

@@ -520,17 +520,25 @@ def generar(p: dict) -> bytes:
         celda_m = lz([box(o, s, e, n)]) & mk["tierra"]
         tot = max(int(celda_m.sum()), 1)
         libre_legal = celda_m & ~mk["ocupado"]
+        # (29/11/2026) libre DENTRO de un área restringida (no prohibida): se puede pedir, pero operar requiere permiso
+        lib_r = celda_m & mk.get("libre_restringido", np.zeros_like(celda_m))
+        neg_r = celda_m & mk.get("negociable_restringido", np.zeros_like(celda_m))
         rgba = np.zeros((hgt, w, 4), np.uint8)
         pct = {}
         ya = np.zeros((hgt, w), bool)
         orden_no_apto = [("urbano", (126, 34, 206)), ("poblados", (236, 72, 153)), ("rios", (14, 165, 233)),
                          ("vias", (82, 82, 91)), ("agua", (37, 99, 235)), ("cultivo", (234, 179, 8))]
         for k, col in orden_no_apto:
-            mm = libre_legal & mk[k] & ~ya
+            mm = (libre_legal | lib_r) & mk[k] & ~ya
             rgba[mm] = col + (200,)
             ya |= mm
             pct[k] = 100 * mm.sum() / tot
         util = libre_legal & ~ya
+        util_r = lib_r & ~ya
+        rgba[util_r] = (20, 184, 166, 190)
+        rgba[neg_r] = (168, 85, 247, 150)
+        pct["util_r"] = 100 * util_r.sum() / tot
+        pct["neg_r"] = 100 * neg_r.sum() / tot
         rgba[util & ~mk["extinguido"]] = (22, 163, 74, 190)
         rgba[util & mk["extinguido"]] = (125, 211, 252, 200)
         concesion = celda_m & mk["ocupado"] & ~lz([a["_geom"] for a in areas_libres])
@@ -545,7 +553,9 @@ def generar(p: dict) -> bytes:
         srv_ley = [{"forma": "titulo", "texto": "SE PUEDE PEDIR"},
                    {"color": "#16a34a", "texto": f"Libre y utilizable · {f1(pct['util'])}"},
                    {"color": "#7dd3fc", "texto": f"Derecho extinguido (falta publicar la libre denunciabilidad) · {f1(pct['ext'])}"},
+                   {"color": "#14b8a6", "texto": f"Libre en área restringida: se puede pedir, operar requiere permiso · {f1(pct['util_r'])}"},
                    {"forma": "titulo", "texto": "NO SE PUEDE PEDIR"},
+                   {"color": "#a855f7", "texto": f"Con derecho minero en área restringida (negociable, con permiso) · {f1(pct['neg_r'])}"},
                    {"color": "#dc2626", "forma": "borde", "texto": f"Área protegida no concesionable (= lámina de áreas protegidas)"},
                    {"color": "#d97706", "forma": "borde", "texto": f"Área restringida · áreas protegidas en total {f1(pct['protegido'])}"},
                    {"color": "#94a3b8", "texto": f"Con derecho minero (ver lámina de concesiones) · {f1(pct['concesion'])}"},
@@ -557,6 +567,7 @@ def generar(p: dict) -> bytes:
             if pct[k] >= 0.01:
                 srv_ley.append({"color": _hexc(col), "texto": f"{nombres[k]} · {f1(pct[k])}"})
         srv_datos = [["Libre y utilizable", f1(pct["util"])], ["Extinguido (libre con observación)", f1(pct["ext"])],
+                     ["Libre en área restringida (con permiso)", f1(pct["util_r"])],
                      ["Áreas protegidas o restringidas", f1(pct["protegido"])], ["Con derecho minero", f1(pct["concesion"])],
                      ["Libre pero no apto", f1(sum(pct[k] for k, _ in orden_no_apto))],
                      ["Uso del suelo", str(mk.get("_fuente_cobertura") or "—")],

@@ -15,8 +15,10 @@ export interface PrioridadLibre {
   haExtinguido: number;        // celeste: sobre derechos extinguidos (libre con observación)
   haNegociable: number;        // azul: concesión titulada / en trámite (negociar con el titular)
   haNoApto: number;            // amarillo: libre pero chacra, poblado, vía o río
+  haLibreRestr: number;        // turquesa: libre dentro de un área RESTRINGIDA (se puede pedir; operar requiere permiso)
+  haNegRestr: number;          // violeta: concesión titulada / en trámite dentro de un área restringida
   sinSatelite: boolean;        // la zona no se pudo limpiar de hierro/arcilla (sin Sentinel-2)
-  porZona: Record<string, { haAlta: number; haLibre: number; haExtinguido: number; haNegociable: number; haNoApto: number }>;
+  porZona: Record<string, { haAlta: number; haLibre: number; haExtinguido: number; haNegociable: number; haNoApto: number; haLibreRestr: number; haNegRestr: number }>;
 }
 
 function cargar(src: string): Promise<HTMLImageElement> {
@@ -30,7 +32,9 @@ function cargar(src: string): Promise<HTMLImageElement> {
 
 /** Colores de la PRIORIDAD LIBRE = backend/libres.py (PRIO_*): verde libre · azul concesión titulada/en trámite ·
  *  amarillo libre pero chacra/poblado/vía/río · celeste derecho extinguido. */
-export const COLOR_PRIO = { verde: [22, 197, 94], azul: [37, 99, 235], amarillo: [250, 204, 21], celeste: [125, 211, 252] } as const;
+export const COLOR_PRIO = { verde: [22, 197, 94], azul: [37, 99, 235], amarillo: [250, 204, 21], celeste: [125, 211, 252],
+  // (29/11/2026) dentro de un área RESTRINGIDA (no prohibida): libre · concesión, ambas «con permiso»
+  turquesa: [20, 184, 166], violeta: [168, 85, 247] } as const;
 const parecido = (d: Uint8ClampedArray, i: number, c: readonly number[]) =>
   d[i + 3] > 100 && Math.abs(d[i] - c[0]) < 16 && Math.abs(d[i + 1] - c[1]) < 16 && Math.abs(d[i + 2] - c[2]) < 16;
 
@@ -102,16 +106,18 @@ export async function componerPrioridadSilice(urlMascara: string, bbox: [number,
   const O = xO.createImageData(w, h);
   const latMed = ((sur + norte) / 2) * Math.PI / 180;
   const haPx = ((este - oeste) * 111320 * Math.cos(latMed) / w) * ((norte - sur) * 110540 / h) / 10000;
-  // tipo: 0 nada · 1 sílice limpia pero protegida u otra concesión (oculta) · 2 libre · 3 extinguido · 4 concesión · 5 chacra…
+  // tipo: 0 nada · 1 sílice limpia pero prohibida u otra concesión (oculta) · 2 libre · 3 extinguido · 4 concesión · 5 chacra… · 6 libre restringido · 7 concesión restringida
   const tipo = new Uint8Array(w * h);
-  let tot = 0, v = 0, ce = 0, az = 0, am = 0;
+  let tot = 0, v = 0, ce = 0, az = 0, am = 0, tq = 0, vi = 0;
   for (let p = 0, i = 0; p < w * h; p++, i += 4) {
     if (M[i + 3] < 128) continue;
     tot++;
     const c = parecido(L, i, COLOR_PRIO.verde) ? (v++, tipo[p] = 2, COLOR_PRIO.verde)
       : parecido(L, i, COLOR_PRIO.celeste) ? (ce++, tipo[p] = 3, COLOR_PRIO.celeste)
         : parecido(L, i, COLOR_PRIO.azul) ? (az++, tipo[p] = 4, COLOR_PRIO.azul)
-          : parecido(L, i, COLOR_PRIO.amarillo) ? (am++, tipo[p] = 5, COLOR_PRIO.amarillo) : (tipo[p] = 1, null);
+          : parecido(L, i, COLOR_PRIO.amarillo) ? (am++, tipo[p] = 5, COLOR_PRIO.amarillo)
+            : parecido(L, i, COLOR_PRIO.turquesa) ? (tq++, tipo[p] = 6, COLOR_PRIO.turquesa)
+              : parecido(L, i, COLOR_PRIO.violeta) ? (vi++, tipo[p] = 7, COLOR_PRIO.violeta) : (tipo[p] = 1, null);
     if (!c) continue;
     O.data[i] = c[0]; O.data[i + 1] = c[1]; O.data[i + 2] = c[2]; O.data[i + 3] = 215;
   }
@@ -130,12 +136,13 @@ export async function componerPrioridadSilice(urlMascara: string, bbox: [number,
     xZ.fillStyle = "#000";
     xZ.fill("evenodd");
     const Z = xZ.getImageData(0, 0, w, h).data;
-    const n = [0, 0, 0, 0, 0, 0];
+    const n = [0, 0, 0, 0, 0, 0, 0, 0];
     for (let p = 0, i = 3; p < w * h; p++, i += 4) if (Z[i] >= 128 && tipo[p]) n[tipo[p]]++;
     const ha = (k: number) => +(k * haPx).toFixed(1);
-    porZona[z.id] = { haAlta: ha(n[1] + n[2] + n[3] + n[4] + n[5]), haLibre: ha(n[2]), haExtinguido: ha(n[3]), haNegociable: ha(n[4]), haNoApto: ha(n[5]) };
+    porZona[z.id] = { haAlta: ha(n[1] + n[2] + n[3] + n[4] + n[5] + n[6] + n[7]), haLibre: ha(n[2]), haExtinguido: ha(n[3]), haNegociable: ha(n[4]),
+      haNoApto: ha(n[5]), haLibreRestr: ha(n[6]), haNegRestr: ha(n[7]) };
   }
   const ha = (k: number) => +(k * haPx).toFixed(1);
   return { url: cO.toDataURL("image/png"), bbox, haAlta: ha(tot), haLibre: ha(v), haExtinguido: ha(ce), haNegociable: ha(az), haNoApto: ha(am),
-    sinSatelite, porZona };
+    haLibreRestr: ha(tq), haNegRestr: ha(vi), sinSatelite, porZona };
 }

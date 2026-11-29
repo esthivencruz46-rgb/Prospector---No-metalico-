@@ -210,6 +210,8 @@ export interface Concesion {
   pago?: string;
   indicio_pago?: { nivel: "ok" | "alerta" | "na"; texto: string };
   alertas?: string[];
+  /** áreas protegidas o restringidas sobre las que cae el derecho (29/11/2026) */
+  restricciones?: { nombre: string; tipo: string; nivel: "prohibido" | "restringido"; ha: number; pct: number }[];
   enlaces?: { titulo: string; url: string }[];
   reinfo?: { nombre: string; actividad: string; derecho_declarado: string; origen: string }[];
   uea?: { codigo: string; nombre: string | null; derechos?: number };
@@ -245,6 +247,9 @@ export interface Libres {
   nota_por_liberarse?: string | null;
   /** titulados / en trámite fuera de áreas protegidas: no libres, pero negociables con el titular */
   negociable_ha?: number; negociable_pct?: number; negociable_util_ha?: number | null; negociable_util_pct?: number | null;
+  /** (29/11/2026) dentro de un área RESTRINGIDA (no prohibida): libre / concesión, ambas «con permiso» */
+  libre_restringido_ha?: number; libre_restringido_pct?: number; negociable_restringido_ha?: number; negociable_restringido_pct?: number;
+  nota_restringido?: string | null;
   nota_negociable?: string | null;
   geometria: GeoJSON.Geometry | null;
   nota: string;

@@ -794,6 +794,43 @@ def test_silice_limpia_y_lamina_de_prioridad(monkeypatch):
     assert mapa[0, 9, 3] == 0                         # en la capa del mapa, la concesión sobre chacra no se pinta (como antes)
 
 
+def test_areas_restringidas_separadas_de_prohibidas(monkeypatch):
+    """(29/11/2026) Libre o concesionado DENTRO de un área restringida = turquesa / violeta («con permiso»); en un área
+    prohibida, transparente. Hectáreas por cuadrícula y alerta en la ficha del derecho que cae encima."""
+    from io import BytesIO
+    from PIL import Image
+    from shapely.geometry import box
+    import libres as lib
+    h, w = 16, 24
+    z = lambda: np.zeros((h, w), bool)  # noqa: E731
+    m = {k: z() for k in ("ocupado", "extinguido", "negociable", "libre_restringido", "negociable_restringido", *lib.MOTIVOS)}
+    m["tierra"] = np.ones((h, w), bool)
+    m["ocupado"][:, 4:24] = True                      # 0–3 libre · 4–23 reservado o con derecho
+    m["libre_restringido"][:, 4:8] = True             # libre en ANP de uso directo
+    m["negociable_restringido"][:, 8:12] = True       # concesión en la zona de amortiguamiento
+    m["cultivo"][:, 12:16] = True
+    m["libre_restringido"][:, 12:16] = True           # libre restringido pero chacra → amarillo
+    # 16–23: prohibido (parque nacional) → transparente
+    monkeypatch.setattr(lib, "mascaras", lambda *x, **k: m)
+    monkeypatch.setattr(lib, "contorno_peru", lambda: None)
+    img = np.asarray(Image.open(BytesIO(lib._imagen(-76.5, -13.0, -76.4, -12.9, w, h, "prioridad"))).convert("RGBA"))
+    assert tuple(img[0, 1]) == lib.PRIO_VERDE and tuple(img[0, 5]) == lib.PRIO_VERDE_R
+    assert tuple(img[0, 9]) == lib.PRIO_AZUL_R and tuple(img[0, 13]) == lib.PRIO_AMARILLO and img[0, 20, 3] == 0
+    # por cuadrícula: hectáreas con permiso y alertas de los derechos
+    celda = box(-76.5, -13.0, -76.4, -12.9)
+    anp = {"nombre": "PARACAS", "tipo": "Área natural protegida (ANP)", "nivel": "restringido", "_geom": box(-76.5, -13.0, -76.45, -12.9)}
+    parque = {"nombre": "PN X", "tipo": "Área natural protegida (ANP)", "nivel": "prohibido", "_geom": box(-76.42, -13.0, -76.4, -12.9)}
+    der = {"codigo": "010000001", "nombre": "ARENA 1", "_geom": box(-76.48, -13.0, -76.43, -12.9), "_negociable": True,
+           "ha_en_cuadricula": None, "alertas": []}
+    monkeypatch.setattr(lib, "_uso_en_celda", lambda *a, **k: {})
+    r = lib.calcular(celda, [der], [anp, parque])
+    assert r["libre_restringido_ha"] > 0 and r["negociable_restringido_ha"] > 0
+    assert r["libre_ha"] < lib.g.area_ha(celda) - r["libre_restringido_ha"]          # lo restringido no se suma a «libre»
+    c = r["concesiones"][0]
+    assert c["restricciones"][0]["nombre"] == "PARACAS" and 55 < c["restricciones"][0]["pct"] < 65
+    assert any("SERNANP" in a for a in c["alertas"])
+
+
 def test_fotos_de_boletines_por_cuadricula():
     """Fotos de los boletines: la de la cantera Hualqui sale en SU cuadrícula; la imagen se sirve y no hay rutas raras."""
     import supermaduras

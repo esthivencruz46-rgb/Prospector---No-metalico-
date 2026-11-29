@@ -50,6 +50,11 @@ NOTA_POR_LIBERARSE = ("Incluye derechos mineros EXTINGUIDOS (gris en GEOCATMIN):
 # de imagen se dibujan con su geometría (las de relleno sólido salen del export).
 _RESERVA_TRAMA = [c for c in restr.CAPAS_MAPA if c in (3, 8, 14, 16)]
 _RESERVA_SOLIDA = [c for c in restr.CAPAS_MAPA if c not in _RESERVA_TRAMA]
+# nivel de cada capa (restricciones.CAPAS); la 10 (ANP) depende de su USO y se pide aparte con layerDefs
+_NIVEL_CAPA = {lid: nivel for lid, _t, nivel in restr.CAPAS}
+_SOLIDA_PROHIBIDA = [c for c in _RESERVA_SOLIDA if c != 10 and _NIVEL_CAPA.get(c) == "prohibido"]
+_SOLIDA_RESTRINGIDA = [c for c in _RESERVA_SOLIDA if c != 10 and _NIVEL_CAPA.get(c) != "prohibido"]
+_TRAMA_PROHIBIDA = {c for c in _RESERVA_TRAMA if _NIVEL_CAPA.get(c) == "prohibido"}
 
 _VERDE = (22, 197, 94, 165)
 # CONCESIÓN TITULADA o EN TRÁMITE fuera de áreas protegidas y apta para cantera (pedido del usuario, 23/11/2026):
@@ -92,7 +97,7 @@ def contorno_peru():
 def _reservas_trama():
     """Geometrías (de todo el Perú) de las capas reservadas con trama: son pocas (~600)."""
     def bajar():
-        out = []
+        out = []      # (id de capa, geometría)
         for lid in _RESERVA_TRAMA:
             try:
                 j = g._post(f"{g.BASE}/{restr.SERVICIO}/MapServer/{lid}/query",
@@ -103,9 +108,9 @@ def _reservas_trama():
             for f in j.get("features") or []:
                 s = g.esri_a_shapely(f.get("geometry"))
                 if s is not None and not s.is_empty:
-                    out.append(s)
+                    out.append((lid, s))
         return out
-    return _cacheado("reservas_trama", 24, bajar)
+    return _cacheado("reservas_trama2", 24, bajar)
 
 
 # ---------------------------------------------------------------- IMAGEN
@@ -182,6 +187,13 @@ PRIO_VERDE = (22, 197, 94, 255)      # libre y utilizable
 PRIO_AZUL = (37, 99, 235, 255)       # concesión titulada o en trámite (fuera de áreas protegidas)
 PRIO_AMARILLO = (250, 204, 21, 255)  # libre pero chacra, zona construida, agua, vía, río o centro poblado
 PRIO_CELESTE = (125, 211, 252, 255)  # derecho extinguido (libre cuando INGEMMET publique la libre denunciabilidad)
+# ÁREAS RESTRINGIDAS (29/11/2026, pedido del usuario): se puede pedir o negociar, pero operar requiere opinión o
+# autorización (SERNANP en ANP de uso directo, amortiguamiento y propuestas; ANA en fajas marginales; SERFOR…).
+# Las PROHIBIDAS (ANP de uso indirecto, arqueológicas, defensa, ANAP, reservas indígenas…) siguen sin color.
+PRIO_VERDE_R = (20, 184, 166, 255)   # libre y utilizable, dentro de un área restringida (turquesa)
+PRIO_AZUL_R = (168, 85, 247, 255)    # concesión titulada o en trámite dentro de un área restringida (violeta)
+_TURQUESA = (20, 184, 166, 150)
+_VIOLETA = (168, 85, 247, 120)
 
 
 def _anio_cobertura() -> tuple[str, int]:
@@ -354,7 +366,11 @@ def mascaras(oeste: float, sur: float, este: float, norte: float, ancho: int, al
             f["ext"] = ex.submit(_export, CATASTRO, bb, tam, dynamicLayers=_relleno_solido(CAPAS_CATASTRO, "LEYENDA = 'EXTINGUIDO'"))
             f["neg"] = ex.submit(_export, CATASTRO, bb, tam, dynamicLayers=_relleno_solido(
                 CAPAS_CATASTRO, "LEYENDA IN (" + ",".join(f"'{x}'" for x in NEGOCIABLES) + ")"))
-            f["res"] = ex.submit(_export, restr.SERVICIO, bb, tam, layers="show:" + ",".join(map(str, _RESERVA_SOLIDA)))
+            # prohibidas y restringidas POR SEPARADO (el ANP 10 se parte por su USO: indirecto = prohibido)
+            f["res_p"] = ex.submit(_export, restr.SERVICIO, bb, tam, layers="show:" + ",".join(map(str, _SOLIDA_PROHIBIDA + [10])),
+                                   layerDefs=json.dumps({"10": "USO LIKE '%INDIRECTO%'"}))
+            f["res_r"] = ex.submit(_export, restr.SERVICIO, bb, tam, layers="show:" + ",".join(map(str, _SOLIDA_RESTRINGIDA + [10])),
+                                   layerDefs=json.dumps({"10": "USO IS NULL OR USO NOT LIKE '%INDIRECTO%'"}))
             f["trama"] = ex.submit(_reservas_trama)
             svc_for, lid_for, where_for = restr.FORESTAL
             f["forestal"] = ex.submit(_export, svc_for, bb, tam, dynamicLayers=_relleno_solido([lid_for], where_for))
@@ -373,20 +389,31 @@ def mascaras(oeste: float, sur: float, este: float, norte: float, ancho: int, al
         tierra = lz([peru.intersection(vista.buffer(0.05))])
     out["tierra"] = tierra if tierra is not None else vacio
     if legal:
-        if r["cat"] is None or r["res"] is None:
+        if r["cat"] is None or r["res_p"] is None or r["res_r"] is None:
             # sin alguno de los dos no se puede afirmar que algo está libre
             raise RuntimeError("GEOCATMIN no respondió (catastro o áreas reservadas).")
         if r["forestal"] is None:
             raise RuntimeError("GEOCATMIN no respondió (catastro forestal).")
-        reservado = _limpiar_etiquetas(r["res"]) | r["forestal"]
+        prohibido = _limpiar_etiquetas(r["res_p"])
+        restringido = _limpiar_etiquetas(r["res_r"]) | r["forestal"]
         out["extinguido"] = r["ext"] if r["ext"] is not None else np.zeros((alto, ancho), dtype=bool)
-        cerca = [s for s in r["trama"] if s.intersects(vista)]
-        if cerca:
-            reservado |= lz(cerca)
+        cerca_p = [s for lid, s in r["trama"] if lid in _TRAMA_PROHIBIDA and s.intersects(vista)]
+        cerca_r = [s for lid, s in r["trama"] if lid not in _TRAMA_PROHIBIDA and s.intersects(vista)]
+        if cerca_p:
+            prohibido |= lz(cerca_p)
+        if cerca_r:
+            restringido |= lz(cerca_r)
+        restringido &= ~prohibido
+        reservado = prohibido | restringido
+        out["prohibido"], out["restringido"] = prohibido, restringido
+        out["derechos"] = r["cat"]
         out["ocupado"] = r["cat"] | reservado
         # titulados y en trámite FUERA de áreas reservadas: negociables con el titular
         neg = r["neg"] if r["neg"] is not None else np.zeros((alto, ancho), dtype=bool)
         out["negociable"] = neg & ~reservado
+        # (29/11/2026) dentro de un área RESTRINGIDA (no prohibida): libre o negociable, pero con permiso
+        out["libre_restringido"] = ~r["cat"] & restringido
+        out["negociable_restringido"] = neg & restringido
     cob, fuente_cob = r["cobertura"]
     for motivo in ("cultivo", "urbano", "agua"):
         if cob is None:
@@ -419,6 +446,8 @@ def _imagen(oeste: float, sur: float, este: float, norte: float, ancho: int, alt
     for k in MOTIVOS:
         no_apto |= m[k]
     libre_legal = m["tierra"] & ~m["ocupado"]
+    for k in ("libre_restringido", "negociable_restringido"):
+        m.setdefault(k, np.zeros_like(m["tierra"]))
     rgba = np.zeros((alto, ancho, 4), dtype=np.uint8)
     util = libre_legal & ~no_apto
     if modo == "prioridad":
@@ -426,6 +455,10 @@ def _imagen(oeste: float, sur: float, este: float, norte: float, ancho: int, alt
         rgba[util & ~m["extinguido"]] = PRIO_VERDE
         rgba[util & m["extinguido"]] = PRIO_CELESTE
         rgba[m["tierra"] & m["negociable"] & ~libre_legal] = PRIO_AZUL   # también sobre chacras: manda el derecho minero
+        lr = m["tierra"] & m["libre_restringido"]
+        rgba[lr & no_apto] = PRIO_AMARILLO
+        rgba[lr & ~no_apto] = PRIO_VERDE_R
+        rgba[m["tierra"] & m["negociable_restringido"]] = PRIO_AZUL_R
         out = BytesIO()
         Image.fromarray(rgba, "RGBA").save(out, "PNG", optimize=True)
         return out.getvalue()
@@ -433,6 +466,10 @@ def _imagen(oeste: float, sur: float, este: float, norte: float, ancho: int, alt
     rgba[util & ~m["extinguido"]] = _VERDE                # libre y utilizable
     rgba[util & m["extinguido"]] = _CELESTE               # extinguido: libre cuando INGEMMET publique la L.D.
     rgba[m["tierra"] & m["negociable"] & ~libre_legal & ~no_apto] = _INDIGO   # titulado / en trámite: negociable
+    lr = m["tierra"] & m["libre_restringido"]
+    rgba[lr & no_apto] = _AMBAR
+    rgba[lr & ~no_apto] = _TURQUESA                       # libre, pero en área restringida: con permiso
+    rgba[m["tierra"] & m["negociable_restringido"] & ~no_apto] = _VIOLETA
     out = BytesIO()
     Image.fromarray(rgba, "RGBA").save(out, "PNG", optimize=True)
     return out.getvalue()
@@ -540,6 +577,22 @@ def calcular(pol: Polygon, cons: list[dict], areas: list[dict]) -> dict:
             negociable = g._limpiar(negociable.difference(u_res.buffer(0)))
     ha_neg = g.area_ha(negociable) if negociable is not None and not negociable.is_empty else 0.0
 
+    # ÁREAS RESTRINGIDAS (29/11/2026): libre o negociable, pero operar requiere permiso (las prohibidas no cuentan)
+    u_pro = unary_union([a["_geom"] for a in areas if a.get("nivel") != "restringido"]) if areas else None
+    u_rst = unary_union([a["_geom"] for a in areas if a.get("nivel") == "restringido"]) if areas else None
+    ha_lr = ha_nr = 0.0
+    if u_rst is not None and not u_rst.is_empty:
+        rst = g._limpiar(tierra.intersection(u_rst.buffer(0)))
+        if rst is not None and u_pro is not None and not u_pro.is_empty:
+            rst = g._limpiar(rst.difference(u_pro.buffer(0)))
+        if rst is not None and not rst.is_empty:
+            lr = g._limpiar(rst.difference(u_con.buffer(0))) if u_con is not None and not u_con.is_empty else rst
+            ha_lr = g.area_ha(lr) if lr is not None and not lr.is_empty else 0.0
+            if negs:
+                nr = g._limpiar(rst.intersection(unary_union([c["_geom"] for c in negs]).buffer(0)))
+                ha_nr = g.area_ha(nr) if nr is not None and not nr.is_empty else 0.0
+    alertas_restriccion(cons, areas)
+
     fechas = [c["_actualizado"] for c in cons if c.get("_actualizado")]
     uso = _uso_en_celda(pol, libre, ha_tierra, negociable)
     return {
@@ -553,6 +606,9 @@ def calcular(pol: Polygon, cons: list[dict], areas: list[dict]) -> dict:
         "nota_por_liberarse": (NOTA_POR_LIBERARSE if ha_pl >= 0.5 else None),
         "negociable_ha": round(ha_neg, 1), "negociable_pct": round(100 * ha_neg / ha_tierra, 1),
         "nota_negociable": NOTA_NEGOCIABLE if ha_neg >= 0.5 else None,
+        "libre_restringido_ha": round(ha_lr, 1), "libre_restringido_pct": round(100 * ha_lr / ha_tierra, 1),
+        "negociable_restringido_ha": round(ha_nr, 1), "negociable_restringido_pct": round(100 * ha_nr / ha_tierra, 1),
+        "nota_restringido": NOTA_RESTRINGIDO if (ha_lr + ha_nr) >= 0.5 else None,
         "_negociable": negociable,
         "n_concesiones": len(cons),
         "concesiones": [{k: v for k, v in c.items() if not k.startswith("_")} for c in cons],
@@ -561,6 +617,79 @@ def calcular(pol: Polygon, cons: list[dict], areas: list[dict]) -> dict:
         "_libre": libre,
         **uso,
     }
+
+
+NOTA_RESTRINGIDO = ("Con permiso = libre o concesionado DENTRO de un área restringida (ANP de uso directo, zona de "
+                    "amortiguamiento, propuesta de ANP, faja marginal, concesión forestal, ecosistema frágil, zona urbana…): "
+                    "se puede pedir o negociar, pero para operar hace falta la opinión o autorización de la autoridad a cargo. "
+                    "Lo PROHIBIDO (parque o santuario nacional, zona arqueológica, defensa, ANAP, reserva indígena) no se cuenta.")
+
+
+def _autoridad(tipo: str) -> str:
+    t = tipo.lower()
+    if "natural protegida" in t or "amortiguamiento" in t:
+        return "la compatibilidad u opinión técnica de SERNANP"
+    if "faja marginal" in t:
+        return "la autorización de la ANA (Autoridad Nacional del Agua)"
+    if "forestal" in t:
+        return "un acuerdo con el concesionario forestal y la opinión de SERFOR o la autoridad forestal regional"
+    if "ramsar" in t or "ecosistema" in t:
+        return "la opinión de SERFOR / SERNANP (MINAM)"
+    if "urbana" in t:
+        return "zonificación compatible y licencia de la municipalidad"
+    if "vial" in t:
+        return "la autorización del MTC (derecho de vía)"
+    if "puerto" in t:
+        return "la autorización de la autoridad portuaria o aeroportuaria"
+    if "paisaje cultural" in t:
+        return "la opinión del Ministerio de Cultura"
+    return "la autorización de la entidad a cargo del área"
+
+
+def alertas_restriccion(cons: list[dict], areas: list[dict]) -> None:
+    """Cada derecho minero que cae sobre un área protegida o restringida lleva `restricciones` (nombre, tipo, nivel,
+    ha y % del derecho en la cuadrícula) y una alerta que dice qué significa (29/11/2026, pedido del usuario: el catastro
+    se ve encima de áreas protegidas). Referencial: confirmar con INGEMMET y la autoridad del área."""
+    for c in cons:
+        g_c = c.get("_geom")
+        if g_c is None or g_c.is_empty:
+            continue
+        ha_c = max(c.get("ha_en_cuadricula") or g.area_ha(g_c), 1e-9)
+        lista = []
+        for a in areas:
+            try:
+                inter = g_c.intersection(a["_geom"])
+            except Exception:  # noqa: BLE001
+                continue
+            if inter.is_empty:
+                continue
+            ha = g.area_ha(inter)
+            if ha < 0.5:
+                continue
+            lista.append({"nombre": a.get("nombre") or "(sin nombre)", "tipo": a.get("tipo") or "Área reservada",
+                          "nivel": "restringido" if a.get("nivel") == "restringido" else "prohibido",
+                          "ha": round(ha, 1), "pct": round(min(100.0, 100 * ha / ha_c), 1)})
+        if not lista:
+            continue
+        lista.sort(key=lambda x: (x["nivel"] != "prohibido", -x["ha"]))
+        c["restricciones"] = lista
+        # UNA alerta por tipo de área (p. ej. 17 sitios arqueológicos pequeños → una sola línea)
+        grupos: dict[tuple, list] = {}
+        for x in lista:
+            grupos.setdefault((x["nivel"], x["tipo"]), []).append(x)
+        for (nivel, tipo), xs in grupos.items():
+            ha_t = round(sum(x["ha"] for x in xs), 1)
+            pct_t = round(min(100.0, sum(x["pct"] for x in xs)), 1)
+            nombres = ", ".join(f"«{x['nombre']}»" for x in xs[:3]) + (f" y {len(xs) - 3} más" if len(xs) > 3 else "")
+            sitios = tipo.lower() if len(xs) == 1 else f"{len(xs)} áreas de tipo {tipo.lower()}"
+            x = {"nivel": nivel, "tipo": tipo}
+            donde = f"{pct_t:g} % del derecho en la cuadrícula ({ha_t:g} ha) está sobre {sitios} {nombres}"
+            if x["nivel"] == "prohibido":
+                extra = (" Para intervenir cerca se necesita el CIRA y no se puede tocar el sitio." if "arqueol" in x["tipo"].lower()
+                         else " Si el derecho es anterior a la creación del área se respeta, pero sin actividades incompatibles.")
+                c.setdefault("alertas", []).append(f"{donde} (PROHIBIDO): ahí no se puede explotar.{extra}")
+            else:
+                c.setdefault("alertas", []).append(f"{donde} (restringido): para operar necesita {_autoridad(x['tipo'])}.")
 
 
 def _uso_en_celda(pol: Polygon, libre, ha_tierra: float, negociable=None) -> dict:
