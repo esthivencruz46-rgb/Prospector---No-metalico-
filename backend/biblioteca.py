@@ -188,21 +188,75 @@ def _pdfs() -> list[Path]:
 
 
 # ---------------------------------------------------------------- OCR (29/11/2026)
-# Páginas que son IMAGEN (escaneadas) y tablas o gráficos pegados como imagen dentro de páginas con texto se leen con
-# TESSERACT (libre, sin restricción comercial). Medido el 29/11/2026: en 40 páginas de boletines pasadas a imagen
-# recupera 95,8 % de las palabras (OCRia-nano 97,7 %); en la tesis de la cantera Santa Rosa (221 págs) 98,3 % vs
-# 99,3 %, y con 4 procesos a la vez es MÁS RÁPIDO (0,31 vs 0,56 s/pág). OCRia-nano no se usa: su licencia prohíbe el
-# uso comercial en empresas grandes. `BIBLIOTECA_OCR=no` lo apaga; `TESSERACT_EXE` indica dónde está.
+# Páginas que son IMAGEN (escaneadas) y tablas o gráficos pegados como imagen dentro de páginas con texto se leen por OCR.
+# Motor PRINCIPAL = OCRia-nano (LiteParse `lit`, modelo local), si está instalado en este equipo: es el que mejor lee
+# (40 págs de boletines: 97,7 % de las palabras vs 95,8 % de Tesseract; tesis Santa Rosa 99,3 % vs 98,3 %; tablas
+# giradas 90 % vs 7 %). RESPALDO = Tesseract (lo que OCRia no lea, o si OCRia no está, p. ej. en Render).
+# OJO licencia de OCRia-nano: libre para uso personal / investigación; uso comercial en empresas > US$ 2 M requiere
+# licencia de LlamaIndex (el usuario lo usa en su investigación personal, 29/11/2026).
+# `BIBLIOTECA_OCR` = ocria (por defecto si existe) · tesseract · no.  `LIT_EXE` / `TESSERACT_EXE` indican dónde están.
 TESSERACT = next((x for x in (os.environ.get("TESSERACT_EXE"), shutil.which("tesseract"),
                               r"C:\Program Files\Tesseract-OCR\tesseract.exe") if x and Path(x).is_file()), None)
+LIT = next((x for x in (os.environ.get("LIT_EXE"), shutil.which("lit"),
+                        str(Path.home() / "ocria-venv" / "Scripts" / "lit.exe"),
+                        str(Path.home() / "ocria-venv" / "bin" / "lit")) if x and Path(x).is_file()), None)
+_MODELO_OCRIA = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / ".local" / "share"))) / "liteparse" / "models" / "ocria-nano"
 OCR_HILOS = 4
 OCR_DPI = 250
 OCR_AREA_MIN = 0.10      # una imagen dentro de una página con texto se lee si ocupa ≥ 10 % de la página
 SEP_OCR = "\f"          # en las páginas «texto+ocr», lo leído de sus imágenes va después de este separador
 
 
+def motor_ocr() -> str | None:
+    """«ocria», «tesseract» o None (sin OCR)."""
+    pedido = os.environ.get("BIBLIOTECA_OCR", "ocria").lower()
+    if pedido in ("no", "0", "off"):
+        return None
+    if pedido != "tesseract" and LIT and _MODELO_OCRIA.exists():
+        return "ocria"
+    return "tesseract" if TESSERACT else None
+
+
 def ocr_activo() -> bool:
-    return bool(TESSERACT) and os.environ.get("BIBLIOTECA_OCR", "tesseract").lower() not in ("no", "0", "off")
+    return motor_ocr() is not None
+
+
+NOMBRE_MOTOR = {"ocria": "OCRia-nano", "tesseract": "Tesseract"}
+
+
+def _ocria_lote(pngs: list[bytes]) -> list[str]:
+    """Lee un lote de PNG con OCRia-nano (`lit batch-parse`, una sola carga del modelo). "" donde falle."""
+    import tempfile
+    if not pngs:
+        return []
+    with tempfile.TemporaryDirectory(prefix="ocria_") as d:
+        ent, sal = Path(d) / "img", Path(d) / "out"
+        ent.mkdir()
+        sal.mkdir()
+        for k, png in enumerate(pngs):
+            (ent / f"i{k:05d}.png").write_bytes(png)
+        try:
+            subprocess.run([LIT, "batch-parse", str(ent), str(sal), "--ocr-backend", "ocria-nano", "--format", "markdown",
+                            "--dpi", str(OCR_DPI), "-q"], capture_output=True, timeout=60 + 20 * len(pngs))
+        except Exception:  # noqa: BLE001
+            pass
+        out = []
+        for k in range(len(pngs)):
+            f = next((sal / f"i{k:05d}{e}" for e in (".md", ".txt", ".png.md") if (sal / f"i{k:05d}{e}").exists()), None)
+            out.append(_de_markdown(f.read_text(encoding="utf-8", errors="ignore")) if f else "")
+        return out
+
+
+def _de_markdown(t: str) -> str:
+    """Markdown de OCRia → texto plano (las celdas de tabla quedan separadas por espacios)."""
+    lineas = []
+    for ln in t.splitlines():
+        if re.fullmatch(r"\s*\|?[\s:|-]*\|?\s*", ln) and "-" in ln:      # separador de tabla |---|---|
+            continue
+        ln = re.sub(r"^\s*#+\s*", "", ln).replace("|", "  ")
+        ln = re.sub(r"(\*\*|__|<br\s*/?>)", " ", ln)
+        lineas.append(ln)
+    return "\n".join(lineas)
 
 
 def _tesseract(png: bytes) -> str:
@@ -267,10 +321,19 @@ def _indexar_uno(c: sqlite3.Connection, p: Path) -> None:
     doc = fitz.open(p)
     textos = [corregir_formulas(pag.get_text()) for pag in doc]
     origen = ["texto"] * len(doc)
-    if ocr_activo():
+    motor = motor_ocr()
+    if motor:
         trabajos = _trabajos_ocr(doc)
-        with ThreadPoolExecutor(OCR_HILOS) as ex:
-            leidos = list(ex.map(lambda t: _limpiar_ocr(_tesseract(t[2])), trabajos))
+        leidos = [""] * len(trabajos)
+        if motor == "ocria":
+            for a in range(0, len(trabajos), 40):          # lotes de 40 imágenes (memoria acotada)
+                for k, txt in enumerate(_ocria_lote([t[2] for t in trabajos[a:a + 40]])):
+                    leidos[a + k] = _limpiar_ocr(txt)
+        faltan = [k for k, txt in enumerate(leidos) if len(txt) < 20] if TESSERACT else []
+        with ThreadPoolExecutor(OCR_HILOS) as ex:       # Tesseract: respaldo de lo que OCRia no leyó
+            for k, txt in zip(faltan, ex.map(lambda k: _limpiar_ocr(_tesseract(trabajos[k][2])), faltan)):
+                if len(txt) > len(leidos[k]):
+                    leidos[k] = txt
         extra: dict[int, list[str]] = {}
         for (i, tipo, _), txt in zip(trabajos, leidos):
             if len(txt) < 20:
@@ -290,7 +353,7 @@ def _indexar_uno(c: sqlite3.Connection, p: Path) -> None:
                   [(p.name, i + 1, t, o) for i, (t, o) in enumerate(zip(textos, origen))])
     c.execute("INSERT OR REPLACE INTO boletines VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, ?, ?)",
               (p.name, codigo_de(p.name), _titulo_de(p.name, textos[0] if textos else ""), len(doc), sin, st.st_size,
-               st.st_mtime, round(time.time() - t0, 2), n_ocr, "tesseract" if ocr_activo() else None))
+               st.st_mtime, round(time.time() - t0, 2), n_ocr, motor))
     c.commit()
 
 
@@ -317,9 +380,11 @@ def revisar(forzar: bool = False, esperar: bool = False) -> dict:
         try:
             c = _conexion()
             hay = {r[0]: (r[1], r[2]) for r in c.execute("SELECT archivo, tam, mtime FROM boletines")}
+            # leídos con otro motor de OCR (p. ej. Tesseract y ahora hay OCRia-nano): se vuelven a leer
+            otro = {r[0] for r in c.execute("SELECT archivo FROM boletines WHERE COALESCE(motor, '') <> ?", (motor_ocr() or "",))}
             pdfs = _pdfs()
             nombres = {p.name for p in pdfs}
-            pendientes = [p for p in pdfs if hay.get(p.name) != (p.stat().st_size, p.stat().st_mtime)]
+            pendientes = [p for p in pdfs if hay.get(p.name) != (p.stat().st_size, p.stat().st_mtime) or p.name in otro]
             borrados = [a for a in hay if a not in nombres]
             with _candado:
                 _estado["total"] = len(pendientes)
@@ -367,7 +432,7 @@ def estado() -> dict:
     return {
         "disponible": disponible, "carpeta": str(CARPETA), **e,
         "n_boletines": len(filas), "n_paginas": sum(f[3] or 0 for f in filas), "n_sin_texto": sum(f[4] or 0 for f in filas),
-        "n_ocr": sum(f[7] or 0 for f in filas), "ocr": "Tesseract" if ocr_activo() else None,
+        "n_ocr": sum(f[7] or 0 for f in filas), "ocr": NOMBRE_MOTOR.get(motor_ocr() or ""),
         "boletines": [{"archivo": a, "codigo": cod, "titulo": t, "paginas": n, "sin_texto": s, "indexado": ix, "segundos": sg, "ocr": o or 0}
                       for a, cod, t, n, s, ix, sg, o in filas],
         "nota": None if disponible else "La biblioteca funciona en la laptop, donde está la carpeta «boletines» con los PDF.",
