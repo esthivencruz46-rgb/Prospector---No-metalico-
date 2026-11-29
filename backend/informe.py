@@ -62,7 +62,38 @@ def portada(p: dict) -> bytes:
                                  "fuente": "INGEMMET · ESA Copernicus · SERFOR", "lamina": "—", "secciones": secc})
 
 
+# ------------------------------------------------------------------ BIBLIOTECA (boletines leídos con texto + OCR)
+_NIV = {"alta": "apta", "media": "de aptitud media", "baja": "de aptitud baja", "no": "no apta"}
+
+
+def _texto_biblioteca(e: dict, n_cita: int = 260) -> str:
+    """«Biblioteca» de una unidad: páginas que la nombran, mejor cita para vidrio y química citada (evidencia_bib)."""
+    niv = e.get("niveles") or {}
+    partes = [f"{e['n_paginas']} página(s) la nombran en {', '.join('Bol. ' + k for k in e.get('boletines', [])) or 'los boletines'}"]
+    cuenta = ", ".join(f"{niv[k]} {k}" for k in ("alta", "media", "baja", "no") if niv.get(k))
+    if cuenta:
+        partes[0] += f" (párrafos para vidrio: {cuenta})"
+    ci = e.get("cita")
+    if ci:
+        t = ci["texto"].strip()
+        t = t if len(t) <= n_cita else t[:n_cita].rsplit(" ", 1)[0].rstrip(",;:.") + "…"
+        partes.append(f"Mejor párrafo ({_NIV[ci['nivel']]} para vidrio): «{t}» (Bol. {ci['codigo']}, p. {ci['pagina']}"
+                      f"{', leído de imagen' if ci.get('ocr') else ''})")
+    q = e.get("quimica") or []
+    if q:
+        partes.append("Química citada: " + "; ".join(
+            f"SiO₂ {_num(x['SiO2'], 2)} %" + (f", Fe₂O₃ {_num(x['Fe2O3'], 2)} %" if x.get("Fe2O3") is not None else "")
+            + f" (Bol. {x['codigo']}, p. {x['pagina']})" for x in q[:3]) + " — revisar en el PDF a qué muestra corresponde")
+    return ". ".join(partes) + "."
+
+
 # ------------------------------------------------------------------ ANTECEDENTES
+def _orden_cita(e: dict) -> int:
+    import vidrio_desc
+    ci = e.get("cita")
+    return vidrio_desc.ORDEN_NIVEL[ci["nivel"]] if ci else 9
+
+
 def antecedentes(p: dict) -> bytes:
     import supermaduras as sm
     c = p["celda"]
@@ -116,6 +147,16 @@ def antecedentes(p: dict) -> bytes:
         secc.append({"titulo": "Unidades supermaduras",
                      "parrafos": ["La cuadrícula no tiene unidades supermaduras registradas en el informe de boletines (51 boletines de "
                                   "INGEMMET). La evaluación se apoya solo en la carta geológica y en el satélite."]})
+    import evidencia_bib
+    evid = evidencia_bib._json().get(c["codigo"]) or {}
+    if evid:
+        orden = sorted(evid.items(), key=lambda kv: (_orden_cita(kv[1]), -kv[1]["n_paginas"]))[:5]
+        for _, e in orden:
+            usados.update(e.get("boletines", []))
+        secc.append({"titulo": "Lo que dicen los boletines de la biblioteca",
+                     "parrafos": ["Búsqueda automática en los boletines de INGEMMET que cubren la cuadrícula (texto y páginas "
+                                  "escaneadas leídas con OCR). Es lectura de texto: confirmar cada cita en el PDF."],
+                     "vinetas": [f"{_corto(u)}|: {_texto_biblioteca(e, 200)}" for u, e in orden]})
     if en.get("fotos"):
         secc.append({"titulo": "Registro fotográfico (boletines de INGEMMET)", "nueva_columna": True,
                      "imagenes": [{"archivo": os.path.join(sm.CARPETA_FOTOS, f["archivo"]),
@@ -136,6 +177,7 @@ def unidades(p: dict) -> bytes:
     estrato, espesor), las citas de los boletines si es una unidad supermadura, la química de canteras de esa unidad en
     la hoja 1:100 000 y vecinas, y su resultado en la Prioridad libre (percentiles calculados dentro de la unidad)."""
     import re as _re
+    import evidencia_bib
     import ranking
     import supermaduras as sm
     import vidrio_desc
@@ -193,19 +235,35 @@ def unidades(p: dict) -> bytes:
                 vin.append("Química|: sin canteras analizadas de esta unidad en la hoja 1:100 000 ni en las vecinas.")
         else:
             vin.append("Boletines|: no figura entre las unidades supermaduras de los 51 boletines revisados; solo la carta la describe.")
+        e_bib = evidencia_bib.para_unidad(c["codigo"], u.get("nombre", ""))
+        if e_bib:
+            usados.update(e_bib.get("boletines", []))
+            vin.append(f"Biblioteca|: {_texto_biblioteca(e_bib)}")
+        else:
+            vin.append("Biblioteca|: ningún boletín de la biblioteca que cubra la cuadrícula nombra esta unidad.")
         if u.get("libre") is not None:
             vin.append(f"Prioridad libre|: {_num(u.get('libre') or 0, 0)} ha libres y {_num(u.get('negociable') or 0, 0)} ha en concesión; "
                        f"pasa el {_num(u.get('pasa') or 0)} % de su parte visible (NDVI, anomalía ferruginosa y arcilla con percentiles de la propia unidad).")
         secc.append({"titulo": f"{k + 1}. {u.get('nombre', '—')} · clase {u.get('clase', '—')} · {_num(u.get('ha') or 0, 0)} ha",
                      "vinetas": vin, **({"nueva_columna": True} if k == (min(len(uds), 6) + 1) // 2 else {})})
         filas_resumen.append((vidrio_desc.ORDEN_NIVEL[ap["nivel"]], -ap["puntaje"], -(u.get("libre") or 0), u.get("nombre", "—"),
-                              vidrio_desc.NIVEL_TEXTO[ap["nivel"]], u.get("libre") or 0, bool(usm)))
+                              vidrio_desc.NIVEL_TEXTO[ap["nivel"]], u.get("libre") or 0, bool(usm),
+                              (e_bib or {}).get("cita")))
     if filas_resumen:
         filas_resumen.sort()
         mejor = filas_resumen[0]
         par = [f"Unidades elegidas para la Prioridad libre: {len(uds)}. Por su descripción bibliográfica, la mejor para vidrio flotado es "
                f"{mejor[3]} ({mejor[4].lower()}, {_num(mejor[5], 0)} ha libres)"
                + (", además respaldada por los boletines como unidad supermadura." if mejor[6] else ".")]
+        ci = mejor[7]
+        if ci:
+            par.append(f"En la biblioteca, su mejor párrafo es {_NIV[ci['nivel']]} para vidrio "
+                       f"(Bol. {ci['codigo']}, p. {ci['pagina']})"
+                       + (": coincide con la carta." if vidrio_desc.ORDEN_NIVEL[ci["nivel"]] <= mejor[0] else
+                          ", menos favorable que la carta: revisar esa página."))
+        refuerzan = [f[3] for f in filas_resumen[1:] if f[7] and vidrio_desc.ORDEN_NIVEL[f[7]["nivel"]] <= 1]
+        if refuerzan:
+            par.append("Otras unidades que algún boletín describe como apta o media para vidrio: " + ", ".join(_corto(x) for x in refuerzan) + ".")
         malas = [f[3] for f in filas_resumen if f[0] >= 2]
         if malas:
             par.append("Con lectura baja o no apta (rocas finas intercaladas, colores de hierro o roca principal no silícea): "

@@ -232,7 +232,7 @@ def descripcion() -> list[dict]:
     """POR DESCRIPCIÓN (pedido del usuario, 24/11/2026): cuadrículas ordenadas por la aptitud para vidrio flotado que
     da la DESCRIPCIÓN de INGEMMET de su mejor unidad con ≥ 0,5 km² libres y utilizables (vidrio_desc.aptitud =
     frontend/src/vidrio.ts; datos/censo_descripcion.json de scripts/censo_descripcion.py). Orden: nivel (alta → no)
-    → puntaje → km² libres. Una arenisca cuarzosa blanca de grano grueso intercalada con limoarcillitas pardas o
+    → respaldo de los boletines (cita apta → media → ninguna) → puntaje → km² libres. Una arenisca cuarzosa blanca de grano grueso intercalada con limoarcillitas pardas o
     lutitas negras baja de nivel."""
     import vidrio_desc
     rutas = [os.path.join(DATOS, f) for f in ("censo_descripcion.json", "censo_bosque.json", "evidencia_biblioteca.json")]
@@ -254,10 +254,18 @@ def descripcion() -> list[dict]:
                     "descripcion": m["descripcion"], "roca": m["roca"], "a_favor": m["a_favor"], "en_contra": m["en_contra"],
                     "estratos": m["estratos"], "espesor": m["espesor"], "km2_libre": m["km2_libre"], "km2": m["km2"],
                     "km2_nivel": v.get("km2_nivel", {}), "otras": [{"unidad": x["unidad"], "nivel": x["nivel"], "puntaje": x["puntaje"],
-                                                                   "km2_libre": x["km2_libre"]} for x in v.get("descripciones", [])[1:5]],
+                                                                   "km2_libre": x["km2_libre"],
+                                                                   "boletin": ((evid.get(cod, {}).get(x["unidad"]) or {}).get("cita") or {}).get("nivel")}
+                                                                  for x in v.get("descripciones", [])[1:5]],
                     "bosque_pct": b_, "selva": (b_ or 0) >= 50, "km_fabrica": round(_km(lat, lon)),
                     "boletin": _boletin(evid.get(cod, {}).get(m["unidad"]))})
-    out.sort(key=lambda f: (vidrio_desc.ORDEN_NIVEL[f["nivel"]], -f["puntaje"], -f["km2_libre"]))
+    # los BOLETINES (29/11/2026, pedido del usuario): dentro del mismo nivel de la carta, sube la cuadrícula cuya unidad
+    # algún boletín describe como apta (0) o media (1) para vidrio; sin respaldo o con lectura baja/no = 2
+    for f in out:
+        ci = (f["boletin"] or {}).get("cita")
+        f["respaldo"] = ci["nivel"] if ci and vidrio_desc.ORDEN_NIVEL[ci["nivel"]] <= 1 else None
+    out.sort(key=lambda f: (vidrio_desc.ORDEN_NIVEL[f["nivel"]], vidrio_desc.ORDEN_NIVEL[f["respaldo"]] if f["respaldo"] else 2,
+                            -f["puntaje"], -f["km2_libre"]))
     for i, f in enumerate(out, 1):
         f["puesto"] = i
     _cache_desc.update(firma=firma, filas=out)

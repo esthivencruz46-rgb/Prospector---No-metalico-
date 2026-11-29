@@ -30,6 +30,8 @@ export interface FilaDesc {
   a_favor: string[]; en_contra: string[]; estratos: AptitudVidrio["estratos"]; espesor: string | null; km2_libre: number; km2: number;
   km2_nivel: Partial<Record<AptitudVidrio["nivel"], number>>; otras: { unidad: string; nivel: AptitudVidrio["nivel"]; puntaje: number; km2_libre: number }[];
   bosque_pct: number | null; selva: boolean; km_fabrica: number; puesto: number;
+  /** nivel de la mejor cita de los boletines si es apta o media (sube en el orden dentro del nivel de la carta) */
+  respaldo?: "alta" | "media" | null;
   /** Lo que dicen los BOLETINES de la biblioteca sobre la unidad (texto y OCR; scripts/evidencia_biblioteca.py). */
   boletin?: BoletinEvid | null;
 }
@@ -186,7 +188,8 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
         <small className="explica"><b>Por descripción</b>: cada cuadrícula según lo que dice INGEMMET de su mejor unidad con área
           libre y utilizable (≥ 0,5 km²). Sube la <b>arena o arenisca cuarzosa</b> blanca, de grano medio a grueso, en estratos potentes;
           baja si está <b>mezclada con limoarcillitas, lutitas o limolitas</b> (más si son negras, pardas o rojizas), si tiene colores de
-          hierro o si la roca principal no es silícea. Verde = roca silícea · rojo = lo que malogra.</small>
+          hierro o si la roca principal no es silícea. Dentro de cada nivel suben las que <b>algún boletín</b> describe apta o media
+          para vidrio. Verde = roca silícea · rojo = lo que malogra.</small>
       ) : criterio === "vf" ? (
         <small className="explica"><b>Vidrio flotado</b>: cuadrículas donde la carta describe la arenisca, cuarcita o arena de una unidad supermadura
           con color <b>cercano al blanco</b> (blanco, blanquecino, blanco grisáceo, gris blanquecino; ningún otro color en esa roca) y
@@ -269,6 +272,8 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
                       <span className="km2-rk">{f.unidad.replace(/^Grupo [^-]+ - /, "").replace(/^(Formación|Grupo)\s+/, "")}</span>
                       <span className="tags-rk">
                         <i className={`nv-${f.nivel}`} title={`Puntaje ${f.puntaje}/100`}>{NIVEL_TEXTO[f.nivel]}</i>
+                        {f.respaldo && <i className={`nv-${f.respaldo}`} title="Un boletín de la biblioteca describe esta unidad así para vidrio">
+                          Boletín: {f.respaldo === "alta" ? "apta" : "media"}</i>}
                         <i>{num(f.km2_libre)} km² libres</i>
                         {f.selva && <i className="tselva">selva</i>}
                         <i className="tkm">{f.km_fabrica} km</i>
