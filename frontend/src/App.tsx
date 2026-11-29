@@ -17,6 +17,7 @@ import PanelPetitorio, { usePetitorio } from "./Petitorio";
 import Ranking, { type CeldaCalor } from "./Ranking";
 import Biblioteca from "./Biblioteca";
 import Supermaduras, { SupermadurasCelda } from "./Supermaduras";
+import BoletinesCelda, { type PuntoBoletin } from "./BoletinesCelda";
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
@@ -409,6 +410,7 @@ export default function App() {
   const [focoCelda, setFocoCelda] = useState<Celda | null>(null);
   const tactil = useMemo(() => window.matchMedia?.("(pointer: coarse)").matches ?? false, []);
   const [verConcesiones, setVerConcesiones] = useState(false);
+  const [puntosBol, setPuntosBol] = useState<PuntoBoletin[]>([]);   // lugares citados por los boletines (mapa)
   const [verCatastro, setVerCatastro] = useState(false);      // bloque «Catastro y áreas libres» (plegado)
   const [concesionAbierta, setConcesionAbierta] = useState<string | null>(null);
   /** Desde una zona A/B/C: abre la ficha del derecho minero en la lista de la cuadrícula. */
@@ -1932,6 +1934,7 @@ export default function App() {
         analizadas={marcasAnalizadas}
         destino={destino}
         ruta={rutaDestino}
+        puntosBoletin={puntosBol}
         barrido={verRanking ? rankingMapa : verSuper ? superMapa : verBarrido ? barridoMapa : undefined}
         curvas={curvas && curvas !== "cargando" && curvasDe === celdaArea?.codigo ? curvas : null}
         onClickMapa={clicMapa}
@@ -3247,6 +3250,10 @@ export default function App() {
                 ) : !res.soloSatelite && res.libres && zonasPrio.length > 0 && !zonasElegidas.length ? (
                   <p className="nota">Ninguna unidad elegida: marca arriba la formación o el depósito que quieres en la Prioridad libre.</p>
                 ) : null}
+                {celdaArea && !res.soloSatelite && (
+                  <BoletinesCelda codigo={celdaArea.codigo} unidades={[...new Set(res.afloramientos.map((a) => a.unidad))]}
+                    onPuntos={setPuntosBol} onIr={(q) => mapaRef.current?.irAPunto(q.lat, q.lon, 15)} />
+                )}
                 {res.libres ? (() => {
                   const L_ = res.libres;
                   const fecha = new Date(L_.consultado).toLocaleDateString("es-PE", { day: "2-digit", month: "short", year: "numeric" });

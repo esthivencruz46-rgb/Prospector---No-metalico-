@@ -104,6 +104,30 @@ def _ventana(tp: str, m: re.Match, clave: str) -> tuple[int, int]:
         fin = r.start()
     return ini, fin
 
+# ESTRATIGRAFÍA según los boletines (29/11/2026): oraciones que dan el espesor, las relaciones de contacto y la edad
+_RE_ESPESOR = re.compile(r"(espesor|grosor|potencia)\w*[^.]{0,120}?\d[\d.,]*\s*(?:a\s*\d[\d.,]*\s*)?(?:m\b|metros|km)")
+_RE_CONTACTO = re.compile(r"(infrayace|sobreyace|suprayace|subyace|yace\s+(?:en\s+)?(?:concordan|discordan|sobre)|"
+                          r"(?:en\s+)?(?:contacto|relacion)\s+(?:concordante|discordante|transicional|gradacional)|"
+                          r"(?:concordante|discordante)(?:mente)?\s+(?:sobre|con|a|bajo))")
+_RE_EDAD = re.compile(r"(se\s+le\s+asigna|se\s+(?:la|le)s?\s+(?:considera|atribuye|ubica)|edad|correspond\w*\s+al?\s+\w+)")
+_FIN = re.compile(r"[.;]\s+(?=[A-ZÁÉÍÓÚÑ¿«(])|\n\s*\n")
+
+
+def _oracion(texto: str, pos: int) -> tuple[int, int]:
+    """Oración que contiene «pos» (los saltos de línea no cortan; un punto seguido de mayúscula sí)."""
+    a = max(0, pos - 320)
+    for m in _FIN.finditer(texto, a, pos):
+        a = m.end()
+    m = _FIN.search(texto, pos, pos + 380)
+    return a, (m.start() + 1 if m else min(len(texto), pos + 260))
+
+
+def _limpia(t: str) -> str:
+    t = re.sub(r"\s+", " ", t).strip().lstrip(".,;: ")
+    if t[:1].islower() and " " in t:
+        t = "… " + t.split(" ", 1)[1].lstrip(".,;: ")
+    return t[:420]
+
 
 def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str]) -> dict | None:
     if not boletines:
@@ -118,6 +142,8 @@ def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str]) -> dict |
                       f"WHERE b.codigo IN ({marcas})",
                       (f'"{clave}"', *boletines)).fetchall()
     paginas, mejor, quim, niveles = [], None, [], {"alta": 0, "media": 0, "baja": 0, "no": 0}
+    estrat: dict[str, list] = {"espesor": [], "contacto": [], "edad": []}
+    vistas: set = set()
     for archivo, pag, texto, origen, cod in filas:
         tp = plano(texto)
         if exige_prefijo and not patron_pref.search(tp):
@@ -139,6 +165,29 @@ def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str]) -> dict |
                     cita = "… " + cita.split(" ", 1)[1].lstrip(".,;: ")
                 mejor = (clave_r, {"texto": cita[:520], "codigo": cod, "archivo": archivo, "pagina": pag, "ocr": de_ocr, "nivel": r["nivel"],
                                    "puntaje": r["puntaje"], "a_favor": r["a_favor"], "en_contra": r["en_contra"]})
+            # estratigrafía: en la oración de la mención, el dato va DESPUÉS del nombre («la Fm. Chimú … infrayace a…»;
+            # «Sobreyace a la Fm. Chimú» habla de otra unidad); en la oración siguiente, solo si no nombra otra unidad
+            a, z = _oracion(texto, m.start())
+            z2 = _oracion(texto, z + 1)[1] if z + 1 < len(texto) else z
+            antes = tp[a:m.start()]
+            # la oración trata de OTRA unidad si antes del nombre aparece otra unidad o un verbo de contacto
+            ajena = bool(_RE_CONTACTO.search(antes) or re.search(r"\bsus?\s+(contactos?|base|techo|limite)", antes)) or any(o.group(1) != clave.split()[0] for o in _RE_OTRA.finditer(antes))
+            for tipo, rx in (("espesor", _RE_ESPESOR), ("contacto", _RE_CONTACTO), ("edad", _RE_EDAD)):
+                if len(estrat[tipo]) >= 6:
+                    continue
+                for aa, zz, propia in ((a, z, True), (z, z2, False)):
+                    seg = tp[aa:zz]
+                    h = rx.search(tp, m.end() if propia else aa, zz)
+                    if ajena:                            # ni ella ni la que sigue hablan de esta unidad
+                        break
+                    if not h or (not propia and any(o.group(1) != clave.split()[0] for o in _RE_OTRA.finditer(seg))):
+                        continue
+                    if (cod, pag, aa) in vistas or sum(ch.isalpha() for ch in seg) < 0.7 * len(seg.replace(" ", "")):
+                        continue                         # ya usada, o basura de OCR de una tabla/figura
+                    vistas.add((cod, pag, aa))
+                    estrat[tipo].append({"texto": _limpia(texto[a:zz]), "codigo": cod, "archivo": archivo, "pagina": pag,
+                                         "ocr": ini_ocr is not None and aa >= ini_ocr})
+                    break
             # química solo CERCA de la mención (±1 500 caracteres): una tabla de la página puede ser de otra unidad
             for q in quimica(tp[max(0, m.start() - 1500): m.end() + 1500]):
                 quim.append({**q, "codigo": cod, "archivo": archivo, "pagina": pag, "ocr": origen != "texto"})
@@ -151,7 +200,7 @@ def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str]) -> dict |
             vistos.add(k)
             qu.append(q)
     return {"n_paginas": len(paginas), "paginas": paginas[:12], "cita": mejor[1] if mejor else None, "quimica": qu[:6],
-            "niveles": niveles}
+            "niveles": niveles, "estratigrafia": {k: v[:3] for k, v in estrat.items()}}
 
 
 
@@ -164,8 +213,16 @@ def _json() -> dict:
     except OSError:
         return {}
     if _cache["mtime"] != m:
-        _cache.update(json=json.loads(SALIDA.read_text(encoding="utf-8")).get("celdas", {}), mtime=m)
+        d = json.loads(SALIDA.read_text(encoding="utf-8"))
+        ev = d.get("evidencias") or {}
+        _cache.update(json={cod: {u: ev[k] for u, k in us.items() if k in ev} if ev else us
+                            for cod, us in (d.get("celdas") or {}).items()}, mtime=m)
     return _cache["json"]
+
+
+def celda(codigo: str) -> dict:
+    """{unidad: evidencia} de la cuadrícula (precalculada)."""
+    return _json().get(codigo) or {}
 
 
 def boletines_de(codigo: str) -> list[str]:
@@ -206,3 +263,76 @@ def para_unidad(codigo: str, unidad: str) -> dict | None:
         except sqlite3.Error:
             return None
     return _cache["vivo"][k]
+
+
+# ------------------------------------------------------------------ LUGARES CITADOS Y COLUMNAS ESTRATIGRÁFICAS
+LUGARES = AQUI / "datos" / "lugares_biblioteca.json"           # scripts/ubicaciones/lugares_boletines.py
+COLUMNAS = AQUI / "datos" / "columnas_biblioteca.json"         # scripts/ubicaciones/columnas_boletines.py
+CARPETA_COLUMNAS = AQUI / "datos" / "columnas_boletines"
+_cache2: dict = {}
+
+
+def _leer(ruta: Path, clave: str):
+    try:
+        m = os.path.getmtime(ruta)
+    except OSError:
+        return {} if clave == "celdas" else []
+    if _cache2.get(ruta, (None,))[0] != m:
+        _cache2[ruta] = (m, json.loads(ruta.read_text(encoding="utf-8")).get(clave))
+    return _cache2[ruta][1]
+
+
+def lugares(codigo: str) -> list[dict]:
+    """Lugares que los boletines citan DENTRO de la cuadrícula al hablar de roca silícea o de una cantera silícea."""
+    return (_leer(LUGARES, "celdas") or {}).get(codigo, [])
+
+
+def columnas(codigo: str, unidades: list[str] | None = None, maximo: int = 3) -> list[dict]:
+    """Figuras de columnas estratigráficas de los boletines que cubren la cuadrícula; primero las que nombran más
+    unidades de la cuadrícula («unidades» = nombres de la carta)."""
+    import ranking
+    from shapely.geometry import Point
+    cols = _leer(COLUMNAS, "columnas") or []
+    if not cols:
+        return []
+    if "cob_todas" not in _cache2:
+        _cache2["cob_todas"] = coberturas()
+    lat, lon = ranking._centro(codigo)
+    pt = Point(lon, lat)
+    cubren = {k for k, polys in _cache2["cob_todas"].items() if any(p.contains(pt) for p in polys)}
+    claves = {k for k in (nombre_clave(u) for u in unidades or []) if k}
+    out = []
+    for col in cols:
+        if col["codigo"] in cubren:
+            comunes = sorted(claves & set(col["unidades"]))
+            out.append({**col, "comunes": comunes})
+    out.sort(key=lambda x: (-len(x["comunes"]), -len(x["unidades"])))
+    return out[:maximo]
+
+
+def puntos(codigo: str) -> list[dict]:
+    """Puntos numerados para el mapa y el informe: canteras/ocurrencias con química (informe de supermaduras, con su
+    ubicación) + lugares citados por los boletines dentro de la cuadrícula."""
+    out: list[dict] = []
+    try:
+        import supermaduras as sm
+        for q in (sm.en_celda(codigo) or {}).get("quimica", []):
+            if q.get("lat") is not None:
+                out.append({"clase": "cantera", "nombre": q.get("nombre", "—"), "lat": q["lat"], "lon": q["lon"],
+                            "unidad": q.get("unidad", ""), "detalle": f"SiO₂ {q.get('sio2_txt', '—')} % · Fe₂O₃ {q.get('fe2o3_txt', '—')} %",
+                            "ref": str(q.get("fuente", "")).split("·")[0].strip(), "nivel": None, "cita": q.get("descripcion", "")})
+    except Exception:  # noqa: BLE001
+        pass
+    vistos = {(round(p["lat"], 3), round(p["lon"], 3)) for p in out}
+    for l in lugares(codigo):
+        k = (round(l["lat"], 3), round(l["lon"], 3))
+        if k in vistos:
+            continue
+        vistos.add(k)
+        out.append({"clase": "lugar", "nombre": l["nombre"], "lat": l["lat"], "lon": l["lon"],
+                    "unidad": ", ".join(u.capitalize() for u in l.get("unidades", [])), "detalle": l.get("roca") or "",
+                    "ref": f"Bol. {l['codigo']}, p. {l['pagina']}", "nivel": l.get("nivel"), "cita": l["cita"],
+                    "archivo": l["archivo"], "pagina": l["pagina"], "ocr": l.get("ocr", False), "como": l.get("como")})
+    for i, p in enumerate(out, 1):
+        p["n"] = i
+    return out

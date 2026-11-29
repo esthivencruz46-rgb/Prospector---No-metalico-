@@ -24,3 +24,4 @@ revision_informe/
 boletines_fotos/
 backend/datos/biblioteca.sqlite
 backend/datos/reindexar_biblioteca.log
+backend/datos/toponimos.sqlite

@@ -1,0 +1,796 @@
+{
+"actualizado": "2026-11-29 15:10",
+"columnas": [
+{
+"codigo": "31-A",
+"archivo": "A-031-Boletin_Cajamarca-15f_San_Marcos-15g_Cajabamba-16g.pdf",
+"pagina": 20,
+"titulo": "Columna estratigrafica de los cuadrangulos",
+"unidades": [
+"celendin",
+"chimu",
+"choto",
+"chulec",
+"farrat",
+"huoylos",
+"mitu",
+"pucard",
+"quilquinon"
+],
+"imagen": "A-031-Boletin_Cajamarca-15f_San_Marcos-1_p20.jpg",
+"ancho": 1431,
+"alto": 1801
+},
+{
+"codigo": "54-A",
+"archivo": "A-054-Boletin-Paita-Piura-Talara-Sullana-Lobitos-Quebrada_ Seca-Zorritos-Tumbes.pdf",
+"pagina": 32,
+"titulo": "Columna litoestratigrafica del noroeste",
+"unidades": [
+"litologica"
+],
+"imagen": "A-054-Boletin-Paita-Piura-Talara-Sullana_p32.jpg",
+"ancho": 1274,
+"alto": 1800
+},
+{
+"codigo": "56-A",
+"archivo": "A-056-Boletin_Bagua_Grande-Jumbilla-Lonya_Grande-Chachapoyas-Rioja.pdf",
+"pagina": 68,
+"titulo": "FIG . 4.1 CUADRO ESTRATIGRAFICO DE LOS CUADRANGULOS DE BAGUA GRANDE,JUMBILLA,PACCHA,CHACHAPOYAS,RIOJA,LEIMEBAMBAYBOLIVAR",
+"unidades": [
+"acion",
+"ambo",
+"caja",
+"cajaruro",
+"chonta",
+"chota",
+"chuleo",
+"contaya",
+"copacabana",
+"corontac",
+"goyllarisquizga",
+"goyllji",
+"huayabamba",
+"inca",
+"inguilpata",
+"lavasen",
+"mitu",
+"ordoviciano",
+"oriente",
+"oyotun",
+"pariatambo",
+"pucar",
+"pucara",
+"pulluica",
+"quil",
+"quilquinan",
+"sarayaquillo",
+"yorongos"
+],
+"imagen": "A-056-Boletin_Bagua_Grande-Jumbilla-Lony_p68.jpg",
+"ancho": 1704,
+"alto": 1704
+},
+{
+"codigo": "59-A",
+"archivo": "A-059-Boletin_Chimbote-19f_Casma-19g_Culebras-20g.pdf",
+"pagina": 66,
+"titulo": "Fig.3.7 Columna estratigráfica del Grupo Casma en el área",
+"unidades": [
+"casma"
+],
+"imagen": "A-059-Boletin_Chimbote-19f_Casma-19g_Cul_p66.jpg",
+"ancho": 1273,
+"alto": 1800
+},
+{
+"codigo": "60-A",
+"archivo": "A-060-Boletin_Pallasca_Tayabamba_Corongo.pdf",
+"pagina": 18,
+"titulo": "FIG. 4 COLUMNA ESTRATIGRAFICA GENERALIZADA DEL AREA DE ESTUDIO",
+"unidades": [
+"cuaternario",
+"mitu"
+],
+"imagen": "A-060-Boletin_Pallasca_Tayabamba_Corongo_p18.jpg",
+"ancho": 1798,
+"alto": 1798
+},
+{
+"codigo": "76-A",
+"archivo": "A-076-Boletin_Chiquián-21i.pdf",
+"pagina": 35,
+"titulo": "Fig. No 4.1 COLUMNA ESTRATIGRAFICA DE LA CUENCA CHAVIN",
+"unidades": [
+"calpuy",
+"casapalca",
+"celendin",
+"chicaiia",
+"litoe",
+"oroiior",
+"paria",
+"pariahuanca",
+"santa",
+"utoe"
+],
+"imagen": "A-076-Boletin_Chiquián-21i_p35.jpg",
+"ancho": 1281,
+"alto": 1800
+},
+{
+"codigo": "76-A",
+"archivo": "A-076-Boletin_Chiquián-21i.pdf",
+"pagina": 37,
+"titulo": "Columna estratigrafica de la cuenca huarmey y santa",
+"unidades": [
+"bolocena",
+"calipuy",
+"casapalca",
+"celendin",
+"chambara",
+"chulec",
+"fortaleza",
+"gomllarsqurzqa",
+"grosor",
+"huatu",
+"jumasha",
+"litoe",
+"litoestratigrafica",
+"maranon",
+"mitu",
+"oaoiior",
+"paria",
+"pariatambo",
+"utoebtratiorafica",
+"utoestratiorafica"
+],
+"imagen": "A-076-Boletin_Chiquián-21i_p37.jpg",
+"ancho": 1281,
+"alto": 1800
+},
+{
+"codigo": "78-A",
+"archivo": "A-078-Boletin_Chuchurras-La_Merced-Oxapampa-Ulcumayo.pdf",
+"pagina": 49,
+"titulo": "Columna estratigrafica generalizada de los cuadrangulos de",
+"unidades": [
+"aramacl",
+"chambira",
+"chonta",
+"condor",
+"contaya",
+"copacabana",
+"excelsior",
+"lantorache",
+"litoestratigra",
+"maraynioc",
+"mitu",
+"oriente",
+"sarayaquillo",
+"tarma",
+"vivian"
+],
+"imagen": "A-078-Boletin_Chuchurras-La_Merced-Oxapa_p49.jpg",
+"ancho": 1281,
+"alto": 1800
+},
+{
+"codigo": "81-A",
+"archivo": "A-081-Boletin_Puerto_Luz-Colorado-Laberinto-Puerto_Maldonado-Quincemil...pdf",
+"pagina": 35,
+"titulo": "Columna estratigrafica generalizada",
+"unidades": [],
+"imagen": "A-081-Boletin_Puerto_Luz-Colorado-Laberi_p35.jpg",
+"ancho": 1281,
+"alto": 1800
+},
+{
+"codigo": "92-A",
+"archivo": "A-092-Boletin_Dos_de_Mayo-13m_Orellana_14m.pdf",
+"pagina": 49,
+"titulo": "Fig. N° 5. Columna Estratigráfica generalizada de los cuadrángulos",
+"unidades": [
+"holocena"
+],
+"imagen": "A-092-Boletin_Dos_de_Mayo-13m_Orellana_1_p49.jpg",
+"ancho": 1682,
+"alto": 1701
+},
+{
+"codigo": "93-A",
+"archivo": "A-093-Boletin_Nuevo_Edén-17l_Bolivar-17m.pdf",
+"pagina": 47,
+"titulo": "Fig. N° 4.1. Columna Estratigráfica generalizada del área de estudio",
+"unidades": [
+"agua",
+"chambira",
+"chonta",
+"cushabatay",
+"esperanza",
+"lpururo",
+"pleistocena",
+"pozo",
+"pucara",
+"ucayali",
+"ucayall",
+"yahuarango"
+],
+"imagen": "A-093-Boletin_Nuevo_Edén-17l_Bolivar-17m_p47.jpg",
+"ancho": 1273,
+"alto": 1800
+},
+{
+"codigo": "94-A",
+"archivo": "A-094-Boletin_Tarapoto-Papa_Playa-Utcurarca-Yanayacu.pdf",
+"pagina": 59,
+"titulo": "Fig. N° 10. Columna estratigráfica generalizada de los cuadrángulos de Tarapoto, Papa Playa, Utcurarca y Yanayacu",
+"unidades": [
+"agua",
+"casablanca",
+"chambira",
+"chonta",
+"lyjruto",
+"pllocena",
+"pozo",
+"pucara",
+"sarayaqulflo",
+"sarayaqultlo",
+"vivian",
+"yahuamngo"
+],
+"imagen": "A-094-Boletin_Tarapoto-Papa_Playa-Utcura_p59.jpg",
+"ancho": 1262,
+"alto": 1800
+},
+{
+"codigo": "96-A",
+"archivo": "A-096-Boletin_Sungaro-13n_Capanahua-14n.pdf",
+"pagina": 49,
+"titulo": "Fig. N° 7. Columna Estratigráfica Generalizada de los cuadrángulos de Súngaro y Capanahua",
+"unidades": [
+"cuater"
+],
+"imagen": "A-096-Boletin_Sungaro-13n_Capanahua-14n_p49.jpg",
+"ancho": 1255,
+"alto": 1800
+},
+{
+"codigo": "69-A",
+"archivo": "A069-Boletin_Tarma-23l_La_Oroya-24l_Yauyos-25l.pdf",
+"pagina": 111,
+"titulo": "LAMINA 11 COLUMNAS ESTRATIGRAFICAS: Formación Goyllarisquizga",
+"unidades": [
+"goyllarisquizga",
+"pariahuanca"
+],
+"imagen": "A069-Boletin_Tarma-23l_La_Oroya-24l_Yauy_p111.jpg",
+"ancho": 1224,
+"alto": 1800
+},
+{
+"codigo": "69-A",
+"archivo": "A069-Boletin_Tarma-23l_La_Oroya-24l_Yauyos-25l.pdf",
+"pagina": 112,
+"titulo": "LAMINA 111 COLUMNAS ESTRATIGRAFICAS: Formación Pariatambo",
+"unidades": [
+"chulec",
+"goyllarisouizga",
+"goyllarisquizga",
+"pariatambo"
+],
+"imagen": "A069-Boletin_Tarma-23l_La_Oroya-24l_Yauy_p112.jpg",
+"ancho": 1266,
+"alto": 1800
+},
+{
+"codigo": "69-A",
+"archivo": "A069-Boletin_Tarma-23l_La_Oroya-24l_Yauyos-25l.pdf",
+"pagina": 113,
+"titulo": "LAMINA IV COLUMNA ESTRATIGRAFICA: Formación Chúlec",
+"unidades": [
+"chulec",
+"pariahuanca",
+"pariatambo"
+],
+"imagen": "A069-Boletin_Tarma-23l_La_Oroya-24l_Yauy_p113.jpg",
+"ancho": 1211,
+"alto": 1800
+},
+{
+"codigo": "69-A",
+"archivo": "A069-Boletin_Tarma-23l_La_Oroya-24l_Yauyos-25l.pdf",
+"pagina": 114,
+"titulo": "LAMINA V. COLUMNAS ESTRATIGRAFICAS DE LA FORMACION PARIAHUANCA",
+"unidades": [
+"chulec",
+"jumasha",
+"pariahuanca"
+],
+"imagen": "A069-Boletin_Tarma-23l_La_Oroya-24l_Yauy_p114.jpg",
+"ancho": 1650,
+"alto": 1124
+},
+{
+"codigo": "74-A",
+"archivo": "A074-Boletin_Nuñoa-29u.pdf",
+"pagina": 39,
+"titulo": "Fig. N°4.- Columna Estratigráfica del Cuadrángulo de Nuñoa",
+"unidades": [
+"ambo",
+"auzangate",
+"ayavacas",
+"chacacuniza",
+"copacabana",
+"formacion",
+"hanchipacha",
+"huancane",
+"mitu",
+"sapanuta",
+"tarma",
+"viluyo",
+"yapamayo"
+],
+"imagen": "A074-Boletin_Nuñoa-29u_p39.jpg",
+"ancho": 1274,
+"alto": 1800
+},
+{
+"codigo": "74-A",
+"archivo": "A074-Boletin_Nuñoa-29u.pdf",
+"pagina": 77,
+"titulo": "Fig. N°6.- Columna Estratigráfica de la Formación Viluyo",
+"unidades": [
+"viluyo"
+],
+"imagen": "A074-Boletin_Nuñoa-29u_p77.jpg",
+"ancho": 1274,
+"alto": 1800
+},
+{
+"codigo": "83-A",
+"archivo": "A083-Boletin_San_Miguel-27o.PDF",
+"pagina": 43,
+"titulo": "Columnas estratigraficas del sector swyne del",
+"unidades": [],
+"imagen": "A083-Boletin_San_Miguel-27o_p43.jpg",
+"ancho": 1276,
+"alto": 1760
+},
+{
+"codigo": "88-A",
+"archivo": "A088-Boletin_Codo_del_Pozo-20m_Rio_Palcazu-20n.pdf",
+"pagina": 29,
+"titulo": "Columna estratigrafica generalizada de los cuadrangulos de",
+"unidades": [
+"cachlyacu",
+"chonta",
+"erie",
+"huchpayacu",
+"raya",
+"vlvian"
+],
+"imagen": "A088-Boletin_Codo_del_Pozo-20m_Rio_Palca_p29.jpg",
+"ancho": 1242,
+"alto": 1800
+},
+{
+"codigo": "88-A",
+"archivo": "A088-Boletin_Codo_del_Pozo-20m_Rio_Palcazu-20n.pdf",
+"pagina": 34,
+"titulo": "Columna estratigrafica rio apurucayali",
+"unidades": [
+"chonta",
+"columna",
+"copacabana",
+"gris",
+"huchpayacu",
+"oriente",
+"vivian",
+"vlvian"
+],
+"imagen": "A088-Boletin_Codo_del_Pozo-20m_Rio_Palca_p34.jpg",
+"ancho": 1242,
+"alto": 1800
+},
+{
+"codigo": "88-A",
+"archivo": "A088-Boletin_Codo_del_Pozo-20m_Rio_Palcazu-20n.pdf",
+"pagina": 35,
+"titulo": "Columna estratigrafica rios llullapichis y negro",
+"unidades": [
+"chonta",
+"columna",
+"huchpayacu",
+"hudlpoyac",
+"oriente",
+"pozo",
+"vivian",
+"vlvl",
+"yahuarango"
+],
+"imagen": "A088-Boletin_Codo_del_Pozo-20m_Rio_Palca_p35.jpg",
+"ancho": 1242,
+"alto": 1800
+},
+{
+"codigo": "88-A",
+"archivo": "A088-Boletin_Codo_del_Pozo-20m_Rio_Palcazu-20n.pdf",
+"pagina": 38,
+"titulo": "Columna estratigrafica rio negro",
+"unidades": [
+"chonta",
+"copacabana",
+"descripcion",
+"formacion",
+"huayabamba",
+"oriente",
+"pucarj"
+],
+"imagen": "A088-Boletin_Codo_del_Pozo-20m_Rio_Palca_p38.jpg",
+"ancho": 1242,
+"alto": 1800
+},
+{
+"codigo": "88-A",
+"archivo": "A088-Boletin_Codo_del_Pozo-20m_Rio_Palcazu-20n.pdf",
+"pagina": 45,
+"titulo": "Columna estratigrafica de la montaña san matias",
+"unidades": [
+"arenisca",
+"chambira",
+"chonta",
+"espesor",
+"formacion",
+"huayabam",
+"huaybamba",
+"ipururo",
+"lpururo",
+"muestra",
+"oriente",
+"vivian"
+],
+"imagen": "A088-Boletin_Codo_del_Pozo-20m_Rio_Palca_p45.jpg",
+"ancho": 1242,
+"alto": 1800
+},
+{
+"codigo": "88-A",
+"archivo": "A088-Boletin_Codo_del_Pozo-20m_Rio_Palcazu-20n.pdf",
+"pagina": 58,
+"titulo": "Columna estratigrafica rios pichis y pachitea",
+"unidades": [
+"chambira",
+"chamblra",
+"chonta",
+"huchpayacu",
+"ipururo",
+"lpururo",
+"muestra",
+"pozo",
+"vivian",
+"vlvlan",
+"yahuarango"
+],
+"imagen": "A088-Boletin_Codo_del_Pozo-20m_Rio_Palca_p58.jpg",
+"ancho": 1242,
+"alto": 1800
+},
+{
+"codigo": "99-A",
+"archivo": "A099-Boletin_Teniente_Pinglo-Santa_Maria_de_Nieva....pdf",
+"pagina": 37,
+"titulo": "Fig. No 4.1. Columna estratigráfica generalizada de los cuadrángulos de Teniente Pinglo (9-h),",
+"unidades": [
+"cachiyacu",
+"casablanca",
+"chambira",
+"cushabatay",
+"huchpayacu",
+"litoestratigrafica",
+"nieva",
+"pozo",
+"sarayaquillo",
+"vivian",
+"yahuarango"
+],
+"imagen": "A099-Boletin_Teniente_Pinglo-Santa_Maria_p37.jpg",
+"ancho": 1273,
+"alto": 1800
+},
+{
+"codigo": "99-A",
+"archivo": "A099-Boletin_Teniente_Pinglo-Santa_Maria_de_Nieva....pdf",
+"pagina": 45,
+"titulo": "Fig. N° 4.4 Columna Estratigráfica del Pongo de Manseriche",
+"unidades": [
+"agua",
+"cachiyacu",
+"casa",
+"chambira",
+"pozo",
+"vivian",
+"yahuarango"
+],
+"imagen": "A099-Boletin_Teniente_Pinglo-Santa_Maria_p45.jpg",
+"ancho": 1273,
+"alto": 1800
+},
+{
+"codigo": "100-A",
+"archivo": "A100-Boletin_San_Rafael-Rio_Cushabatay-Inahuaya.PDF",
+"pagina": 51,
+"titulo": "Fig. N°11. Columna Estratigrafica de los cuadrángulos de San Rafael, Rio Cushabatay e Inahuaya",
+"unidades": [
+"ibruro"
+],
+"imagen": "A100-Boletin_San_Rafael-Rio_Cushabatay-I_p51.jpg",
+"ancho": 1251,
+"alto": 1784
+},
+{
+"codigo": "101-A",
+"archivo": "A101-Boletin_Puerto_Oriente-Ana_Maria-Rio_Tapiche.pdf",
+"pagina": 42,
+"titulo": "Fig. No 8. Columna Estratigráfica de los cuadrángulos de Puerto Oriente, Ana",
+"unidades": [
+"aaniscu",
+"areniscas",
+"cachiyacu",
+"chambira",
+"chonta",
+"contaya",
+"gneises",
+"ipururo",
+"lpururo",
+"raya",
+"ucayali",
+"vivian",
+"yahuarango"
+],
+"imagen": "A101-Boletin_Puerto_Oriente-Ana_Maria-Ri_p42.jpg",
+"ancho": 1259,
+"alto": 1800
+},
+{
+"codigo": "103-A",
+"archivo": "A103-Boletin_Balsapuerto-Yurimaguas.pdf",
+"pagina": 41,
+"titulo": "Fig. No 4.1 Columna Estratigráfica generalizada de los cuadrángulos de Balsapuerto y Yurfmaguas",
+"unidades": [
+"agun"
+],
+"imagen": "A103-Boletin_Balsapuerto-Yurimaguas_p41.jpg",
+"ancho": 1264,
+"alto": 1800
+},
+{
+"codigo": "115-A",
+"archivo": "A115-Boletin_Cahuapanas-Nueva_Cajamarca.PDF",
+"pagina": 45,
+"titulo": "Columna estratigrafica generalizada de los cuadrangulos",
+"unidades": [],
+"imagen": "A115-Boletin_Cahuapanas-Nueva_Cajamarca_p45.jpg",
+"ancho": 1158,
+"alto": 1787
+},
+{
+"codigo": "117-A",
+"archivo": "A117-Boletin_Uracusa-Cachiyacu.pdf",
+"pagina": 61,
+"titulo": "Columna estratigráfica generalizada de los cuadrangulos de uracusa (10-g) y cachiyacu (11-h)",
+"unidades": [],
+"imagen": "A117-Boletin_Uracusa-Cachiyacu_p61.jpg",
+"ancho": 1052,
+"alto": 1748
+},
+{
+"codigo": "122-A",
+"archivo": "A122-Boletin_Moyobamba-Saposoa-Juanjui.pdf",
+"pagina": 69,
+"titulo": "Fig. N° 4.1 Columna Estratigráfica Generalizada de los cuadrángulos de Moyobamba,",
+"unidades": [],
+"imagen": "A122-Boletin_Moyobamba-Saposoa-Juanjui_p69.jpg",
+"ancho": 1190,
+"alto": 1738
+},
+{
+"codigo": "8-B",
+"archivo": "B-008-Boletin-Estudio_Recursos_Minerales_Peru-Franja_1.pdf",
+"pagina": 27,
+"titulo": "Fig. No 2 Columna Estratigráfica Generalizada de la Franja N°1, sector occidental",
+"unidades": [
+"ambo",
+"ampato",
+"arcurquina",
+"barroso",
+"cabanillas",
+"camana",
+"chocolato",
+"formacion",
+"gramadal",
+"hualhuani",
+"huanca",
+"labra",
+"maure",
+"mitu",
+"moquegua",
+"murco",
+"pelado",
+"puente",
+"socosan",
+"sotiio",
+"tacaza",
+"tarma",
+"unidad",
+"yura"
+],
+"imagen": "B-008-Boletin-Estudio_Recursos_Minerales_p27.jpg",
+"ancho": 1266,
+"alto": 1800
+},
+{
+"codigo": "8-B",
+"archivo": "B-008-Boletin-Estudio_Recursos_Minerales_Peru-Franja_1.pdf",
+"pagina": 29,
+"titulo": "Fig. N° 2a Columna Estratigráfica de la región sur de la Franja N° 1",
+"unidades": [
+"arcurquina",
+"areniscas",
+"barroso",
+"cabanllas",
+"calizas",
+"chocolate",
+"cuarcitas",
+"huayillas",
+"junerata",
+"lavas",
+"litoestratigrafica",
+"lutitas",
+"maure",
+"moquegua",
+"murco",
+"pelado",
+"socosani",
+"soldadas",
+"sotillo",
+"tacaza",
+"toquepala",
+"unidad",
+"yura"
+],
+"imagen": "B-008-Boletin-Estudio_Recursos_Minerales_p29.jpg",
+"ancho": 1247,
+"alto": 1800
+},
+{
+"codigo": "8-B",
+"archivo": "B-008-Boletin-Estudio_Recursos_Minerales_Peru-Franja_1.pdf",
+"pagina": 32,
+"titulo": "Fig. No 3 Columna Estratigráfica Generalizada de la Franja N°1, sector oriental",
+"unidades": [
+"ambo",
+"ayavacas",
+"barroso",
+"cabanillas",
+"cotacucho",
+"grupo",
+"huancane",
+"huaylillas",
+"huayllas",
+"limoarcillitas",
+"maure",
+"mitu",
+"moho",
+"puno",
+"sipin",
+"tacaza",
+"tarma",
+"unidad",
+"vilquechico",
+"yura"
+],
+"imagen": "B-008-Boletin-Estudio_Recursos_Minerales_p32.jpg",
+"ancho": 1384,
+"alto": 1800
+},
+{
+"codigo": "8-B",
+"archivo": "B-008-Boletin-Estudio_Recursos_Minerales_Peru-Franja_1.pdf",
+"pagina": 34,
+"titulo": "Fig. N° 3a Columna Estratigráfica de la región central de la Franja N° 1",
+"unidades": [
+"ayavacas",
+"bartoso",
+"capilluni",
+"litoestratigrafica",
+"maure",
+"murco",
+"puno",
+"sencca",
+"tacaza",
+"yura"
+],
+"imagen": "B-008-Boletin-Estudio_Recursos_Minerales_p34.jpg",
+"ancho": 1600,
+"alto": 1681
+},
+{
+"codigo": "32-B",
+"archivo": "B-032-Boletin-Estudio_geologico_economico_rocas_minerales_industriales_Madre_de_Dios.pdf",
+"pagina": 20,
+"titulo": "Figura 3. Columna estratigráfica de la región Madre de Dios. (Tomado de los Boletines, Serie A, Carta Geológica Nacional: 81, 116, 128,",
+"unidades": [
+"ambo",
+"cabanillas",
+"copacabana",
+"estratigrafica",
+"oligoceno",
+"rocosas",
+"sandia",
+"simbologia",
+"tarma",
+"yahuarango"
+],
+"imagen": "B-032-Boletin-Estudio_geologico_economic_p20.jpg",
+"ancho": 1335,
+"alto": 1397
+},
+{
+"codigo": "33-B",
+"archivo": "B-033-Estudio_geologico_economico_de_rocas_y_minerales_industriales_region_Cajamarca.pdf",
+"pagina": 16,
+"titulo": "Figura 3. Columna estratigráfica generalizada de la región Cajamarca. (Fuente: Elaborado en base a la información de la Carta",
+"unidades": [
+"olmos",
+"posible"
+],
+"imagen": "B-033-Estudio_geologico_economico_de_roc_p16.jpg",
+"ancho": 1273,
+"alto": 1800
+},
+{
+"codigo": "14-B",
+"archivo": "B014-Boletin-Estudio_recursos_minerales_Peru_Franja-4-1.pdf",
+"pagina": 41,
+"titulo": "Fig.W2 Columna Estratigráfica Generalizada-Región Costera",
+"unidades": [
+"atooongo",
+"breas",
+"cochapunta",
+"lavas",
+"litoestratigrafica",
+"lltoestraligrafica",
+"lupin",
+"marcavilca",
+"pamplol",
+"pamplona",
+"pararin",
+"punta",
+"salto"
+],
+"imagen": "B014-Boletin-Estudio_recursos_minerales__p41.jpg",
+"ancho": 1273,
+"alto": 1800
+},
+{
+"codigo": "14-B",
+"archivo": "B014-Boletin-Estudio_recursos_minerales_Peru_Franja-4-1.pdf",
+"pagina": 45,
+"titulo": "Fig. W3 Columna Estratigráfica Generalizada de las Cordilleras Occidental y Oriental",
+"unidades": [
+"ambo",
+"cabanillas",
+"contaya",
+"copacabana",
+"excelsio",
+"litoestratigrafica",
+"mitu",
+"tarma"
+],
+"imagen": "B014-Boletin-Estudio_recursos_minerales__p45.jpg",
+"ancho": 1273,
+"alto": 1800
+}
+]
+}

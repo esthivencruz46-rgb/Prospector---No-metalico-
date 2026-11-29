@@ -8,6 +8,9 @@ echo Leyendo boletines... el avance queda en backend\datos\reindexar_biblioteca.
 python scripts\reindexar_biblioteca.py
 echo Actualizando la evidencia de los boletines para el ranking...
 python scripts\evidencia_biblioteca.py
+echo Ubicando los lugares citados y recortando las columnas estratigraficas...
+if exist datos\toponimos.sqlite python scripts\ubicaciones\lugares_boletines.py
+python scripts\ubicaciones\columnas_boletines.py
 echo.
 echo Listo. Puedes cerrar esta ventana.
 pause

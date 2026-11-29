@@ -329,6 +329,33 @@ def biblioteca_pdf(archivo: str):
     return FileResponse(ruta, media_type="application/pdf", headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(archivo)}"})
 
 
+@app.get("/biblioteca/celda/{codigo}")
+def biblioteca_celda(codigo: str, unidades: str = ""):
+    """Lo que la biblioteca de boletines aporta a UNA cuadrícula (29/11/2026): lugares citados con roca silícea o
+    canteras silíceas (con coordenadas), figuras de columnas estratigráficas de los boletines que la cubren y, por
+    unidad («unidades» separadas por «|»), la estratigrafía (espesor, contactos, edad) y la mejor cita para vidrio.
+    Sale de archivos precalculados: funciona también en Render (sin la biblioteca)."""
+    import evidencia_bib as ev
+    uds = [u for u in unidades.split("|") if u.strip()][:12]
+    por_unidad = {}
+    for u in uds:
+        e = ev.para_unidad(codigo, u)
+        if e:
+            por_unidad[u] = {"n_paginas": e["n_paginas"], "cita": e.get("cita"), "estratigrafia": e.get("estratigrafia") or {},
+                             "boletines": e.get("boletines", [])}
+    return {"codigo": codigo, "puntos": ev.puntos(codigo), "columnas": ev.columnas(codigo, uds), "unidades": por_unidad}
+
+
+@app.get("/biblioteca/columna/{imagen}")
+def biblioteca_columna(imagen: str):
+    """Figura recortada de una columna estratigráfica de un boletín (solo nombres del índice)."""
+    import evidencia_bib as ev
+    from fastapi.responses import FileResponse
+    if imagen not in {c["imagen"] for c in ev._leer(ev.COLUMNAS, "columnas") or []}:
+        raise HTTPException(404, "No existe esa figura")
+    return FileResponse(ev.CARPETA_COLUMNAS / imagen, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800"})
+
+
 @app.get("/supermaduras/celda/{codigo}")
 def supermaduras_celda(codigo: str):
     """Unidades supermaduras, canteras y ocurrencias dentro de una cuadrícula 1:25 000."""
@@ -380,7 +407,7 @@ def _lamina_png(q: dict) -> bytes:
     import informe
     import laminas
     armar = {"geologia_desc": laminas.descripcion_geologica, "texto": laminas.pagina_texto, "portada": informe.portada,
-             "antecedentes": informe.antecedentes, "unidades": informe.unidades,
+             "antecedentes": informe.antecedentes, "unidades": informe.unidades, "estratigrafia": informe.estratigrafia,
              "analisis": informe.analisis}.get(q.get("tipo"), laminas.generar)
     return armar(q)
 

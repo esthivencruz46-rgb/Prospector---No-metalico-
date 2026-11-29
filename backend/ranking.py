@@ -242,7 +242,8 @@ def descripcion() -> list[dict]:
     celdas = _leer("censo_descripcion.json")
     bosque = _leer("censo_bosque.json")
     # lo que dicen los BOLETINES de la biblioteca sobre la unidad (scripts/evidencia_biblioteca.py, 29/11/2026)
-    evid = _leer("evidencia_biblioteca.json")
+    import evidencia_bib
+    evid = evidencia_bib._json()
     out = []
     for cod, v in celdas.items():
         m = v.get("mejor")

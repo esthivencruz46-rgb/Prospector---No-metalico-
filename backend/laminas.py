@@ -724,6 +724,31 @@ def generar(p: dict) -> bytes:
             d.text((x - 24, y) if izq else (x + 24, y), nom, font=fn, fill=NEGRO, anchor="rm" if izq else "lm",
                    stroke_width=4, stroke_fill=BLANCO)
 
+    # ---- lugares citados por los boletines y canteras con química (evidencia_bib.puntos, 29/11/2026)
+    if tipo == "lugares" and celda:
+        import evidencia_bib as ev
+        pts = ev.puntos(celda.get("codigo", ""))
+        col_niv = {"alta": (22, 163, 74), "media": (217, 119, 6), "baja": (120, 120, 120), None: (37, 99, 235)}
+        f_n = _fuente(15, True)
+        for q in pts:
+            x, y = mr.geo_px(q["lon"], q["lat"])
+            if q["clase"] == "cantera":
+                d.rectangle([x - 15, y - 15, x + 15, y + 15], fill=(192, 138, 74), outline=BLANCO, width=4)
+            else:
+                c_ = col_niv.get(q.get("nivel"), col_niv[None])
+                d.ellipse([x - 16, y - 16, x + 16, y + 16], fill=c_, outline=BLANCO, width=4)
+            d.text((x, y), str(q["n"]), font=f_n, fill=BLANCO, anchor="mm")
+        if any(q["clase"] == "cantera" for q in pts):
+            srv_ley.append({"color": "#c08a4a", "texto": "Cantera u ocurrencia con análisis químico (boletines de INGEMMET)"})
+        for niv, txt in (("alta", "Lugar citado: roca apta para vidrio"), ("media", "Lugar citado: aptitud media"),
+                         ("baja", "Lugar citado: aptitud baja"), (None, "Lugar citado: cantera u ocurrencia silícea")):
+            if any(q["clase"] == "lugar" and q.get("nivel") == niv for q in pts):
+                srv_ley.append({"color": _hexc(col_niv[niv]), "texto": txt})
+        srv_datos = [[f"{q['n']}. {q['nombre']}", " · ".join(x for x in (q.get("unidad"), q.get("detalle"), q.get("ref")) if x), "lista"]
+                     for q in pts[:14]] or [["Lugares citados", "Ningún boletín de la biblioteca ubica un lugar silíceo en la cuadrícula"]]
+        srv_datos.insert(0, ["Puntos", f"{sum(q['clase'] == 'cantera' for q in pts)} canteras con química · "
+                                       f"{sum(q['clase'] == 'lugar' for q in pts)} lugares citados"])
+
     # --- lámina
     lam = Image.new("RGB", (LW, LH), BLANCO)
     lam.paste(mapa.convert("RGB"), (mx0, my0))
@@ -1175,7 +1200,7 @@ def pagina_texto(p: dict) -> bytes:
             for im in imgs:
                 try:
                     f = Image.open(im["archivo"]).convert("RGB")
-                    f.thumbnail((w_, 520))
+                    f.thumbnail((w_, int(sec.get("alto_img", 520))))
                     ims.append((f, im.get("pie", "")))
                 except Exception:  # noqa: BLE001
                     continue

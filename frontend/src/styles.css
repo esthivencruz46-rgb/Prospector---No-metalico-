@@ -1280,3 +1280,26 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .panel-biblio .cab-pet b { color: #e9c99c; }
 .lista-bib li.de-ocr { border-left: 3px solid #e9c99c; }
 .ocr-bib { margin-left: 8px; font-family: Inter, sans-serif; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: rgba(233, 201, 156, .18); color: #f5d9ae; border: 1px solid rgba(233, 201, 156, .5); }
+
+/* Boletines de la cuadrícula: lugares citados, estratigrafía y columna (29/11/2026) */
+.bol-celda summary b { display: inline-flex; align-items: center; gap: 6px; }
+.bol-celda summary .tenue { margin-left: 8px; font-size: 12px; color: var(--tenue, #94a3b8); }
+.puntos-bol { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.puntos-bol li { display: grid; grid-template-columns: 26px 1fr; column-gap: 8px; cursor: pointer; padding: 4px 2px; border-radius: 6px; }
+.puntos-bol li:hover { background: rgba(148, 163, 184, .1); }
+.puntos-bol small { grid-column: 2; color: var(--tenue, #94a3b8); }
+.puntos-bol a, .estr-bol a { color: var(--acento, #5aa9e6); text-decoration: none; }
+.num-bol, .punto-bol span { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff;
+  font: 700 11px var(--mono, monospace); background: #2563eb; border: 2px solid #fff; box-sizing: border-box; }
+.num-bol.cantera, .punto-bol.cantera span { border-radius: 4px; background: #c08a4a; }
+.num-bol.nv-alta, .punto-bol.nv-alta span { background: #16a34a; }
+.num-bol.nv-media, .punto-bol.nv-media span { background: #d97706; }
+.num-bol.nv-baja, .punto-bol.nv-baja span, .num-bol.nv-no, .punto-bol.nv-no span { background: #6b7280; }
+.punto-bol { background: none; border: none; }
+.punto-bol span { width: 24px; height: 24px; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
+.estr-bol { margin: 8px 0; font-size: 12.5px; line-height: 1.45; }
+.estr-bol p { margin: 3px 0; }
+.estr-bol .eti { font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--tenue, #94a3b8); }
+.col-bol { margin: 10px 0 6px; }
+.col-bol img { width: 100%; max-height: 420px; object-fit: contain; background: #fff; border-radius: 6px; }
+.col-bol figcaption { font-size: 11.5px; color: var(--tenue, #94a3b8); margin-top: 4px; }

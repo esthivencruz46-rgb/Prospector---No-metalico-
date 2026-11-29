@@ -15,7 +15,7 @@ import { gms, type Celda } from "./geo";
 import { guardarArchivo, pantallaEncendida, recordarInforme, tomarInforme } from "./guardar";
 
 type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "protegidas" | "concesiones" | "libres"
-  | "geologia_completa" | "geologia_desc" | "topografia" | "geologia_libre" | "prioridad" | "ruta" | "antecedentes" | "unidades" | "analisis" | "geologia";
+  | "geologia_completa" | "geologia_desc" | "topografia" | "geologia_libre" | "prioridad" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "analisis" | "geologia";
 interface Props {
   celda: Celda;
   res: ResultadoBusqueda;
@@ -66,7 +66,10 @@ const NOMBRES: Record<Tipo, string> = {
   geologia_libre: "Geología elegida en zonas libres (sin filtros satelitales)",
   prioridad: "Prioridad libre de la geología elegida (∩ NDVI · ferruginosa · arcilla)", ruta: "Ruta desde la planta KEDA",
   antecedentes: "Antecedentes bibliográficos (boletines de INGEMMET)",
-  unidades: "Análisis bibliográfico de las unidades elegidas", analisis: "Análisis de las capas y síntesis",
+  unidades: "Análisis bibliográfico de las unidades elegidas",
+  lugares: "Lugares citados en los boletines y canteras con química",
+  estratigrafia: "Estratigrafía y columna de los boletines",
+  analisis: "Análisis de las capas y síntesis",
   geologia: "Geología de interés (zonas A/B/C)",
 };
 
@@ -97,6 +100,7 @@ export default function Laminas({ celda, res, s2, materia, prioridadLibre, geolo
     topografia: null,
     antecedentes: res.soloSatelite ? "necesita la geología" : null,
     unidades: res.soloSatelite ? "necesita la geología" : !unidadesPrio?.length ? "elige unidades para la Prioridad libre" : null,
+    lugares: null, estratigrafia: res.soloSatelite ? "necesita la geología" : null,   // los arma el servidor (boletines)
     analisis: s2?.disponible && !res.soloSatelite ? null : "necesita geología + Sentinel-2",
   };
   const [formato, setFormato] = useState<"pdf" | "png">(() => { try { return localStorage.getItem("prospector-rmi:formato-lamina") === "png" ? "png" : "pdf"; } catch { return "pdf"; } });
@@ -237,6 +241,14 @@ export default function Laminas({ celda, res, s2, materia, prioridadLibre, geolo
             return { nombre: u.nombre, clase: zs.reduce((m, a) => (a.clase < m ? a.clase : m), "C"), ha: zs.reduce((s, a) => s + a.area_ha, 0),
               descripciones: [...porTexto.values()], libre: u.libre, negociable: u.negociable, pasa: u.pasa };
           }) };
+      case "lugares":
+        // canteras con química y lugares que los boletines citan en la cuadrícula (los numera el servidor)
+        return { ...base, titulo: "Lugares citados en los boletines", zonas: zonasElegidas(0), leyenda: leyendaElegidas,
+          fuente: "INGEMMET · boletines (biblioteca: texto y OCR) · INEI · OpenStreetMap" };
+      case "estratigrafia":
+        // espesor, contactos y edad de las unidades + tabla de lugares + columna estratigráfica del boletín
+        return { ...base, unidades: (unidadesPrio?.length ? unidadesPrio.map((u) => u.nombre)
+          : [...new Set(res.afloramientos.map((a) => a.unidad))]).map((nombre) => ({ nombre })) };
       case "analisis": {
         const st = new Map((s2?.afloramientos ?? []).map((x) => [x.id, x]));
         const r_ = ruta?.ruta;

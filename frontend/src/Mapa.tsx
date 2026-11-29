@@ -194,6 +194,9 @@ interface Props {
   analizadas: MarcaCelda[];
   destino: { lat: number; lon: number } | null; // línea fábrica → destino
   ruta?: Ruta | null;                          // ruta fábrica → destino, por tramos (pista / trocha / a pie)
+  /** canteras con química y lugares que citan los boletines en la cuadrícula (números de BoletinesCelda) */
+  puntosBoletin?: { n: number; clase: string; nombre: string; lat: number; lon: number; nivel: string | null; unidad: string;
+    detalle: string; ref: string; cita: string }[];
   /** barrido de región: cuadrículas pintadas por puntaje (1 = la mejor) */
   barrido?: { codigo: string; sur: number; oeste: number; norte: number; este: number; puntaje: number | null; puesto: number | null }[];
   /** petitorio: grilla de cuadrículas de 100 ha (1 km UTM WGS84) y las elegidas */
@@ -630,6 +633,30 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
         .addTo(g);
     }
   }, [p.celdaSel, p.resaltado, p.destino, p.fabrica, p.capas.fabrica, p.ruta]);
+
+  // ---- lugares citados por los boletines (29/11/2026): círculo por aptitud para vidrio, cuadrado cobre = cantera
+  const capaBol = useRef<L.LayerGroup | null>(null);
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    if (!m.getPane("boletines")) m.createPane("boletines").style.zIndex = "640";
+    capaBol.current?.remove();
+    const pts = p.puntosBoletin ?? [];
+    if (!pts.length) { capaBol.current = null; return; }
+    const g = L.layerGroup();
+    const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+    for (const q of pts) {
+      const cls = q.clase === "cantera" ? "cantera" : `nv-${q.nivel ?? "x"}`;
+      L.marker([q.lat, q.lon], {
+        pane: "boletines", keyboard: false,
+        icon: L.divIcon({ className: `punto-bol ${cls}`, html: `<span>${q.n}</span>`, iconSize: [24, 24], iconAnchor: [12, 12] }),
+      }).bindPopup(`<b>${q.n}. ${esc(q.nombre)}</b>${q.unidad ? `<br/>${esc(q.unidad)}` : ""}${q.detalle ? `<br/>${esc(q.detalle)}` : ""}`
+        + `<br/><i>«${esc(q.cita.slice(0, 280))}${q.cita.length > 280 ? "…" : ""}»</i><br/><small>${esc(q.ref)}</small>`, { maxWidth: 320 })
+        .addTo(g);
+    }
+    g.addTo(m);
+    capaBol.current = g;
+  }, [p.puntosBoletin]);
 
   // ---- barrido de región: rectángulos coloreados por puntaje (violeta claro → oscuro) y puesto 1–10
   const capaBarrido = useRef<L.LayerGroup | null>(null);

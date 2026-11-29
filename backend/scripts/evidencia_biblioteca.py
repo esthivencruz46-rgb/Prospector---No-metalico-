@@ -47,17 +47,20 @@ def main() -> None:
             k = nombre_clave(u)
             if not k:
                 continue
-            ck = (k, tuple(bols))
+            ck = f"{k}|{','.join(bols)}"
             if ck not in cache:
-                cache[ck] = evidencia(c, k, bols)
+                e = evidencia(c, k, bols)
+                cache[ck] = {**e, "boletines": bols} if e else None
             if cache[ck]:
-                res[u] = {**cache[ck], "boletines": bols}
+                res[u] = ck
         if res:
             out[cod] = res
-    SALIDA.write_text(json.dumps({"actualizado": time.strftime("%Y-%m-%d %H:%M"), "celdas": out}, ensure_ascii=False),
-                      encoding="utf-8")
-    n_cita = sum(1 for r in out.values() for e in r.values() if e["cita"])
-    n_q = sum(1 for r in out.values() for e in r.values() if e["quimica"])
+    # cada evidencia (unidad × juego de boletines) va UNA vez; las cuadrículas solo la referencian
+    ev = {k: v for k, v in cache.items() if v}
+    SALIDA.write_text(json.dumps({"actualizado": time.strftime("%Y-%m-%d %H:%M"), "evidencias": ev, "celdas": out},
+                                 ensure_ascii=False), encoding="utf-8")
+    n_cita = sum(1 for r in out.values() for k in r.values() if ev[k]["cita"])
+    n_q = sum(1 for r in out.values() for k in r.values() if ev[k]["quimica"])
     print(f"{len(out)} cuadrículas con evidencia · {n_cita} unidades con cita · {n_q} con química · "
           f"{time.time() - t0:.0f} s → {SALIDA.name}")
 

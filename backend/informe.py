@@ -281,6 +281,75 @@ def unidades(p: dict) -> bytes:
                                  "fuente": "INGEMMET · carta geológica y boletines Serie A y Serie B", "secciones": secc})
 
 
+# ------------------------------------------------------------------ ESTRATIGRAFÍA Y LUGARES CITADOS (boletines)
+def estratigrafia(p: dict) -> bytes:
+    """ESTRATIGRAFÍA Y LUGARES CITADOS EN LOS BOLETINES (29/11/2026, pedido del usuario: «incorporar mapas, estratigrafía
+    y hacer un mejor análisis»). Por unidad (las elegidas o, si no hay, las que nombran los boletines): espesor,
+    contactos y edad según los boletines que cubren la cuadrícula; tabla de canteras con química y lugares que los
+    boletines citan dentro de la cuadrícula (los números son los de la lámina «Lugares citados»); y la figura de la
+    columna estratigráfica del boletín que más unidades de la cuadrícula nombra."""
+    import evidencia_bib as ev
+    c = p["celda"]
+    nombres = [u.get("nombre", "") for u in (p.get("unidades") or [])] or list(ev.celda(c["codigo"]).keys())
+    secc = []
+    usados: set[str] = set()
+    vin_u = []
+    for nom in nombres[:6]:
+        e = ev.para_unidad(c["codigo"], nom)
+        if not e:
+            continue
+        est = e.get("estratigrafia") or {}
+        partes = []
+        for tipo, rot in (("espesor", "Espesor"), ("contacto", "Contactos"), ("edad", "Edad")):
+            for x in (est.get(tipo) or [])[:1]:
+                t = x["texto"] if len(x["texto"]) <= 240 else x["texto"][:240].rsplit(" ", 1)[0] + "…"
+                partes.append(f"{rot}: «{t}» (Bol. {x['codigo']}, p. {x['pagina']}{', OCR' if x.get('ocr') else ''})")
+                usados.add(x["codigo"])
+        if partes:
+            vin_u.append(f"{_corto(nom)}|: " + " ".join(partes))
+    secc.append({"titulo": "Estratigrafía según los boletines",
+                 "parrafos": ["Oraciones de los boletines de INGEMMET que cubren la cuadrícula sobre el espesor, las relaciones de "
+                              "contacto y la edad de cada unidad (lectura automática del texto; confirmar en el PDF)."],
+                 "vinetas": vin_u or ["Los boletines de la biblioteca no dan espesor, contactos ni edad de estas unidades."]})
+    pts = ev.puntos(c["codigo"])
+    if pts:
+        niv = {"alta": "apta", "media": "media", "baja": "baja", "no": "no apta"}
+        secc.append({"titulo": "Canteras y lugares citados en la cuadrícula",
+                     "tabla": {"cab": ["N.º", "Lugar", "Unidad", "Dato", "Fuente"], "anchos": [0.07, 0.29, 0.2, 0.26, 0.18],
+                               "filas": [[str(q["n"]), q["nombre"][:38], (q.get("unidad") or "—")[:26],
+                                          q["detalle"] if q["clase"] == "cantera" else f"{niv.get(q.get('nivel'), 'cantera/ocurrencia')}"
+                                          + (f" · {q['detalle']}" if q.get("detalle") else ""), q["ref"]] for q in pts[:14]],
+                               "nota": "Los números corresponden a la lámina «Lugares citados en los boletines». Lugares ubicados por "
+                                       "su nombre (poblados del INEI, OpenStreetMap) o por coordenadas UTM escritas en el boletín."}})
+        for q in pts:
+            usados.add(q["ref"].split(",")[0].replace("Bol.", "").strip())
+        mejores = [q for q in pts if q["clase"] == "lugar" and q.get("nivel") in ("alta", "media")][:2]
+        if mejores:
+            secc.append({"titulo": "Lo que dicen de esos lugares",
+                         "vinetas": [f"{q['n']}. {q['nombre']}|: «{q['cita'][:300]}{'…' if len(q['cita']) > 300 else ''}» ({q['ref']})"
+                                     for q in mejores]})
+    else:
+        secc.append({"titulo": "Canteras y lugares citados en la cuadrícula",
+                     "parrafos": ["Ningún boletín de la biblioteca ubica una cantera o un lugar con roca silícea dentro de la cuadrícula."]})
+    cols = ev.columnas(c["codigo"], nombres, maximo=1)
+    if cols:
+        col = cols[0]
+        usados.add(col["codigo"])
+        secc.append({"titulo": "Columna estratigráfica (boletín)", "nueva_columna": True, "alto_img": 1180,
+                     "imagenes": [{"archivo": str(ev.CARPETA_COLUMNAS / col["imagen"]),
+                                   "pie": f"{col['titulo']} — Bol. {col['codigo']}, p. {col['pagina']}"
+                                          + (f". Unidades de la cuadrícula en la figura: {', '.join(x.capitalize() for x in col['comunes'])}."
+                                             if col["comunes"] else ". Columna general del área del boletín.")}]})
+    import supermaduras as sm
+    B = (sm.datos() or {}).get("boletines", {})
+    bol = [k for k in sorted(usados) if k in B]
+    if bol:
+        secc.append({"titulo": "Boletines citados",
+                     "vinetas": [f"Bol. {k}|: {B[k].get('autores', '')} ({B[k].get('anio') or 's. f.'}). {B[k].get('titulo', '')}." for k in bol]})
+    return laminas.pagina_texto({**_base(p), "titulo": f"Estratigrafía y lugares citados en los boletines · cuadrícula {c['codigo']}",
+                                 "fuente": "INGEMMET · boletines Serie A y Serie B (biblioteca: texto y OCR)", "secciones": secc})
+
+
 # ------------------------------------------------------------------ ANÁLISIS
 def analisis(p: dict) -> bytes:
     import relieve
