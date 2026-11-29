@@ -12,7 +12,7 @@ import Laminas from "./Laminas";
 import { aptitudVidrio, NIVEL_TEXTO, type AptitudVidrio } from "./vidrio";
 import ExportarSIG from "./ExportarSIG";
 import CortesS2, { type CapaCorte, type FocoCorte } from "./CortesS2";
-import { aplicarCortes, conNdviBsi, siliceLimpiaPorUnidad, type ResultadoUnidad, cortesDe, cortesGuardados, guardarCortes, mismosCortes, recalculable, sinCapasViejas } from "./cortes";
+import { aplicarCortes, capasConCorte, conNdviBsi, siliceLimpiaPorUnidad, type ResultadoUnidad, cortesDe, cortesGuardados, guardarCortes, mismosCortes, recalculable, sinCapasViejas } from "./cortes";
 import PanelPetitorio, { usePetitorio } from "./Petitorio";
 import Ranking, { type CeldaCalor } from "./Ranking";
 import Supermaduras, { SupermadurasCelda } from "./Supermaduras";
@@ -1333,7 +1333,9 @@ export default function App() {
   const [prioUnidades, setPrioUnidades] = useState<Record<string, ResultadoUnidad>>({});
   // capas Anomalías ferruginosas, Arcillas y NDVI SOLO de las unidades elegidas (percentiles dentro de cada una)
   const [capasUnidad, setCapasUnidad] = useState<Record<string, string> | null>(null);
-  const cacheCapasUnidad = useRef(new Map<string, { capas: Record<string, string>; unidades: Record<string, ResultadoUnidad> }>());
+  // las mismas con el corte a la vista (pleno = pasa, tenue = se descarta): lo que ve el MAPA mientras se ajusta
+  const [capasUnidadCorte, setCapasUnidadCorte] = useState<Record<string, string> | null>(null);
+  const cacheCapasUnidad = useRef(new Map<string, { capas: Record<string, string>; corte: Record<string, string>; unidades: Record<string, ResultadoUnidad> }>());
   const [indicesPorUnidad, setIndicesPorUnidad] = useState<boolean>(() => {
     try { return localStorage.getItem("prospector-rmi:indices-ambito") !== "cuadricula"; } catch { return true; }
   });
@@ -1372,12 +1374,13 @@ export default function App() {
     : null;
   useEffect(() => {
     setErrorPrioLibre(null);
-    if (!clavePrioLibre || !celdaArea) { setPrioLibre(null); setPrioUnidades({}); setCapasUnidad(null); return; }
+    if (!clavePrioLibre || !celdaArea) { setPrioLibre(null); setPrioUnidades({}); setCapasUnidad(null); setCapasUnidadCorte(null); return; }
     const enCache = cachePrioLibre.current.get(clavePrioLibre);
     if (enCache) {
       setPrioLibre(enCache);
       const cu = cacheCapasUnidad.current.get(clavePrioLibre);
       setCapasUnidad(cu?.capas ?? null);
+      setCapasUnidadCorte(cu?.corte ?? null);
       setPrioUnidades(cu?.unidades ?? {});
       return;
     }
@@ -1395,9 +1398,9 @@ export default function App() {
           const pu = await siliceLimpiaPorUnidad(s2, cortesDe(s2) ?? cortesGuardados(), grupos);
           url = pu.url;
           const porNombre = Object.fromEntries(pu.unidades.map((u) => [u.nombre, u]));
-          cacheCapasUnidad.current.set(clavePrioLibre, { capas: pu.capas, unidades: porNombre });
-          if (vigente) { setPrioUnidades(porNombre); setCapasUnidad(pu.capas); }
-        } else { url = s2.capas?.silice_limpia; if (vigente) setCapasUnidad(null); }
+          cacheCapasUnidad.current.set(clavePrioLibre, { capas: pu.capas, corte: pu.capasCorte, unidades: porNombre });
+          if (vigente) { setPrioUnidades(porNombre); setCapasUnidad(pu.capas); setCapasUnidadCorte(pu.capasCorte); }
+        } else { url = s2.capas?.silice_limpia; if (vigente) { setCapasUnidad(null); setCapasUnidadCorte(null); } }
         if (url) bbox = s2.bbox as [number, number, number, number];
       }
       const x = await componerPrioridadSilice(url ?? mascaraZonas(bbox, zonasElegidas), bbox, zonasElegidas, !url, zonasElegidas);
@@ -1459,6 +1462,17 @@ export default function App() {
       return nuevo;
     });
   }, [prioLibre]); // eslint-disable-line react-hooks/exhaustive-deps
+  // CAPAS DE TODA LA CUADRÍCULA CON EL CORTE (ámbito «Toda la cuadrícula» o sin unidades): se redibujan al mover el
+  // histograma, igual que las de las unidades (29/11/2026: «al modificar, la capa debe modificarse»)
+  const [capasCeldaCorte, setCapasCeldaCorte] = useState<Record<string, string> | null>(null);
+  const claveCeldaCorte = s2?.disponible && recalculable(s2) && !(indicesPorUnidad && capasUnidadCorte)
+    ? `${s2.datos!.rangos.slice(-48)}|${Object.values(cortesDe(s2) ?? cortesGuardados()).join(",")}` : null;
+  useEffect(() => {
+    if (!claveCeldaCorte || !s2) { setCapasCeldaCorte(null); return; }
+    let vigente = true;
+    capasConCorte(s2, cortesDe(s2) ?? cortesGuardados()).then((x) => vigente && setCapasCeldaCorte(x)).catch(() => { /* quedan las del análisis */ });
+    return () => { vigente = false; };
+  }, [claveCeldaCorte]); // eslint-disable-line react-hooks/exhaustive-deps
   // lo que ve el mapa: el análisis Sentinel-2 + la Prioridad libre compuesta (sin Sentinel-2: solo ella, en la grilla de la cuadrícula)
   const s2Mapa = useMemo(() => {
     if (!s2?.disponible) {
@@ -1467,9 +1481,9 @@ export default function App() {
         : s2;
     }
     // ámbito de los índices: solo las unidades elegidas (por defecto) o toda la cuadrícula
-    const capasS2 = { ...s2.capas, ...(indicesPorUnidad && capasUnidad ? capasUnidad : {}) };
+    const capasS2 = { ...s2.capas, ...(indicesPorUnidad && capasUnidadCorte ? capasUnidadCorte : capasCeldaCorte ?? {}) };
     return { ...s2, capas: prioLibre ? { ...capasS2, prioridad_libre: prioLibre.url } : capasS2 };
-  }, [s2, prioLibre, capasUnidad, indicesPorUnidad]);
+  }, [s2, prioLibre, capasUnidadCorte, capasCeldaCorte, indicesPorUnidad]);
   // lo mismo para las láminas (sin la Prioridad libre, que va aparte)
   const s2Laminas = useMemo(() => (s2?.disponible && indicesPorUnidad && capasUnidad
     ? { ...s2, capas: { ...s2.capas, ...capasUnidad } } : s2), [s2, capasUnidad, indicesPorUnidad]);

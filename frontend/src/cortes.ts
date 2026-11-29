@@ -107,11 +107,14 @@ type RGB = [number, number, number];
 /** 10 clases de colores distintos para anomalía ferruginosa y arcillas = backend `CLASES_COLOR` (mantener iguales). */
 export const CLASES_COLOR: string[] = ["#3b2a98", "#3f6fe0", "#22a7f0", "#14d0c4", "#3ae57f", "#a3f03a", "#f2d93a", "#fb9a2a", "#e8461b", "#8f0d0d"];
 const CLASES_RGB: RGB[] = CLASES_COLOR.map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
-function pintarClase(img: Uint8ClampedArray, p: number, t: number) {
+function pintarClase(img: Uint8ClampedArray, p: number, t: number, alfa = 255) {
   const [r, g, b] = CLASES_RGB[Math.min(9, Math.floor(Math.min(1, Math.max(0, t)) * 10))];
   const o = p * 4;
-  img[o] = r; img[o + 1] = g; img[o + 2] = b; img[o + 3] = 255;
+  img[o] = r; img[o + 1] = g; img[o + 2] = b; img[o + 3] = alfa;
 }
+/** CAPAS QUE SIGUEN AL CORTE en el mapa (29/11/2026, «al modificar el corte la capa debe modificarse»): lo que pasa el
+ *  filtro va a color pleno y lo que se descarta, tenue (igual que las barras del histograma). Las láminas siguen al 100 %. */
+const ALFA_DESCARTE = 60;
 function aUrl(img: Uint8ClampedArray<ArrayBuffer>, w: number, h: number): string {
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
@@ -229,19 +232,38 @@ export function colorRampa(t: number, rampa: [number, RGB][]): string {
   const f = Math.min(1, Math.max(0, (t - t0) / Math.max(t1 - t0, 1e-6)));
   return `rgb(${Math.round(a[0] + (b[0] - a[0]) * f)}, ${Math.round(a[1] + (b[1] - a[1]) * f)}, ${Math.round(a[2] + (b[2] - a[2]) * f)})`;
 }
-function pintarRampa(img: Uint8ClampedArray, p: number, t: number, rampa: [number, RGB][]) {
+function pintarRampa(img: Uint8ClampedArray, p: number, t: number, rampa: [number, RGB][], alfa = 255) {
   let k = 0;
   while (k < rampa.length - 2 && t > rampa[k + 1][0]) k++;
   const [t0, a] = rampa[k], [t1, b] = rampa[k + 1];
   const f = Math.min(1, Math.max(0, (t - t0) / Math.max(t1 - t0, 1e-6)));
   const o = p * 4;
-  img[o] = a[0] + (b[0] - a[0]) * f; img[o + 1] = a[1] + (b[1] - a[1]) * f; img[o + 2] = a[2] + (b[2] - a[2]) * f; img[o + 3] = 255;
+  img[o] = a[0] + (b[0] - a[0]) * f; img[o + 1] = a[1] + (b[1] - a[1]) * f; img[o + 2] = a[2] + (b[2] - a[2]) * f; img[o + 3] = alfa;
+}
+
+/** Ferruginosa, arcillas y NDVI de TODA la cuadrícula con el corte a la vista (pleno = pasa, tenue = se descarta). */
+export async function capasConCorte(s2: ResultadoSentinel, c: Cortes): Promise<Record<string, string>> {
+  if (!recalculable(s2)) return {};
+  const { w, h, fe: R, base: B } = await pixeles(s2);
+  const n = w * h;
+  const formato = s2.datos?.formato ?? 1;
+  const f3 = formato >= 3;
+  const imFe = lienzo(n), imCl = lienzo(n), imNd = lienzo(n);
+  for (let p = 0, o = 0; p < n; p++, o += 4) {
+    if (B[o] > 0) { const a = R[o + 2] / 255; pintarClase(imCl, p, a, a < c.arcilla ? 255 : ALFA_DESCARTE); }
+    if (formato >= 2 && B[o + 2] >= 2) { const f = R[o] / 255; pintarClase(imFe, p, f, f < c.p_ferruginosa ? 255 : ALFA_DESCARTE); }
+    if (f3 && B[o + 2] >= 2) { const v = R[o + 1] / 255; pintarRampa(imNd, p, v, RAMPA_NDVI, v < c.p_ndvi ? 255 : ALFA_DESCARTE); }
+  }
+  const capas: Record<string, string> = { arcillas: aUrl(imCl, w, h) };
+  if (formato >= 2) capas.ferruginosas = aUrl(imFe, w, h);
+  if (f3) capas.ndvi = aUrl(imNd, w, h);
+  return capas;
 }
 /** (24/11/2026, «si se analiza por capas geológicas, las anomalías deben ser solo de esas capas») además de la
  *  sílice limpia, devuelve las capas Anomalías ferruginosas, Arcillas y NDVI SOLO dentro de las unidades elegidas, con
  *  colores por percentil DENTRO de cada unidad (10 clases fijas / rampa NDVI): el color coincide con el corte. */
 export async function siliceLimpiaPorUnidad(s2: ResultadoSentinel, c: Cortes,
-  unidades: { nombre: string; zonas: Afloramiento[] }[]): Promise<{ url: string; unidades: ResultadoUnidad[]; capas: Record<string, string> }> {
+  unidades: { nombre: string; zonas: Afloramiento[] }[]): Promise<{ url: string; unidades: ResultadoUnidad[]; capas: Record<string, string>; capasCorte: Record<string, string> }> {
   const { w, h, fe: R, base: B } = await pixeles(s2);
   const n = w * h;
   const formato = s2.datos?.formato ?? 1;
@@ -254,6 +276,7 @@ export async function siliceLimpiaPorUnidad(s2: ResultadoSentinel, c: Cortes,
   const ok = new Uint8Array(n);
   const res: ResultadoUnidad[] = [];
   const imFe = lienzo(n), imCl = lienzo(n), imNd = lienzo(n), imBs = lienzo(n);
+  const imFeC = lienzo(n), imClC = lienzo(n), imNdC = lienzo(n);   // las mismas con el corte (para el mapa)
   const f4 = formato >= 4;   // base B = 2 + 253·percentil de BSI en los píxeles con dato
   const enUnidades = new Uint8Array(n);   // unión de las unidades elegidas (para recortar el BSI de análisis anteriores)
   const ferr = (o: number) => (formato >= 2 ? R[o] : (R[o] + R[o + 1]) >> 1);   // 0–255
@@ -292,11 +315,21 @@ export async function siliceLimpiaPorUnidad(s2: ResultadoSentinel, c: Cortes,
       if (M[o + 3] < 128) continue;
       // capas de la unidad (percentil dentro de ella): ferruginosa y NDVI donde hay dato, arcilla donde el suelo es útil
       if (B[o + 2] >= 2) {
-        pintarClase(imFe, p, rFe[ferr(o)]);
-        if (f3) pintarRampa(imNd, p, rNd[R[o + 1]], RAMPA_NDVI);
+        const tf = rFe[ferr(o)];
+        pintarClase(imFe, p, tf);
+        pintarClase(imFeC, p, tf, tf < c.p_ferruginosa ? 255 : ALFA_DESCARTE);
+        if (f3) {
+          const tn = rNd[R[o + 1]];
+          pintarRampa(imNd, p, tn, RAMPA_NDVI);
+          pintarRampa(imNdC, p, tn, RAMPA_NDVI, tn < c.p_ndvi ? 255 : ALFA_DESCARTE);
+        }
         if (f4) pintarRampa(imBs, p, rBs[B[o + 2] - 2], RAMPA_BSI);
       }
-      if (B[o] > 0) pintarClase(imCl, p, rCl[R[o + 2]]);
+      if (B[o] > 0) {
+        const tc = rCl[R[o + 2]];
+        pintarClase(imCl, p, tc);
+        pintarClase(imClC, p, tc, tc < c.arcilla ? 255 : ALFA_DESCARTE);
+      }
       if (B[o] === 0) continue;        // solo píxeles útiles de la unidad
       if (rFe[ferr(o)] < c.p_ferruginosa && rCl[R[o + 2]] < c.arcilla && (!f3 || rNd[R[o + 1]] < c.p_ndvi)) { ok[p] = 1; nPasa++; }
     }
@@ -323,7 +356,10 @@ export async function siliceLimpiaPorUnidad(s2: ResultadoSentinel, c: Cortes,
       capas.bsi = aUrl(imBs, w, h);
     }
   }
-  return { url: aUrl(img, w, h), unidades: res, capas };
+  const capasCorte: Record<string, string> = { ferruginosas: aUrl(imFeC, w, h), arcillas: aUrl(imClC, w, h) };
+  if (f3) capasCorte.ndvi = aUrl(imNdC, w, h);
+  if (capas.bsi) capasCorte.bsi = capas.bsi;   // el BSI no filtra: igual en las dos
+  return { url: aUrl(img, w, h), unidades: res, capas, capasCorte };
 }
 
 /** s2 con los cortes aplicados (capas, porcentajes y `cortes`). */

@@ -138,7 +138,7 @@ export default function CortesS2({ s2, haCelda, onVista, onListo, onCerrar, foco
       <small className="explica">
         Queda como Prioridad libre lo de las unidades elegidas que pasa <b>los tres filtros a la vez</b> (NDVI, anomalía ferruginosa y arcilla) y además es área libre.
         Los percentiles se aplican <b>dentro de cada unidad</b> (formación o depósito aislado); los histogramas de abajo son de toda la cuadrícula, como referencia.
-        Cada corte es un <b>percentil de esta cuadrícula</b> (P1–P100). En color, lo que pasa; en gris, lo que se descarta.
+        Cada corte es un <b>percentil de esta cuadrícula</b> (P1–P100). En color pleno, lo que pasa; tenue, lo que se descarta (igual en el mapa: la capa cambia al mover el corte).
         El eje es el valor real del índice; la línea punteada, el valor en tu percentil.
       </small>
       {!f3 && <p className="nota alerta">Este análisis es anterior al filtro NDVI: por ahora solo se aplican la ferruginosa y la arcilla. Usa «Nueva toma» para tener los tres.</p>}
