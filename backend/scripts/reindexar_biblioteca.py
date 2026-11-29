@@ -25,7 +25,7 @@ hilo.start()
 while hilo.is_alive():
     hilo.join(60)
     e = b._estado
-    log(f"{e['hechos']}/{e['total']} · leyendo {e['actual']}")
+    log(f"{e['hechos']}/{e['total']} · leyendo {e['actual']} · último reparto {b._ultimo_reparto}")
 c = sqlite3.connect(b.DB)
 n = c.execute("SELECT count(*), sum(paginas), sum(ocr), sum(sin_texto), group_concat(DISTINCT motor) FROM boletines").fetchone()
 log(f"FIN: {n[0]} documentos · {n[1]} págs · con OCR {n[2]} · sin texto legible {n[3]} · motor {n[4]} · "
