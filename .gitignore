@@ -26,3 +26,5 @@ backend/datos/biblioteca.sqlite
 backend/datos/reindexar_biblioteca.log
 backend/datos/toponimos.sqlite
 backend/datos/respaldo_censos_*/
+backend/datos/censos_todos.log
+*.apk
