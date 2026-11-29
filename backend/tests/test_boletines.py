@@ -1,0 +1,123 @@
+"""Pruebas de lo que se lee de los boletines (29/11/2026): evidencia para vidrio, estratigrafía, química citada,
+lugares, columnas, química cercana del ranking y la página del informe. Sin internet: la biblioteca se simula con una
+base SQLite en memoria con el mismo esquema que biblioteca.py; el resto usa los archivos de backend/datos del repositorio.
+Ejecutar desde backend/:  python -m pytest -q tests/test_boletines.py"""
+import os
+import sqlite3
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import evidencia_bib as ev  # noqa: E402
+import ranking  # noqa: E402
+
+# Texto real del Bol. 31-A (p. 28) resumido: la Fm. Chimú y, al lado, la Fm. Santa que «sobreyace a la formación Chimú»
+TEXTO_31A = (
+    "Formación Chimú\nLitológicamente, la formación Chimú consiste en una alternancia de areniscas, cuarcitas y lutitas en la "
+    "parte inferior y de una potente secuencia de cuarcitas blancas de grano medio a grueso, en bancos gruesos, en la parte "
+    "superior. Tiene un grosor de 600 m en el cerro Ventanilla. Edad y Correlación.- Por sus relaciones estratigráficas se ubica "
+    "a la formación Chimú en el Valanginiano inferior a medio, pues yace sobre la formación Chicama del Titoniano e infrayace a "
+    "la formación Santa del Valanginiano superior.\n\nFormación Santa\nConsiste en una intercalación de lutitas y calizas "
+    "margosas. Sobreyace a la formación Chimú e infrayace a la formación Carhuaz, aparentemente con discordancia paralela. "
+    "Una muestra de cuarcita de la formación Chimú dio SiO2 97,85 % y Fe2O3 0,21 % en el laboratorio.")
+
+
+@pytest.fixture()
+def biblioteca():
+    c = sqlite3.connect(":memory:")
+    c.execute("CREATE TABLE boletines (archivo TEXT PRIMARY KEY, codigo TEXT)")
+    c.execute('CREATE VIRTUAL TABLE paginas USING fts5(archivo UNINDEXED, pagina UNINDEXED, texto, origen UNINDEXED, '
+              'tokenize = "unicode61 remove_diacritics 2")')
+    c.execute("INSERT INTO boletines VALUES ('A-031.pdf', '31-A')")
+    c.execute("INSERT INTO paginas VALUES ('A-031.pdf', 28, ?, 'texto')", (TEXTO_31A,))
+    yield c
+    c.close()
+
+
+def test_nombre_clave():
+    assert ev.nombre_clave("Grupo Goyllarisquizga - Formación Chimú") == "chimu"
+    assert ev.nombre_clave("Formación Cercapuquio Superior") == "cercapuquio"
+    assert ev.nombre_clave("Depósito eólico") is None
+    assert ev.nombre_clave("Grupo Mitu - Miembro Sedimentario") == "mitu"
+
+
+def test_evidencia_cita_y_quimica(biblioteca):
+    e = ev.evidencia(biblioteca, "chimu", ["31-A"])
+    assert e and e["n_paginas"] == 1
+    assert e["cita"]["nivel"] in ("alta", "media") and e["cita"]["pagina"] == 28
+    assert any(abs(q["SiO2"] - 97.85) < 0.01 and abs(q["Fe2O3"] - 0.21) < 0.01 for q in e["quimica"])
+    # otro boletín que no cubre la cuadrícula: nada
+    assert ev.evidencia(biblioteca, "chimu", ["99-A"]) is None
+
+
+def test_estratigrafia_de_la_unidad_y_no_de_la_vecina(biblioteca):
+    est = ev.evidencia(biblioteca, "chimu", ["31-A"])["estratigrafia"]
+    contactos = " ".join(x["texto"] for x in est["contacto"])
+    assert "yace sobre la formación Chicama" in contactos
+    # «Sobreyace a la formación Chimú…» describe a la Fm. Santa: no es un contacto de la Chimú
+    assert "Sobreyace a la formación Chimú" not in contactos
+    assert any("600 m" in x["texto"] for x in est["espesor"])
+
+
+def test_quimica_citada():
+    q = ev.quimica("sio2 98,60 % fe2o3 0,18 al2o3 0,44")
+    assert q == [{"SiO2": 98.6, "Fe2O3": 0.18}]
+    assert ev.quimica("sio2 12,5") == []            # fuera de rango para una roca silícea
+
+
+def test_celda_de_un_punto_es_la_de_su_centro():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "ubicaciones"))
+    from lugares_boletines import celda
+    for cod in ("15f2-SE", "27k4-NE", "28k2-NE", "12d4-NE", "29l4-SE", "26m4-NO"):
+        assert celda(*ranking._centro(cod)) == cod
+
+
+def test_quimica_cercana_y_grado():
+    assert ranking._grado_vidrio(98.6, 0.18) == "buena"
+    assert ranking._grado_vidrio(96.0, 0.5) == "regular"
+    assert ranking._grado_vidrio(85.0, 0.1) == "baja"
+    lat, lon = ranking._centro("15f2-SE")
+    canteras = [
+        {"nombre": "Lejos", "lat": lat + 1, "lon": lon, "unidad_id": "chimu", "sio2": 99.0, "fe2o3": 0.05},
+        {"nombre": "Otra unidad", "lat": lat, "lon": lon, "unidad_id": "hualhuani", "sio2": 99.0, "fe2o3": 0.05},
+        {"nombre": "Regular", "lat": lat + 0.05, "lon": lon, "unidad_id": "chimu", "sio2": 93.0, "fe2o3": 0.4},
+        {"nombre": "Buena del grupo", "lat": lat + 0.1, "lon": lon, "unidad_id": "goyllarisquizga", "sio2": 97.0, "fe2o3": 0.2},
+    ]
+    q = ranking._quimica_cerca(canteras, "Grupo Goyllarisquizga - Formación Chimú", lat, lon)
+    assert q["nombre"] == "Buena del grupo" and q["grado"] == "buena" and q["km"] < 30
+    assert ranking._quimica_cerca(canteras, "Formación Huaylas", lat, lon) is None
+
+
+def test_ranking_descripcion_trae_quimica_ruta_y_boletin():
+    filas = ranking.descripcion()
+    assert filas and all(k in filas[0] for k in ("quimica_cerca", "ruta", "respaldo", "boletin", "puesto"))
+    orden = {"alta": 0, "media": 1, "baja": 2, "no": 3}
+    niveles = [orden[f["nivel"]] for f in filas]
+    assert niveles == sorted(niveles)                # la descripción de la carta sigue mandando
+    # dentro del primer nivel, las de química buena cercana van primero
+    prim = [f for f in filas if f["nivel"] == filas[0]["nivel"]]
+    buenas = [i for i, f in enumerate(prim) if (f["quimica_cerca"] or {}).get("grado") == "buena"]
+    assert buenas == list(range(len(buenas)))
+
+
+def test_api_biblioteca_celda_y_columna():
+    from fastapi.testclient import TestClient
+    from main import app
+    c = TestClient(app)
+    r = c.get("/biblioteca/celda/15f2-SE", params={"unidades": "Grupo Goyllarisquizga - Formación Chimú"}).json()
+    assert [p["n"] for p in r["puntos"]] == list(range(1, len(r["puntos"]) + 1))
+    assert any(p["clase"] == "cantera" for p in r["puntos"])
+    assert r["columnas"] and r["columnas"][0]["codigo"] == "31-A"
+    img = c.get(f"/biblioteca/columna/{r['columnas'][0]['imagen']}")
+    assert img.status_code == 200 and img.headers["content-type"] == "image/jpeg"
+    assert c.get("/biblioteca/columna/..%2Fmain.py").status_code == 404
+    assert c.get("/biblioteca/columna/no_existe.jpg").status_code == 404
+
+
+def test_informe_estratigrafia_es_png():
+    import informe
+    celda = {"codigo": "15f2-SE", "sur": -7.5, "oeste": -78.625, "norte": -7.375, "este": -78.5}
+    png = informe.estratigrafia({"celda": celda, "unidades": [{"nombre": "Grupo Goyllarisquizga - Formación Farrat"}]})
+    assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 50_000

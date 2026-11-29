@@ -1303,3 +1303,9 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .col-bol { margin: 10px 0 6px; }
 .col-bol img { width: 100%; max-height: 420px; object-fit: contain; background: #fff; border-radius: 6px; }
 .col-bol figcaption { font-size: 11.5px; color: var(--tenue, #94a3b8); margin-top: 4px; }
+
+/* Ranking: química cercana (29/11/2026) */
+.tags-rk i.qrk { font-style: normal; }
+.tags-rk i.qrk.buena { color: #22c55e; border-color: rgba(34, 197, 94, .5); }
+.tags-rk i.qrk.regular { color: #f59e0b; border-color: rgba(245, 158, 11, .5); }
+.tags-rk i.qrk.baja { color: #94a3b8; }

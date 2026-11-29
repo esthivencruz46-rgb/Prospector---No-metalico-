@@ -32,6 +32,11 @@ export interface FilaDesc {
   bosque_pct: number | null; selva: boolean; km_fabrica: number; puesto: number;
   /** nivel de la mejor cita de los boletines si es apta o media (sube en el orden dentro del nivel de la carta) */
   respaldo?: "alta" | "media" | null;
+  /** cantera de la misma unidad a ≤ 30 km con análisis (buena = SiO₂ ≥ 95 % y Fe₂O₃ ≤ 0,30 %): sube en el orden */
+  quimica_cerca?: { nombre: string; celda: string; km: number; sio2: number; fe2o3: number | null; sio2_txt: string; fe2o3_txt: string;
+    fuente: string; grado: "buena" | "regular" | "baja" } | null;
+  /** ruta POR CARRETERA planta → centro de la cuadrícula (scripts/rutas_ranking.py) */
+  ruta?: { km_total: number; km_pista: number; km_trocha: number; km_a_pie: number; km_recta: number; fuente: string } | null;
   /** Lo que dicen los BOLETINES de la biblioteca sobre la unidad (texto y OCR; scripts/evidencia_biblioteca.py). */
   boletin?: BoletinEvid | null;
 }
@@ -50,6 +55,7 @@ interface Datos {
 export type CeldaCalor = { codigo: string; sur: number; oeste: number; norte: number; este: number; puntaje: number | null; puesto: number | null };
 
 const DIST = [50, 100, 200, 400, 0] as const;
+const CARRETERA = [0, 300, 500, 700] as const;
 const MINIMOS = [0.1, 0.5, 1, 5] as const;
 
 export default function Ranking({ onIr, onMapa, onCerrar }: {
@@ -72,6 +78,8 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
   const [selva, setSelva] = useState<"sin" | "con" | "todas">("sin");
   const [tipo, setTipo] = useState<"todos" | "arena" | "arenisca" | "cuarcita">("todos");
   const [dist, setDist] = useState<(typeof DIST)[number]>(0);
+  const [carretera, setCarretera] = useState<(typeof CARRETERA)[number]>(0);
+  const [soloQuimBuena, setSoloQuimBuena] = useState(false);
   const [exactas, setExactas] = useState(false);
 
   useEffect(() => {
@@ -110,8 +118,9 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
     (nivelMin === "todas" || R_NIVEL[f.nivel] <= R_NIVEL[nivelMin]) && (selva === "todas" || (selva === "con") === f.selva)
     && (!dist || f.km_fabrica <= dist) && (!soloEstrato || f.estratos.length > 0)
     && (!soloBoletin || (!!f.boletin?.cita && R_NIVEL[f.boletin.cita.nivel] <= 1))
+    && (!carretera || (!!f.ruta && f.ruta.km_total <= carretera)) && (!soloQuimBuena || f.quimica_cerca?.grado === "buena")
     && (!soloSinMezcla || !aptitudVidrio(f.descripcion).tramos.some((t) => t.tono === "malo"))), // eslint-disable-line react-hooks/exhaustive-deps
-  [datos, nivelMin, selva, dist, soloEstrato, soloSinMezcla, soloBoletin]);
+  [datos, nivelMin, selva, dist, soloEstrato, soloSinMezcla, soloBoletin, carretera, soloQuimBuena]);
 
   // páginas de 100 con flechas: se recorren TODAS las cuadrículas (antes solo las 150 primeras)
   const pag = usePaginas(lista);
@@ -144,13 +153,16 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
     if (criterio === "desc") {
       const n = (v: number | null) => (v == null ? "" : String(Math.round(v * 100) / 100).replace(".", ","));
       const q = (t: string) => `"${(t ?? "").replace(/"/g, "'")}"`;
-      const cab = "puesto;cuadricula;aptitud;puntaje;unidad;roca;km2_libres_utilizables;km2_unidad;a_favor;en_contra;estratos;espesor_unidad;selva;km_fabrica;carta;descripcion_INGEMMET;paginas_en_boletines;boletin_aptitud;boletin_cita;boletin_referencia;boletin_quimica";
+      const cab = "puesto;cuadricula;aptitud;puntaje;unidad;roca;km2_libres_utilizables;km2_unidad;a_favor;en_contra;estratos;espesor_unidad;selva;km_fabrica;carta;descripcion_INGEMMET;paginas_en_boletines;boletin_aptitud;boletin_cita;boletin_referencia;boletin_quimica;km_carretera;km_pista;km_trocha;km_sin_via;quimica_cercana;quimica_SiO2;quimica_Fe2O3;quimica_km;quimica_grado";
       const filas = listaDesc.map((f, i) => [i + 1, f.codigo, NIVEL_TEXTO[f.nivel], f.puntaje, q(f.unidad), f.roca ?? "", n(f.km2_libre), n(f.km2),
         q(f.a_favor.slice(1).join(" · ")), q(f.en_contra.join(" · ")), q(f.estratos.map((e) => e.texto).join(" · ")), f.espesor ?? "",
         f.selva ? "sí" : "no", f.km_fabrica, f.carta === "50K" ? "1:50 000" : "1:100 000", q(f.descripcion),
         f.boletin?.n_paginas ?? 0, f.boletin?.cita ? NIVEL_TEXTO[f.boletin.cita.nivel] : "", q(f.boletin?.cita?.texto ?? ""),
         f.boletin?.cita ? `${f.boletin.cita.codigo} p. ${f.boletin.cita.pagina}${f.boletin.cita.ocr ? " (OCR)" : ""}` : "",
-        q((f.boletin?.quimica ?? []).map((x) => `SiO2 ${x.SiO2}${x.Fe2O3 != null ? ` Fe2O3 ${x.Fe2O3}` : ""} (${x.codigo} p. ${x.pagina})`).join(" · "))].join(";"));
+        q((f.boletin?.quimica ?? []).map((x) => `SiO2 ${x.SiO2}${x.Fe2O3 != null ? ` Fe2O3 ${x.Fe2O3}` : ""} (${x.codigo} p. ${x.pagina})`).join(" · ")),
+        n(f.ruta?.km_total ?? null), n(f.ruta?.km_pista ?? null), n(f.ruta?.km_trocha ?? null), n(f.ruta?.km_a_pie ?? null),
+        q(f.quimica_cerca ? `${f.quimica_cerca.nombre} (${f.quimica_cerca.celda})` : ""), f.quimica_cerca?.sio2_txt ?? "", f.quimica_cerca?.fe2o3_txt ?? "",
+        n(f.quimica_cerca?.km ?? null), f.quimica_cerca?.grado ?? ""].join(";"));
       void guardarArchivo(new Blob(["\ufeff" + [cab, ...filas].join("\r\n")], { type: "text/csv" }), "ranking_por_descripcion_vidrio.csv");
       return;
     }
@@ -188,8 +200,8 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
         <small className="explica"><b>Por descripción</b>: cada cuadrícula según lo que dice INGEMMET de su mejor unidad con área
           libre y utilizable (≥ 0,5 km²). Sube la <b>arena o arenisca cuarzosa</b> blanca, de grano medio a grueso, en estratos potentes;
           baja si está <b>mezclada con limoarcillitas, lutitas o limolitas</b> (más si son negras, pardas o rojizas), si tiene colores de
-          hierro o si la roca principal no es silícea. Dentro de cada nivel suben las que <b>algún boletín</b> describe apta o media
-          para vidrio. Verde = roca silícea · rojo = lo que malogra.</small>
+          hierro o si la roca principal no es silícea. Dentro de cada nivel suben primero las que tienen <b>química buena cerca</b> (cantera de la
+          misma unidad a ≤ 30 km) y luego las que <b>algún boletín</b> describe apta o media para vidrio. Verde = roca silícea · rojo = lo que malogra.</small>
       ) : criterio === "vf" ? (
         <small className="explica"><b>Vidrio flotado</b>: cuadrículas donde la carta describe la arenisca, cuarcita o arena de una unidad supermadura
           con color <b>cercano al blanco</b> (blanco, blanquecino, blanco grisáceo, gris blanquecino; ningún otro color en esa roca) y
@@ -220,6 +232,8 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
             <label>Selva</label>{seg(selva, setSelva, [["sin", "Sin selva"], ["con", "Con selva"], ["todas", "Todas"]])}
             {criterio === "ab" && datos.con_tipos && <><label>Material</label>{seg(tipo, setTipo, [["todos", "Todos"], ["arena", "Arena"], ["arenisca", "Arenisca"], ["cuarcita", "Cuarcita"]])}</>}
             <label>Fábrica</label>{seg(dist, setDist, DIST.map((d) => [d, d ? `≤ ${d} km` : "Todo"] as [typeof d, string]))}
+            {criterio === "desc" && <><label>Carretera</label>{seg(carretera, setCarretera,
+              CARRETERA.map((d) => [d, d ? `≤ ${d} km` : "Todo"] as [typeof d, string]))}</>}
           </div>
           {criterio === "sm" && datos.orden_supermadurez && (
             <>
@@ -255,6 +269,8 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
                   Solo si la descripción indica el estrato</label>
                 <label className="exactas-rk"><input type="checkbox" checked={soloBoletin} onChange={(e) => setSoloBoletin(e.target.checked)} />
                   Solo si un boletín la describe apta o media para vidrio</label>
+                <label className="exactas-rk"><input type="checkbox" checked={soloQuimBuena} onChange={(e) => setSoloQuimBuena(e.target.checked)} />
+                  Solo con química buena cerca (cantera de la misma unidad a ≤ 30 km: SiO₂ ≥ 95 %, Fe₂O₃ ≤ 0,30 %)</label>
               </div>
               <div className="resumen-rk">
                 <span><b>{listaDesc.length.toLocaleString("es-PE")}</b><small>cuadrículas</small></span>
@@ -276,7 +292,12 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
                           Boletín: {f.respaldo === "alta" ? "apta" : "media"}</i>}
                         <i>{num(f.km2_libre)} km² libres</i>
                         {f.selva && <i className="tselva">selva</i>}
-                        <i className="tkm">{f.km_fabrica} km</i>
+                        {f.ruta ? <i className="tkm" title={`Por carretera: ${f.ruta.km_pista} km de pista, ${f.ruta.km_trocha} km de trocha, ${f.ruta.km_a_pie} km sin vía · ${f.km_fabrica} km en línea recta`}>
+                          {Math.round(f.ruta.km_total)} km por carretera{f.ruta.km_trocha >= 5 ? ` · ${Math.round(f.ruta.km_trocha)} trocha` : ""}</i>
+                          : <i className="tkm" title="En línea recta (ruta no trazada)">{f.km_fabrica} km recta</i>}
+                        {f.quimica_cerca && <i className={`qrk ${f.quimica_cerca.grado}`}
+                          title={`${f.quimica_cerca.nombre} (${f.quimica_cerca.celda}, a ${f.quimica_cerca.km} km, misma unidad) · ${f.quimica_cerca.fuente}`}>
+                          SiO₂ {f.quimica_cerca.sio2_txt} % · Fe₂O₃ {f.quimica_cerca.fe2o3_txt} %</i>}
                       </span>
                       <small className="desc-rk">{ap.tramos.map((t, k) => <span key={k} className={`tramo ${t.tono}`}>{t.texto}</span>)}</small>
                       {!!f.en_contra.length && <small className="contra-rk">En contra: {f.en_contra.join(" · ")}</small>}

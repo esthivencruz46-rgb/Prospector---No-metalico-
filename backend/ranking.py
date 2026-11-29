@@ -228,14 +228,60 @@ def _boletin(e: dict | None) -> dict | None:
             "quimica": (e.get("quimica") or [])[:3], "boletines": e.get("boletines", [])}
 
 
+# QUÍMICA CERCANA (29/11/2026): canteras/ocurrencias con análisis (datos/supermaduras.json, Bol. 33-B, 26-B, 30-B) de la
+# MISMA unidad a ≤ KM_QUIMICA del centro de la cuadrícula. «buena» = SiO₂ ≥ 95 % y Fe₂O₃ ≤ 0,30 % (beneficiable para
+# vidrio); «regular» = SiO₂ ≥ 90 %; si no, «baja». El grupo Goyllarisquizga vale para sus formaciones y viceversa.
+KM_QUIMICA = 30
+_GOYLLAR = {"goyllarisquizga", "chimu", "farrat", "carhuaz", "santa"}
+
+
+def _canteras() -> list[dict]:
+    try:
+        with open(os.path.join(DATOS, "supermaduras.json"), encoding="utf-8") as fh:
+            return [q for q in json.load(fh).get("quimica", []) if q.get("lat") is not None and q.get("sio2") is not None]
+    except (OSError, ValueError):
+        return []
+
+
+def _grado_vidrio(sio2: float, fe2o3: float | None) -> str:
+    if sio2 >= 95 and fe2o3 is not None and fe2o3 <= 0.30:
+        return "buena"
+    return "regular" if sio2 >= 90 else "baja"
+
+
+def _quimica_cerca(canteras: list[dict], unidad: str, lat: float, lon: float) -> dict | None:
+    uid = unidad_sm(unidad)
+    if not uid:
+        return None
+    mejor = None
+    for q in canteras:
+        qid = q.get("unidad_id")
+        if not qid or not (qid == uid or {qid, uid} <= _GOYLLAR and "goyllarisquizga" in (qid, uid)):
+            continue
+        la1, lo1, la2, lo2 = map(math.radians, (lat, lon, q["lat"], q["lon"]))
+        km = 6371 * 2 * math.asin(math.sqrt(math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2))
+        if km > KM_QUIMICA:
+            continue
+        x = {"nombre": q["nombre"], "celda": q.get("celda"), "km": round(km, 1), "sio2": q["sio2"], "fe2o3": q.get("fe2o3"),
+             "sio2_txt": q.get("sio2_txt"), "fe2o3_txt": q.get("fe2o3_txt"), "fuente": str(q.get("fuente", "")).split("·")[0].strip(),
+             "grado": _grado_vidrio(q["sio2"], q.get("fe2o3"))}
+        orden = ({"buena": 0, "regular": 1, "baja": 2}[x["grado"]], km)
+        if mejor is None or orden < mejor[0]:
+            mejor = (orden, x)
+    return mejor[1] if mejor else None
+
+
 def descripcion() -> list[dict]:
     """POR DESCRIPCIÓN (pedido del usuario, 24/11/2026): cuadrículas ordenadas por la aptitud para vidrio flotado que
     da la DESCRIPCIÓN de INGEMMET de su mejor unidad con ≥ 0,5 km² libres y utilizables (vidrio_desc.aptitud =
     frontend/src/vidrio.ts; datos/censo_descripcion.json de scripts/censo_descripcion.py). Orden: nivel (alta → no)
-    → respaldo de los boletines (cita apta → media → ninguna) → puntaje → km² libres. Una arenisca cuarzosa blanca de grano grueso intercalada con limoarcillitas pardas o
+    → QUÍMICA CERCANA (cantera de la misma unidad a ≤ 30 km con SiO₂ ≥ 95 % y Fe₂O₃ ≤ 0,30 %; 29/11/2026) → respaldo
+    de los boletines (cita apta → media → ninguna) → puntaje → km² libres. Cada fila lleva además la distancia POR
+    CARRETERA a la planta (datos/rutas_ranking.json, scripts/rutas_ranking.py) cuando está trazada. Una arenisca cuarzosa blanca de grano grueso intercalada con limoarcillitas pardas o
     lutitas negras baja de nivel."""
     import vidrio_desc
-    rutas = [os.path.join(DATOS, f) for f in ("censo_descripcion.json", "censo_bosque.json", "evidencia_biblioteca.json")]
+    rutas = [os.path.join(DATOS, f) for f in ("censo_descripcion.json", "censo_bosque.json", "evidencia_biblioteca.json",
+                                              "rutas_ranking.json", "supermaduras.json")]
     firma = tuple(os.path.getmtime(r) if os.path.exists(r) else 0 for r in rutas)
     if _cache_desc["firma"] == firma and _cache_desc["filas"] is not None:
         return _cache_desc["filas"]
@@ -244,6 +290,8 @@ def descripcion() -> list[dict]:
     # lo que dicen los BOLETINES de la biblioteca sobre la unidad (scripts/evidencia_biblioteca.py, 29/11/2026)
     import evidencia_bib
     evid = evidencia_bib._json()
+    viales = _leer("rutas_ranking.json")
+    canteras = _canteras()
     out = []
     for cod, v in celdas.items():
         m = v.get("mejor")
@@ -259,13 +307,17 @@ def descripcion() -> list[dict]:
                                                                    "boletin": ((evid.get(cod, {}).get(x["unidad"]) or {}).get("cita") or {}).get("nivel")}
                                                                   for x in v.get("descripciones", [])[1:5]],
                     "bosque_pct": b_, "selva": (b_ or 0) >= 50, "km_fabrica": round(_km(lat, lon)),
-                    "boletin": _boletin(evid.get(cod, {}).get(m["unidad"]))})
+                    "boletin": _boletin(evid.get(cod, {}).get(m["unidad"])),
+                    "quimica_cerca": _quimica_cerca(canteras, m["unidad"], lat, lon),
+                    "ruta": {k: x for k, x in (viales.get(cod) or {}).items() if k != "t"} or None})
     # los BOLETINES (29/11/2026, pedido del usuario): dentro del mismo nivel de la carta, sube la cuadrícula cuya unidad
     # algún boletín describe como apta (0) o media (1) para vidrio; sin respaldo o con lectura baja/no = 2
     for f in out:
         ci = (f["boletin"] or {}).get("cita")
         f["respaldo"] = ci["nivel"] if ci and vidrio_desc.ORDEN_NIVEL[ci["nivel"]] <= 1 else None
-    out.sort(key=lambda f: (vidrio_desc.ORDEN_NIVEL[f["nivel"]], vidrio_desc.ORDEN_NIVEL[f["respaldo"]] if f["respaldo"] else 2,
+    out.sort(key=lambda f: (vidrio_desc.ORDEN_NIVEL[f["nivel"]],
+                            0 if (f["quimica_cerca"] or {}).get("grado") == "buena" else 1,
+                            vidrio_desc.ORDEN_NIVEL[f["respaldo"]] if f["respaldo"] else 2,
                             -f["puntaje"], -f["km2_libre"]))
     for i, f in enumerate(out, 1):
         f["puesto"] = i
