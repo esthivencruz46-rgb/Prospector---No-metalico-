@@ -18,8 +18,8 @@ type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | 
   | "geologia_completa" | "geologia_desc" | "topografia" | "geologia_libre" | "prioridad" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "analisis" | "geologia";
 interface Props {
   celda: Celda;
-  /** concesiones elegidas que tocan la cuadrícula: su borde va en TODAS las láminas (03/12/2026) */
-  concesiones?: { codigo: string; nombre: string; estado: string; geometria: unknown }[];
+  /** concesión elegida que toca la cuadrícula (03/12/2026): si el usuario marca la casilla, su borde va en las láminas */
+  concesion?: { codigo: string; nombre: string; estado: string; geometria: unknown } | null;
   res: ResultadoBusqueda;
   s2: ResultadoSentinel | null;
   materia: string;                          // nombre de la materia prima
@@ -75,7 +75,7 @@ const NOMBRES: Record<Tipo, string> = {
   geologia: "Geología de interés (zonas A/B/C)",
 };
 
-export default function Laminas({ celda, concesiones, res, s2, materia, prioridadLibre, geologiaLibre, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, onCerrar }: Props) {
+export default function Laminas({ celda, concesion, res, s2, materia, prioridadLibre, geologiaLibre, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, onCerrar }: Props) {
   const porUnidad = !!ambitoUnidades?.length;
   const listaUds = (ambitoUnidades ?? []).map((u) => u.replace(/^Grupo [^-]+ - /, "")).join(", ");
   const [autor, setAutor] = useState(() => { try { return localStorage.getItem(CLAVE_AUTOR) ?? ""; } catch { return ""; } });
@@ -105,6 +105,8 @@ export default function Laminas({ celda, concesiones, res, s2, materia, priorida
     lugares: null, estratigrafia: res.soloSatelite ? "necesita la geología" : null,   // los arma el servidor (boletines)
     analisis: s2?.disponible && !res.soloSatelite ? null : "necesita geología + Sentinel-2",
   };
+  const [conBorde, setConBorde] = useState(() => { try { return localStorage.getItem("prospector-rmi:lamina-concesion") !== "no"; } catch { return true; } });
+  const usarConc = !!concesion && conBorde;
   const [formato, setFormato] = useState<"pdf" | "png">(() => { try { return localStorage.getItem("prospector-rmi:formato-lamina") === "png" ? "png" : "pdf"; } catch { return "pdf"; } });
   const [elegidas, setElegidas] = useState<Set<Tipo>>(() => new Set((Object.keys(NOMBRES) as Tipo[])
     .filter((t) => !disponible[t] && !(informe && t === "geologia"))));
@@ -143,8 +145,8 @@ export default function Laminas({ celda, concesiones, res, s2, materia, priorida
 
   async function peticion(t: Tipo): Promise<Record<string, unknown>> {
     const q = await peticionBase(t);
-    return concesiones?.length
-      ? { ...q, concesiones: concesiones.map((c) => ({ codigo: c.codigo, nombre: c.nombre, estado: c.estado, geometria: c.geometria })) }
+    return usarConc
+      ? { ...q, concesiones: [{ codigo: concesion!.codigo, nombre: concesion!.nombre, estado: concesion!.estado, geometria: concesion!.geometria }] }
       : q;
   }
 
@@ -350,7 +352,7 @@ export default function Laminas({ celda, concesiones, res, s2, materia, priorida
   });
 
   async function generar() {
-    try { localStorage.setItem(CLAVE_AUTOR, autor); localStorage.setItem(CLAVE_EMPRESA, empresa); localStorage.setItem(CLAVE_PROYECTO, proyecto); localStorage.setItem("prospector-rmi:formato-lamina", formato); } catch { /* sin almacenamiento */ }
+    try { localStorage.setItem(CLAVE_AUTOR, autor); localStorage.setItem(CLAVE_EMPRESA, empresa); localStorage.setItem(CLAVE_PROYECTO, proyecto); localStorage.setItem("prospector-rmi:formato-lamina", formato); localStorage.setItem("prospector-rmi:lamina-concesion", conBorde ? "si" : "no"); } catch { /* sin almacenamiento */ }
     const paginas: string[] = [];
     const juego = (Object.keys(NOMBRES) as Tipo[]).filter((x) => elegidas.has(x) && !disponible[x]);
     if (informe) {
@@ -362,7 +364,7 @@ export default function Laminas({ celda, concesiones, res, s2, materia, priorida
           celda: { codigo: celda.codigo, sur: celda.sur, oeste: celda.oeste, norte: celda.norte, este: celda.este },
           toma: s2?.imagen?.fecha_peru ? `del ${s2.imagen.fecha_peru} (hora de Perú), ${s2.imagen.nubes_cuadricula ?? "—"} % de nubes` : "—",
           contenido: juego.map((t) => NOMBRES[t]), total: String(juego.length).padStart(2, "0"),
-          concesiones: (concesiones ?? []).map((c) => ({ codigo: c.codigo, nombre: c.nombre, estado: c.estado })) }];
+          concesiones: usarConc ? [{ codigo: concesion!.codigo, nombre: concesion!.nombre, estado: concesion!.estado }] : [] }];
         for (const [k, t] of juego.entries()) {
           lista.push({ ...(await peticion(t)), lamina: String(k + 1).padStart(2, "0"), total: String(juego.length).padStart(2, "0") });
         }
@@ -403,7 +405,7 @@ export default function Laminas({ celda, concesiones, res, s2, materia, priorida
           celda: { codigo: celda.codigo, sur: celda.sur, oeste: celda.oeste, norte: celda.norte, este: celda.este },
           toma: s2?.imagen?.fecha_peru ? `del ${s2.imagen.fecha_peru} (hora de Perú), ${s2.imagen.nubes_cuadricula ?? "—"} % de nubes` : "—",
           contenido: juego.map((t) => NOMBRES[t]), total: String(juego.length).padStart(2, "0"),
-          concesiones: (concesiones ?? []).map((c) => ({ codigo: c.codigo, nombre: c.nombre, estado: c.estado })) });
+          concesiones: usarConc ? [{ codigo: concesion!.codigo, nombre: concesion!.nombre, estado: concesion!.estado }] : [] });
         paginas.push(await aDataUrl(blob));
         setEstado((e) => ({ ...e, portada: "listo" }));
       } catch (err) {
@@ -453,6 +455,12 @@ export default function Laminas({ celda, concesiones, res, s2, materia, priorida
           <span><b>Elaborado por</b><small>aparece en el membrete</small></span>
           <input value={autor} placeholder="Nombre del profesional o empresa" onChange={(e) => setAutor(e.target.value)} />
         </label>
+        {concesion && (
+          <label className="campo-conc">
+            <input type="checkbox" checked={conBorde} disabled={ocupado} onChange={(e) => setConBorde(e.target.checked)} />
+            <span><b>Mostrar el borde de la concesión {concesion.nombre}</b><small>{concesion.codigo} · {concesion.estado} · en todas las láminas{informe ? " del informe" : ""}</small></span>
+          </label>
+        )}
         <ul className="lista-laminas">
           {(Object.keys(NOMBRES) as Tipo[]).filter((t) => !(informe && t === "geologia")).map((t) => {
             const no = disponible[t];
