@@ -329,6 +329,29 @@ def biblioteca_pdf(archivo: str):
     return FileResponse(ruta, media_type="application/pdf", headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(archivo)}"})
 
 
+@app.get("/concesiones/buscar")
+def concesiones_buscar(q: str = ""):
+    """Derechos mineros (cualquier estado y sustancia) por código o nombre, en vivo del catastro de INGEMMET."""
+    import concesion
+    try:
+        return {"resultados": concesion.buscar(q)}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"El catastro de INGEMMET no respondió: {type(e).__name__}") from e
+
+
+@app.get("/concesiones/{codigo}")
+def concesion_detalle(codigo: str):
+    """Polígono completo, ficha y cuadrículas 1:25 000 de un derecho minero (en vivo; copia guardada si GEOCATMIN cae)."""
+    import concesion
+    try:
+        r = concesion.obtener(codigo)
+    except RuntimeError as e:
+        raise HTTPException(502, str(e)) from e
+    if not r:
+        raise HTTPException(404, f"No hay ningún derecho minero con el código {codigo} en el catastro de INGEMMET")
+    return r
+
+
 @app.get("/biblioteca/celda/{codigo}")
 def biblioteca_celda(codigo: str, unidades: str = ""):
     """Lo que la biblioteca de boletines aporta a UNA cuadrícula (29/11/2026): lugares citados con roca silícea o
@@ -400,6 +423,7 @@ class PeticionLamina(BaseModel):
     ruta_pista: float = 0
     ruta_trocha: float = 0
     unidades: list[dict] = []          # unidades elegidas para la Prioridad (página «unidades» del informe)
+    concesiones: list[dict] = []       # concesiones elegidas por el usuario: [{codigo, nombre, estado, geometria}] → solo el borde
 
 
 def _lamina_png(q: dict) -> bytes:

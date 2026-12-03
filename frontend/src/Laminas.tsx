@@ -18,6 +18,8 @@ type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | 
   | "geologia_completa" | "geologia_desc" | "topografia" | "geologia_libre" | "prioridad" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "analisis" | "geologia";
 interface Props {
   celda: Celda;
+  /** concesiones elegidas que tocan la cuadrícula: su borde va en TODAS las láminas (03/12/2026) */
+  concesiones?: { codigo: string; nombre: string; estado: string; geometria: unknown }[];
   res: ResultadoBusqueda;
   s2: ResultadoSentinel | null;
   materia: string;                          // nombre de la materia prima
@@ -73,7 +75,7 @@ const NOMBRES: Record<Tipo, string> = {
   geologia: "Geología de interés (zonas A/B/C)",
 };
 
-export default function Laminas({ celda, res, s2, materia, prioridadLibre, geologiaLibre, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, onCerrar }: Props) {
+export default function Laminas({ celda, concesiones, res, s2, materia, prioridadLibre, geologiaLibre, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, onCerrar }: Props) {
   const porUnidad = !!ambitoUnidades?.length;
   const listaUds = (ambitoUnidades ?? []).map((u) => u.replace(/^Grupo [^-]+ - /, "")).join(", ");
   const [autor, setAutor] = useState(() => { try { return localStorage.getItem(CLAVE_AUTOR) ?? ""; } catch { return ""; } });
@@ -140,6 +142,13 @@ export default function Laminas({ celda, res, s2, materia, prioridadLibre, geolo
   const filtros = `NDVI < ${P(c4.p_ndvi)} · ferruginosa < ${P(c4.p_ferruginosa)} · arcilla < ${P(c4.arcilla)}`;
 
   async function peticion(t: Tipo): Promise<Record<string, unknown>> {
+    const q = await peticionBase(t);
+    return concesiones?.length
+      ? { ...q, concesiones: concesiones.map((c) => ({ codigo: c.codigo, nombre: c.nombre, estado: c.estado, geometria: c.geometria })) }
+      : q;
+  }
+
+  async function peticionBase(t: Tipo): Promise<Record<string, unknown>> {
     const base = { tipo: t, autor, empresa, proyecto, celda: { codigo: celda.codigo, sur: celda.sur, oeste: celda.oeste, norte: celda.norte, este: celda.este },
       subtitulo: `Cuadrícula ${celda.codigo}` };
     switch (t) {
@@ -352,7 +361,8 @@ export default function Laminas({ celda, res, s2, materia, prioridadLibre, geolo
         const lista: Record<string, unknown>[] = [{ tipo: "portada", autor, empresa, proyecto, materia, hoja100: celda.hoja100,
           celda: { codigo: celda.codigo, sur: celda.sur, oeste: celda.oeste, norte: celda.norte, este: celda.este },
           toma: s2?.imagen?.fecha_peru ? `del ${s2.imagen.fecha_peru} (hora de Perú), ${s2.imagen.nubes_cuadricula ?? "—"} % de nubes` : "—",
-          contenido: juego.map((t) => NOMBRES[t]), total: String(juego.length).padStart(2, "0") }];
+          contenido: juego.map((t) => NOMBRES[t]), total: String(juego.length).padStart(2, "0"),
+          concesiones: (concesiones ?? []).map((c) => ({ codigo: c.codigo, nombre: c.nombre, estado: c.estado })) }];
         for (const [k, t] of juego.entries()) {
           lista.push({ ...(await peticion(t)), lamina: String(k + 1).padStart(2, "0"), total: String(juego.length).padStart(2, "0") });
         }
@@ -392,7 +402,8 @@ export default function Laminas({ celda, res, s2, materia, prioridadLibre, geolo
         const blob = await api.lamina({ tipo: "portada", autor, empresa, proyecto, materia, hoja100: celda.hoja100,
           celda: { codigo: celda.codigo, sur: celda.sur, oeste: celda.oeste, norte: celda.norte, este: celda.este },
           toma: s2?.imagen?.fecha_peru ? `del ${s2.imagen.fecha_peru} (hora de Perú), ${s2.imagen.nubes_cuadricula ?? "—"} % de nubes` : "—",
-          contenido: juego.map((t) => NOMBRES[t]), total: String(juego.length).padStart(2, "0") });
+          contenido: juego.map((t) => NOMBRES[t]), total: String(juego.length).padStart(2, "0"),
+          concesiones: (concesiones ?? []).map((c) => ({ codigo: c.codigo, nombre: c.nombre, estado: c.estado })) });
         paginas.push(await aDataUrl(blob));
         setEstado((e) => ({ ...e, portada: "listo" }));
       } catch (err) {

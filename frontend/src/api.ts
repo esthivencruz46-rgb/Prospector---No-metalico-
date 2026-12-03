@@ -328,6 +328,21 @@ export interface ResultadoSentinel {
   nota?: string;
 }
 
+/** Derecho minero del catastro de INGEMMET (cualquier estado y sustancia) — concesiones elegidas, 03/12/2026 */
+export interface ConcesionBreve {
+  codigo: string; nombre: string; titular: string; estado: string; vigente: boolean; sustancia: string;
+  ha_total: number | null; ubicacion: string; fecha_petitorio: string | null;
+}
+export interface ConcesionElegida extends ConcesionBreve {
+  ha_poligono: number;
+  geometria: { type: string; coordinates: unknown };
+  bbox: number[];                                   // [oeste, sur, este, norte]
+  celdas: { codigo: string; ha: number; pct: number; sur: number; oeste: number; norte: number; este: number }[];
+  actualizado_ingemmet: string | null;
+  consultado: string;
+  fuente: string;
+}
+
 async function pedir<T>(ruta: string, cuerpo?: unknown, ms = 120000): Promise<T> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
@@ -381,6 +396,9 @@ export const api = {
     pedir<Formacion>(`/geologia/filtro?texto=${encodeURIComponent(texto)}`, undefined, 30000),
   hojasTexto: (texto: string) =>
     pedir<HojaFormacion[]>(`/geologia/hojas?texto=${encodeURIComponent(texto)}`),
+  concesionesBuscar: (q: string) =>
+    pedir<{ resultados: ConcesionBreve[] }>(`/concesiones/buscar?q=${encodeURIComponent(q)}`, undefined, 40000),
+  concesion: (codigo: string) => pedir<ConcesionElegida>(`/concesiones/${encodeURIComponent(codigo)}`, undefined, 60000),
   hojas100: () => pedir<{ codigo: string; nombre: string }[]>("/hojas100", undefined, 60000),
   restricciones: (poligono: number[][]) => pedir<Restriccion[]>("/restricciones", { poligono }, 90000),
   barridoIniciar: (celdas: { codigo: string; sur: number; oeste: number; norte: number; este: number }[], material = "arena_silicea") =>

@@ -97,6 +97,35 @@ def where_ok(w, a):
     return w.strip() in ("", "1=1")
 
 
+def filtro_where(w, feats):
+    """Solo lo que usa concesion.py: «CAMPO = 'x'», «CAMPO LIKE 'x%'» y «UPPER(CAMPO) LIKE '%X%'» unidos por OR/AND.
+    Cualquier otro SQL no filtra (como antes)."""
+    import re
+    w = (w or "").strip()
+    if w in ("", "1=1"):
+        return feats
+    pat = r"(?:UPPER\((\w+)\)|(\w+))\s*(=|LIKE)\s*'([^']*)'"
+    if re.sub(pat, "", w).replace("OR", "").replace("AND", "").strip():
+        return feats
+
+    def cumple(f, m):
+        campo = m.group(1) or m.group(2)
+        v = str(f.get(campo) or "")
+        v = v.upper() if m.group(1) else v
+        if m.group(3) == "=":
+            return v == m.group(4)
+        return re.fullmatch(re.escape(m.group(4)).replace("%", ".*"), v) is not None
+
+    conj = " AND " in w
+    partes = re.split(r"\s+(?:AND|OR)\s+", w)
+    out = []
+    for f in feats:
+        r = [cumple(f, re.match(pat, x.strip())) for x in partes]
+        if (all(r) if conj else any(r)):
+            out.append(f)
+    return out
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -149,6 +178,8 @@ class H(BaseHTTPRequestHandler):
                 d = json.loads(g)
                 sg = Polygon(d["rings"][0])
                 feats = [f for f in feats if sg.intersects(f["_g"])]
+            elif svc == "SERV_CATASTRO_MINERO_WGS84":
+                feats = filtro_where(q.get("where"), feats)
         if q.get("returnIdsOnly") == "true":
             return self.out({"objectIds": [f["OBJECTID"] for f in feats]})
         return self.out({"features": [{"attributes": {k: v for k, v in f.items() if not k.startswith("_")},

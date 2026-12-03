@@ -1088,3 +1088,33 @@ def test_biblioteca_lee_paginas_de_imagen_con_ocr(tmp_path, monkeypatch):
     r = b.buscar("ortocuarcitas")
     assert r["total_paginas"] == 1 and r["resultados"][0]["pagina"] == 2 and r["resultados"][0]["ocr"] is True
     assert b.buscar("calizas")["resultados"][0]["ocr"] is False
+
+
+def test_concesion_elegida(tmp_path, monkeypatch):
+    """Concesión elegida (03/12/2026): búsqueda por código y nombre, polígono completo, cuadrículas 1:25 000 y copia
+    guardada solo si GEOCATMIN no responde; la lámina dibuja su borde y la pone en la leyenda."""
+    import concesion
+    monkeypatch.setattr(concesion, "CACHE", tmp_path / "cache.json")
+    c = TestClient(app)
+    r = c.get("/concesiones/buscar", params={"q": "cantera de"}).json()["resultados"]
+    assert [x["codigo"] for x in r] == ["010000123"]
+    assert [x["codigo"] for x in c.get("/concesiones/buscar", params={"q": "0100009"}).json()["resultados"]] == ["010000999"]
+    d = c.get("/concesiones/010000123").json()
+    assert d["nombre"] == "CANTERA DE PRUEBA" and d["estado"] == "titulado" and d["geometria"]["type"] == "Polygon"
+    assert d["celdas"] and abs(sum(x["pct"] for x in d["celdas"]) - 100) < 0.5
+    assert all(x["codigo"].endswith(("-NE", "-NO", "-SE", "-SO")) for x in d["celdas"])
+    assert c.get("/concesiones/999999999").status_code == 404
+    # GEOCATMIN caído → la copia guardada, avisando
+    monkeypatch.setattr(concesion, "_ids", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("caído")))
+    d2 = c.get("/concesiones/010000123").json()
+    assert d2["fuente"].startswith("copia guardada") and d2["geometria"] == d["geometria"]
+    # la lámina: borde de la concesión + leyenda (solo si toca la cuadrícula)
+    import laminas
+    celda = {"codigo": "27k4-SE", "sur": -13.0, "oeste": -76.5, "norte": -12.875, "este": -76.375}
+    monkeypatch.setattr(laminas, "_fondo", lambda mr, tipo: __import__("PIL.Image", fromlist=["Image"]).new("RGBA", (mr.W, mr.H), (255, 255, 255, 255)))
+    png = laminas.generar({"tipo": "geologia", "celda": celda, "concesiones": [d]})
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    from io import BytesIO
+    from PIL import Image
+    im = Image.open(BytesIO(png)).convert("RGB")
+    assert any(px == laminas.COLOR_CONC_SEL for px in im.getdata())

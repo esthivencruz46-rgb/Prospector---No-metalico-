@@ -197,6 +197,8 @@ interface Props {
   /** canteras con química y lugares que citan los boletines en la cuadrícula (números de BoletinesCelda) */
   puntosBoletin?: { n: number; clase: string; nombre: string; lat: number; lon: number; nivel: string | null; unidad: string;
     detalle: string; ref: string; cita: string }[];
+  /** concesiones elegidas por el usuario (03/12/2026): solo el borde, cian, con su nombre */
+  concesionesSel?: { codigo: string; nombre: string; estado: string; titular: string; ha_poligono: number; geometria: { type: string; coordinates: unknown } }[];
   /** barrido de región: cuadrículas pintadas por puntaje (1 = la mejor) */
   barrido?: { codigo: string; sur: number; oeste: number; norte: number; este: number; puntaje: number | null; puesto: number | null }[];
   /** petitorio: grilla de cuadrículas de 100 ha (1 km UTM WGS84) y las elegidas */
@@ -657,6 +659,29 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     g.addTo(m);
     capaBol.current = g;
   }, [p.puntosBoletin]);
+
+  // ---- concesiones elegidas (03/12/2026): borde cian con halo oscuro, encima de las zonas y de los boletines
+  const capaConc = useRef<L.LayerGroup | null>(null);
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    if (!m.getPane("concesionesSel")) m.createPane("concesionesSel").style.zIndex = "645";
+    capaConc.current?.remove();
+    const cs = p.concesionesSel ?? [];
+    if (!cs.length) { capaConc.current = null; return; }
+    const g = L.layerGroup();
+    const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+    for (const c of cs) {
+      const gj = { type: "Feature", properties: {}, geometry: c.geometria } as unknown as GeoJSON.Feature;
+      L.geoJSON(gj, { pane: "concesionesSel", interactive: false, style: { color: "#0b1118", weight: 7, opacity: 0.85, fill: false } }).addTo(g);
+      const borde = L.geoJSON(gj, { pane: "concesionesSel", style: { color: "#00e5ff", weight: 3, opacity: 1, fill: false } });
+      borde.bindTooltip(esc(c.nombre), { permanent: true, direction: "center", className: "etq-conc" });
+      borde.bindPopup(`<b>${esc(c.nombre)}</b> · ${esc(c.codigo)}<br/>${esc(c.estado)} · ${c.ha_poligono} ha<br/>${esc(c.titular || "—")}`);
+      borde.addTo(g);
+    }
+    g.addTo(m);
+    capaConc.current = g;
+  }, [p.concesionesSel]);
 
   // ---- barrido de región: rectángulos coloreados por puntaje (violeta claro → oscuro) y puesto 1–10
   const capaBarrido = useRef<L.LayerGroup | null>(null);

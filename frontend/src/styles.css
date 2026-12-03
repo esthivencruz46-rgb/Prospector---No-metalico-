@@ -1309,3 +1309,19 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .tags-rk i.qrk.buena { color: #22c55e; border-color: rgba(34, 197, 94, .5); }
 .tags-rk i.qrk.regular { color: #f59e0b; border-color: rgba(245, 158, 11, .5); }
 .tags-rk i.qrk.baja { color: #94a3b8; }
+
+/* ---- concesiones elegidas (03/12/2026): borde cian en el mapa y en las láminas */
+.panel-conc { border-color: rgba(0, 229, 255, .5); }
+.panel-conc .cab-pet b { color: #67e8f9; }
+.panel-conc .explica { font-size: 12.5px; color: var(--suave); margin: 0; }
+.grupo-conc, .item-conc { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--linea, #243041);
+  border-left: 3px solid #00e5ff; border-radius: 10px; background: var(--sup-1, #0f1620); }
+.grupo-conc.actual { background: rgba(0, 229, 255, .08); }
+.grupo-conc small, .item-conc small { color: var(--suave); font-size: 12px; }
+.item-conc small.tenue { opacity: .75; font-size: 11px; }
+.item-conc .fila-exp { justify-content: space-between; }
+.chips-conc { display: flex; flex-wrap: wrap; gap: 4px; }
+.chips-conc span { font-size: 11.5px; padding: 1px 7px; border: 1px solid var(--borde); border-radius: 999px; }
+.etq-conc { background: rgba(11, 17, 24, .85); color: #67e8f9; border: 1px solid #00e5ff; font-weight: 600; font-size: 11.5px;
+  padding: 1px 6px; box-shadow: none; }
+.etq-conc::before { display: none; }

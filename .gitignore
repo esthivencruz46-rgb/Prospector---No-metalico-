@@ -28,3 +28,4 @@ backend/datos/toponimos.sqlite
 backend/datos/respaldo_censos_*/
 backend/datos/censos_todos.log
 *.apk
+backend/datos/concesiones_cache.json

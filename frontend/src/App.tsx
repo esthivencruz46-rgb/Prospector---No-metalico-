@@ -5,7 +5,8 @@ import Mapa, {
 import {
   api, MATERIALES_RESPALDO,
   type Afloramiento, type Bibliografia, type Concesion, type Curvas, type FilaBarrido, type Formacion, type Ruta, type TipoTramo, type Tonelaje, type HojaFormacion, type Material,
-  type ResultadoBusqueda, type ResultadoSentinel, type StatSentinel, API_URL, cambiarServidor } from "./api";
+  type ResultadoBusqueda, type ResultadoSentinel, type StatSentinel, API_URL, cambiarServidor,
+  type ConcesionBreve, type ConcesionElegida } from "./api";
 import { AYUDA_CAPAS, GUIA_PASOS } from "./ayudaCapas";
 import EditorMaterias from "./EditorMaterias";
 import Laminas from "./Laminas";
@@ -18,6 +19,7 @@ import Ranking, { type CeldaCalor } from "./Ranking";
 import Biblioteca from "./Biblioteca";
 import Supermaduras, { SupermadurasCelda } from "./Supermaduras";
 import BoletinesCelda, { type PuntoBoletin } from "./BoletinesCelda";
+import PanelConcesiones, { CLAVE_CONCESIONES, concesionesEnCelda, concesionesGuardadas } from "./Concesiones";
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
@@ -372,7 +374,12 @@ export default function App() {
   const [rankingMapa, setRankingMapa] = useState<CeldaCalor[]>([]);
   // unidades supermaduras (informe de boletines): mismo mecanismo que el ranking (mapa de calor = capa del barrido)
   const [verSuper, setVerSuper] = useState(false);
-  const [verBiblio, setVerBiblio] = useState(false);   // biblioteca de boletines (lectura automática y búsqueda)
+  const [verBiblio, setVerBiblio] = useState(false);
+  // CONCESIONES ELEGIDAS (03/12/2026): una o varias, su borde en el mapa y en todas las láminas; un informe por cuadrícula
+  const [concesiones, setConcesiones] = useState<ConcesionElegida[]>(concesionesGuardadas);
+  const [verConc, setVerConc] = useState(false);
+  const [actConc, setActConc] = useState(false);
+  const [concSug, setConcSug] = useState<{ q: string; lista: ConcesionBreve[]; cargando: boolean; error?: string }>({ q: "", lista: [], cargando: false });   // biblioteca de boletines (lectura automática y búsqueda)
   const [superMapa, setSuperMapa] = useState<CeldaCalor[]>([]);
   const [superUnidad, setSuperUnidad] = useState<string | null>(null);
   const petitorioMapa = useMemo(() => (verPetitorio && pet.activo ? { activo: pet.eligiendo, celdas: pet.activo.cuadriculas } : undefined),
@@ -1297,6 +1304,60 @@ export default function App() {
     }
   }
 
+  // ---- concesiones elegidas: guardar, buscar mientras se escribe, agregar y mantener al día con INGEMMET
+  useEffect(() => {
+    try { localStorage.setItem(CLAVE_CONCESIONES, JSON.stringify(concesiones)); } catch { /* sin almacenamiento */ }
+  }, [concesiones]);
+
+  async function actualizarConcesiones(solo_viejas = false) {
+    const lista = concesionesGuardadas();
+    const viejas = lista.filter((c) => !solo_viejas || Date.now() - new Date(c.consultado.replace(" ", "T")).getTime() > 24 * 3600e3);
+    if (!viejas.length) return;
+    setActConc(true);
+    let fallas = 0;
+    for (const c of viejas) {
+      try {
+        const n = await api.concesion(c.codigo);
+        setConcesiones((cs) => cs.map((x) => (x.codigo === c.codigo ? n : x)));
+      } catch { fallas++; }
+    }
+    setActConc(false);
+    if (!solo_viejas) setAviso(fallas ? `No se pudo actualizar ${fallas} concesión(es): INGEMMET no respondió.` : "Concesiones al día con el catastro de INGEMMET.");
+  }
+  useEffect(() => { actualizarConcesiones(true); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function agregarConcesion(codigo: string) {
+    setSugerir(false);
+    setTexto("");
+    setAviso(`Consultando la concesión ${codigo} en el catastro de INGEMMET…`);
+    try {
+      const c = await api.concesion(codigo);
+      setConcesiones((cs) => [...cs.filter((x) => x.codigo !== c.codigo), c]);
+      setVerConc(true);
+      encuadrarConcesion(c);
+      setAviso(`${c.nombre}: ${c.celdas.length === 1 ? `cae en ${c.celdas[0].codigo}` : `toca ${c.celdas.length} cuadrículas (la principal es ${c.celdas[0]?.codigo})`}.`);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  function encuadrarConcesion(c: ConcesionElegida) {
+    const [o, s_, e, n] = c.bbox;
+    mapaRef.current?.encuadrar([[o, s_], [e, s_], [e, n], [o, n]]);
+  }
+
+  useEffect(() => {
+    const q = texto.trim();
+    if (!sugerir || q.length < 3 || parsearUbicacion(q)) { setConcSug({ q: "", lista: [], cargando: false }); return; }
+    setConcSug((v) => ({ ...v, q, cargando: true }));
+    const t = setTimeout(() => {
+      api.concesionesBuscar(q)
+        .then((r) => setConcSug((v) => (v.q === q ? { q, lista: r.resultados, cargando: false } : v)))
+        .catch((e) => setConcSug((v) => (v.q === q ? { q, lista: [], cargando: false, error: (e as Error).message } : v)));
+    }, 450);
+    return () => clearTimeout(t);
+  }, [texto, sugerir]);
+
   const sugerencias: Sugerencia[] = useMemo(() => {
     const q = texto.trim();
     if (!q) return [];
@@ -1318,14 +1379,26 @@ export default function App() {
         out.push({ clave: `f:${f.id}`, icono: "🪨", titulo: f.nombre, sub: `Mostrar solo esto en el mapa · ${f.region}`,
           accion: () => { setSugerir(false); setTexto(f.nombre); elegirFormacion(f); } });
       }
-      if (!u) {
+      if (!u && !/^[\d\s-]+$/.test(q)) {     // un código de concesión no se busca en la geología
         out.push({ clave: "t", icono: "🔎", titulo: `Mostrar en el mapa todo lo que diga «${q}»`,
           sub: "Busca en unidad, litología y descripción de la geología 50K y 100K (sin importar tildes)",
           accion: () => filtrarPorTexto(q) });
       }
     }
+    const ya = new Set(concesiones.map((c) => c.codigo));
+    for (const c of (concSug.q === q ? concSug.lista : []).slice(0, 6)) {
+      out.push({ clave: `c:${c.codigo}`, icono: "⛏", titulo: `${c.nombre} (${c.codigo})${ya.has(c.codigo) ? " · ya elegida" : ""}`,
+        sub: `Concesión ${c.estado} · ${c.sustancia || "—"} · ${c.ha_total ?? "—"} ha${c.ubicacion ? ` · ${c.ubicacion}` : ""}`,
+        accion: () => agregarConcesion(c.codigo) });
+    }
+    if (concSug.q === q && concSug.cargando && q.length >= 3) {
+      out.push({ clave: "c:cargando", icono: "⛏", titulo: "Buscando concesiones en el catastro de INGEMMET…", sub: "por código o nombre", accion: () => undefined });
+    }
+    // el filtro de texto libre al final: con un código o nombre de concesión, Enter elige la concesión
+    const i = out.findIndex((x) => x.clave === "t");
+    if (i >= 0 && out.some((x) => x.clave.startsWith("c:") && x.clave !== "c:cargando")) out.push(...out.splice(i, 1));
     return out;
-  }, [texto, hojas100, formaciones]);
+  }, [texto, hojas100, formaciones, concSug, concesiones]);
 
   // ---- PRIORIDAD LIBRE (definición del usuario, 24/11/2026): geología silícea de interés (zonas A y B; la C es
   // «verificar») ∩ NDVI bajo ∩ ferruginosa baja ∩ arcilla baja (con SUS cortes, cortes.ts) − áreas
@@ -1940,6 +2013,7 @@ export default function App() {
         destino={destino}
         ruta={rutaDestino}
         puntosBoletin={puntosBol}
+        concesionesSel={concesiones}
         barrido={verRanking ? rankingMapa : verSuper ? superMapa : verBarrido ? barridoMapa : undefined}
         curvas={curvas && curvas !== "cargando" && curvasDe === celdaArea?.codigo ? curvas : null}
         onClickMapa={clicMapa}
@@ -2419,7 +2493,7 @@ export default function App() {
       )}
 
       {verLaminas && celdaArea && res && (
-        <Laminas key={verLaminas} informe={verLaminas === "informe"} celda={celdaArea} res={res} s2={s2Laminas} materia={materiaSel.nombre}
+        <Laminas key={verLaminas} informe={verLaminas === "informe"} celda={celdaArea} concesiones={concesionesEnCelda(concesiones, celdaArea.codigo)} res={res} s2={s2Laminas} materia={materiaSel.nombre}
           ambitoUnidades={indicesPorUnidad && capasUnidad ? [...unidadesPrio] : null} fabrica={fabrica} opacidades={opac}
           mejorZona={(() => {
             if (!prioLibre) return null;
@@ -2496,6 +2570,22 @@ export default function App() {
       )}
 
       {verBiblio && <Biblioteca onCerrar={() => setVerBiblio(false)} />}
+      {verConc && (
+        <PanelConcesiones concesiones={concesiones} actualizando={actConc} celdaActual={celdaSel?.codigo ?? celdaArea?.codigo ?? null}
+          onQuitar={(cod) => setConcesiones((cs) => cs.filter((c) => c.codigo !== cod))}
+          onQuitarTodas={() => setConcesiones([])}
+          onActualizar={() => actualizarConcesiones(false)}
+          onEncuadrar={(c) => { encuadrarConcesion(c); if (tactil) setVerConc(false); }}
+          onIrCelda={(codigo) => {
+            const c = celda25(codigo);
+            if (!c) return;
+            setResaltado(null);
+            mapaRef.current?.encuadrar(celdaComoPoligono(c));
+            setCeldaSel(c);
+            if (tactil) setVerConc(false);
+          }}
+          onCerrar={() => setVerConc(false)} />
+      )}
       {verSuper && (
         <Supermaduras onCerrar={() => setVerSuper(false)} onMapa={setSuperMapa} unidadInicial={superUnidad}
           onIr={(codigo) => {
@@ -2539,7 +2629,7 @@ export default function App() {
           <span className="lupa" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg></span>
           <input
             value={texto}
-            placeholder="Formación, roca o cuadrícula (Chimú, cuarcita, 25i1-NO)"
+            placeholder="Formación, roca, cuadrícula o concesión (Chimú, 25i1-NO, 010126607)"
             onFocus={() => setSugerir(true)}
             onChange={(e) => { setTexto(e.target.value); setSugerir(true); }}
             onKeyDown={(e) => {
@@ -2631,6 +2721,11 @@ export default function App() {
         <button title="Biblioteca de boletines: búsqueda por palabras en todos los PDF y boletines por descargar" aria-label="Biblioteca de boletines"
           className={verBiblio ? "activo" : ""}
           onClick={() => { setVerBiblio((v) => !v); setVerSuper(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><BookText size={20} /></button>
+        <button title="Concesiones elegidas: búscalas por código o nombre; su borde sale en todas las láminas" aria-label="Concesiones elegidas"
+          className={verConc ? "secundario activo campana" : "secundario campana"}
+          onClick={() => { setVerConc((v) => !v); setVerBiblio(false); setVerSuper(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}>
+          <Pickaxe size={20} />{concesiones.length > 0 && <span className="insignia">{concesiones.length}</span>}
+        </button>
         <button title="Barrido de una región: puntúa muchas cuadrículas a la vez" aria-label="Barrido de región" className={verBarrido ? "secundario activo-barrido" : "secundario"}
           onClick={() => { setVerBarrido((v) => !v); setVerSuper(false); setVerCapas(false); }}><Radar size={20} /></button>
         <button title="Ruta por carretera: toca un punto del mapa" aria-label="Ruta por carretera" className={modoRuta ? "activo-ruta" : ""}

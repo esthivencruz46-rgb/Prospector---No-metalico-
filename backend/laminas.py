@@ -250,6 +250,35 @@ COLOR_RESTR = {"prohibido": (220, 38, 38), "restringido": (217, 119, 6)}
 COLOR_ESTADO = {"titulado": (37, 99, 235), "en trámite (petitorio)": (124, 58, 237), "extinguido": (100, 116, 139)}
 
 
+COLOR_CONC_SEL = (0, 229, 255)        # cian: no lo usa ninguna otra capa de las láminas
+
+
+def _dibujar_concesiones(d: ImageDraw.ImageDraw, mr, cons: list[dict], caja) -> list[dict]:
+    """Borde (halo negro + cian) y rótulo de cada concesión elegida que se ve en la lámina; devuelve las dibujadas."""
+    puestas = []
+    f = _fuente(16, True)
+    for c in cons:
+        try:
+            gm = shape(c["geometria"])
+        except Exception:  # noqa: BLE001
+            continue
+        if caja is not None and not gm.intersects(caja):
+            continue
+        for pol in _poligonos(gm):
+            for anillo in [pol.exterior, *pol.interiors]:
+                pts = [mr.geo_px(x, y) for x, y in anillo.coords]
+                d.line(pts + [pts[0]], fill=(10, 10, 10), width=9, joint="curve")
+                d.line(pts + [pts[0]], fill=COLOR_CONC_SEL, width=4, joint="curve")
+        vis = gm.intersection(caja) if caja is not None else gm
+        if not vis.is_empty:
+            rp = vis.representative_point()
+            x, y = mr.geo_px(rp.x, rp.y)
+            d.text((x, y), str(c.get("nombre") or c.get("codigo"))[:28], font=f, fill=(10, 10, 10), anchor="mm",
+                   stroke_width=4, stroke_fill=COLOR_CONC_SEL)
+        puestas.append({"codigo": c.get("codigo", ""), "nombre": c.get("nombre", ""), "estado": c.get("estado", "")})
+    return puestas
+
+
 def _geologia_unidades(pol, escala: str = "50K") -> list[dict]:
     """Unidades geológicas de TODA la cuadrícula (GEOCATMIN 50K, o 100K sin cobertura 50K), con descripción."""
     import geocatmin_rmi as g
@@ -694,6 +723,9 @@ def generar(p: dict) -> bytes:
         d.line(pb + [pb[0]], fill=(10, 10, 10), width=6)
         d.line(pb + [pb[0]], fill=(220, 38, 38), width=3)
 
+    # ---- concesiones elegidas por el usuario (03/12/2026): SOLO el borde, encima de todo, en todas las láminas
+    con_sel = _dibujar_concesiones(d, mr, p.get("concesiones") or [], box(o, s, e, n) if celda else None)
+
     # ruta: tramos de colores, origen y destino
     if ruta:
         for b in ruta.get("bloques", []):
@@ -885,6 +917,9 @@ def generar(p: dict) -> bytes:
         leyenda = [({**it, "forma": "borde"} if str(it.get("texto", "")).startswith("Zona ") else it) for it in leyenda]
     if celda:
         leyenda.append({"color": "#dc2626", "texto": f"Cuadrícula 1:25 000 {celda.get('codigo', '')}", "forma": "borde"})
+    # arriba de todo: en láminas con leyendas largas (geología completa) lo del final se corta
+    leyenda[:0] = [{"color": _hexc(COLOR_CONC_SEL), "forma": "borde", "texto": f"Concesión {c_['nombre']} ({c_['codigo']}) · {c_['estado']}"}
+                   for c_ in con_sel]
     if ruta:
         for t in ("pista", "trocha", "a_pie"):
             if any(b["tipo"] == t for b in ruta.get("bloques", [])):

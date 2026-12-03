@@ -45,6 +45,10 @@ def portada(p: dict) -> bytes:
                       f"{gms(c['este'], False)}) como fuente de {p.get('materia') or 'arena silícea'}"
                       f"{' para ' + p['empresa'] if p.get('empresa') else ''}: geología de interés, limpieza superficial vista por "
                       "satélite, condición legal (áreas protegidas, concesiones, terreno libre), relieve y acceso."]},
+        *([{"titulo": "Concesiones analizadas",
+             "parrafos": ["Derechos mineros elegidos (catastro de INGEMMET, consultado en vivo); su borde va en cian en todas las láminas."],
+             "vinetas": [f"{x.get('nombre') or '—'}|: código {x.get('codigo') or '—'} · {x.get('estado') or '—'}"
+                         for x in (p.get("concesiones") or [])[:10]]}] if p.get("concesiones") else []),
         {"titulo": "Fuentes",
          "vinetas": ["Geología|: INGEMMET, geología integrada (GEOCATMIN) y boletines de las Series A y B.",
                      f"Satélite|: Sentinel-2 L2A (ESA Copernicus), toma {p.get('toma') or '—'}.",
