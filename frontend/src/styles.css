@@ -1328,3 +1328,13 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .campo-conc { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid rgba(0, 229, 255, .45); border-radius: 10px; cursor: pointer; }
 .campo-conc span { display: flex; flex-direction: column; }
 .campo-conc small { color: var(--suave); font-size: 12px; }
+
+/* geología sin internet (copia guardada en la app) */
+.geo-local { margin: 6px 0 4px; padding: 6px 8px; border-left: 2px solid var(--acento, #5aa9e6); background: var(--sup-1, rgba(255,255,255,.03)); }
+.geo-local label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.geo-local small { display: block; color: var(--tenue, #94a3b8); }
+.leaflet-container.sin-internet { background: #0b1118; }
+.aviso-sin-internet { position: fixed; z-index: 1200; left: 50%; transform: translateX(-50%); bottom: 44px;
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; border-radius: 6px;
+  background: var(--sup-2, #111a24); border: 1px solid #f59e0b; color: var(--texto, #e2e8f0); max-width: calc(100vw - 32px); }
+.aviso-sin-internet button { font-size: 12px; padding: 2px 8px; border: 1px solid var(--linea, #334155); background: transparent; color: inherit; border-radius: 4px; }

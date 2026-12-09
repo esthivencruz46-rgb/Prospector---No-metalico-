@@ -11,6 +11,7 @@ import { AYUDA_CAPAS, GUIA_PASOS } from "./ayudaCapas";
 import EditorMaterias from "./EditorMaterias";
 import Laminas from "./Laminas";
 import { aptitudVidrio, NIVEL_TEXTO, type AptitudVidrio } from "./vidrio";
+import { fechaGeologiaLocal, revisarConexion } from "./geologiaLocal";
 import ExportarSIG from "./ExportarSIG";
 import CortesS2, { type CapaCorte, type FocoCorte } from "./CortesS2";
 import { aplicarCortes, capasConCorte, conNdviBsi, siliceLimpiaPorUnidad, type ResultadoUnidad, cortesDe, cortesGuardados, guardarCortes, mismosCortes, recalculable, sinCapasViejas } from "./cortes";
@@ -23,7 +24,7 @@ import PanelConcesion, { CLAVE_CONCESION, concesionGuardada, tocaCelda } from ".
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
-  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, PanelLeftOpen, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, PanelLeftOpen, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff } from "lucide-react";
 import { componerPrioridadSilice, mascaraZonas, type PrioridadLibre } from "./prioridadLibre";
 import {
   borrarAdjunto, borrarAnalisis, borrarTodosLosAnalisis, codigosConAnalisis, elegirRaiz, escritorApp, escritorLaptop,
@@ -408,6 +409,30 @@ export default function App() {
     const t = window.setInterval(revisar, 60000);
     return () => { vivo = false; window.clearInterval(t); };
   }, []);
+  // Geología sin internet (08/12/2026): con conexión se dibuja la de GEOCATMIN; sin ella (o si el usuario
+  // lo pide, útil con señal débil en el campo) la copia guardada en la app (geologiaLocal.ts)
+  const [conexion, setConexion] = useState({ internet: true, geocatmin: true });
+  const enLinea = conexion.internet;
+  useEffect(() => {
+    let vivo = true, t = 0;
+    const revisar = () => {
+      window.clearTimeout(t);
+      revisarConexion().then((c) => {
+        if (!vivo) return;
+        setConexion((x) => (x.internet === c.internet && x.geocatmin === c.geocatmin ? x : c));
+        t = window.setTimeout(revisar, c.internet && c.geocatmin ? 30000 : 15000);
+      });
+    };
+    revisar();
+    window.addEventListener("online", revisar); window.addEventListener("offline", revisar);
+    document.addEventListener("visibilitychange", revisar);
+    return () => { vivo = false; window.clearTimeout(t); window.removeEventListener("online", revisar); window.removeEventListener("offline", revisar); document.removeEventListener("visibilitychange", revisar); };
+  }, []);
+  const [geoSiempreLocal, setGeoSiempreLocal] = useState(() => { try { return localStorage.getItem("prospector-rmi:geo-local") === "1"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("prospector-rmi:geo-local", geoSiempreLocal ? "1" : "0"); } catch { /* */ } }, [geoSiempreLocal]);
+  const [fechaGeoLocal, setFechaGeoLocal] = useState<string | null>(null);
+  useEffect(() => { fechaGeologiaLocal().then(setFechaGeoLocal); }, []);
+  const geologiaLocal = !!fechaGeoLocal && (geoSiempreLocal || !enLinea || !conexion.geocatmin || servicios.geocatmin === false);
   const [hoja, setHoja] = useState<"cerrada" | "media" | "abierta">("cerrada");
   // Cuadro de resultados: se puede cerrar (✕) y arrastrar por el tirador
   const [hojaOculta, setHojaOculta] = useState(false);
@@ -1990,9 +2015,20 @@ export default function App() {
 
   return (
     <div className={res ? "app con-hoja" : "app"}>
+      {(!enLinea || (!conexion.geocatmin && !!fechaGeoLocal)) && (
+        <div className="aviso-sin-internet" role="status">
+          <WifiOff size={14} /> {enLinea ? "INGEMMET no responde" : "Sin internet"}
+          {fechaGeoLocal ? " · geología guardada en la app (1:50 000 desde zoom 10)" : ""}
+          {!(capas.geo50 || capas.geo50_si || capas.geo100 || capas.geo100_si) && (
+            <button onClick={() => setCapas((c) => ({ ...c, geo50: true }))}>Ver geología</button>
+          )}
+        </div>
+      )}
       <Mapa
         ref={mapaRef}
         sqlInteres={{ sql50: materiaSel.sql50, sql100: materiaSel.sql100 }}
+        geologiaLocal={geologiaLocal}
+        sinInternet={!enLinea}
         onCursor={(la, lo) => setCursor([la, lo])}
         petitorio={petitorioMapa}
         area={area}
@@ -2923,6 +2959,16 @@ export default function App() {
                 {capas[c.id] && c.id in GEO_OPACIDAD && <div className="opac-geo">{deslizador(c.id)}</div>}
               </div>
             ))}
+            {fechaGeoLocal && (
+              <div className="geo-local">
+                <label>
+                  <input type="checkbox" checked={geoSiempreLocal} onChange={(e) => setGeoSiempreLocal(e.target.checked)} />
+                  <span>Usar siempre la geología guardada en la app<small>
+                    {geologiaLocal ? "En uso: copia de INGEMMET del " : "Se usa sola sin internet · copia del "}{fechaGeoLocal}
+                    {!esSilice && geologiaLocal ? " · «rocas de interés» = las silíceas" : ""}</small></span>
+                </label>
+              </div>
+            )}
             <div className="leyenda-mini">
               <span><i style={{ background: COLOR_CLASE.A }} />A · depósito de arena silícea o cuarzosa</span>
               <span><i style={{ background: COLOR_CLASE.B }} />B · roca: arenisca cuarzosa/cuarcítica o cuarcita</span>

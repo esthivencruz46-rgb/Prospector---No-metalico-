@@ -3,6 +3,7 @@ import L from "leaflet";
 import { dynamicMapLayer } from "esri-leaflet";
 import "leaflet/dist/leaflet.css";
 import "./esriParche"; // evita errores al apagar capas GEOCATMIN mientras cargan
+import { CapaGeoHibrida } from "./geologiaLocal";
 import { api, type Ruta, type Afloramiento, type Formacion, type ResultadoSentinel, type StatSentinel } from "./api";
 import { celda25, celdasEnVista, distanciaKm, esquinasC100, formatoKm, gms, utm, utmAGeo, type Celda, type Cuadricula100 } from "./geo";
 
@@ -168,6 +169,10 @@ class CapaLibres extends L.Layer {
 interface Props {
   /** filtro SQL de las «rocas de interés» de la materia prima elegida (sin él: las silíceas) */
   sqlInteres?: { sql50?: string; sql100?: string };
+  /** true = la geología se dibuja con la copia guardada en la app (sin internet o INGEMMET caído) */
+  geologiaLocal?: boolean;
+  /** sin internet: fondo con departamentos y provincias guardados en la app (el satélite no carga) */
+  sinInternet?: boolean;
   area: number[][] | null; // [lng, lat] cuadrícula analizada
   afloramientos: Afloramiento[];
   sentinel: ResultadoSentinel | null;
@@ -440,7 +445,12 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
             + `<br/><small>El pago se verifica en SIDEMCAT (INGEMMET). Ficha completa: analiza la cuadrícula → Zonas → derechos mineros.</small></div>`;
     }
     capasRef.current = {
-      geo100, geo50, geo100_si, geo50_si, restringidas: restringidasYForestales,
+      // geología: GEOCATMIN con conexión, copia guardada en la app sin ella (geologiaLocal.ts)
+      geo100: new CapaGeoHibrida(geo100, "100K", false, op("geo100")),
+      geo50: new CapaGeoHibrida(geo50, "50K", false, op("geo50")),
+      geo100_si: new CapaGeoHibrida(geo100_si, "100K", true, op("geo100_si")),
+      geo50_si: new CapaGeoHibrida(geo50_si, "50K", true, op("geo50_si")),
+      restringidas: restringidasYForestales,
       areas_libres: new CapaLibres(),
       catastro: (dynamicMapLayer({ url: `${GEOCATMIN}/SERV_CATASTRO_MINERO_WGS84/MapServer`, layers: [0], opacity: 0.7, pane: "catastro", ...opcionesImagen } as any) as any)
         .bindPopup(popupCatastro),
@@ -766,6 +776,32 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
       L.rectangle([[f.sur, f.oeste], [f.norte, f.este]], { pane: "foco", color: "#22d3ee", weight: 3, fill: false, interactive: false }),
     ]).addTo(m);
   }, [p.foco?.codigo]);
+
+  // ---- fondo sin internet: límites de departamentos y provincias (public/geologia/limites.json)
+  const capaLimites = useRef<L.GeoJSON | null>(null);
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    m.getContainer().classList.toggle("sin-internet", !!p.sinInternet);
+    if (!p.sinInternet) { capaLimites.current?.remove(); return; }
+    if (capaLimites.current) { capaLimites.current.addTo(m); return; }
+    if (!m.getPane("limitesOff")) { const pn = m.createPane("limitesOff"); pn.style.zIndex = "340"; }
+    fetch(`${import.meta.env.BASE_URL}geologia/limites.json`).then((r) => r.json()).then((gj) => {
+      capaLimites.current = L.geoJSON(gj, {
+        pane: "limitesOff", interactive: false,
+        style: (f) => (f?.properties?.nivel === 1
+          ? { color: "#cbd5e1", weight: 1.6, fill: true, fillColor: "#1e293b", fillOpacity: 1 }
+          : { color: "#64748b", weight: 0.7, fill: false, dashArray: "3 3" }),
+      });
+      if (p.sinInternet && mapa.current) capaLimites.current.addTo(mapa.current);
+    }).catch(() => { /* la app sin el archivo: queda el fondo liso */ });
+  }, [p.sinInternet]);
+
+  // ---- geología sin internet: cambia a la copia guardada en la app
+  useEffect(() => {
+    const c = capasRef.current as Record<string, any>;
+    for (const id of ["geo50", "geo100", "geo50_si", "geo100_si"]) c[id]?.usarLocal?.(!!p.geologiaLocal);
+  }, [p.geologiaLocal]);
 
   // ---- capas «rocas de interés»: siguen a la materia prima elegida
   useEffect(() => {
