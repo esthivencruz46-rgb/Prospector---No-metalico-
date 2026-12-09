@@ -1,3 +1,41 @@
 {
- "materias": []
+ "materias": [
+  {
+   "id": "dolomita",
+   "nombre": "Dolomita",
+   "sinonimos": [
+    "DOLOMÍA",
+    "MAGNESIO"
+   ],
+   "clases": {
+    "A": [
+     "DOLOMÍA",
+     "DOLOMITA",
+     "MÁRMOL DOLOMÍTICO",
+     "DOLOMÍA MARMOLIZADA"
+    ],
+    "B": [
+     "MÁRMOL",
+     "CALIZA DOLOMÍTICA",
+     "DOLOMITIZADA"
+    ],
+    "C": [
+     "CALIZAS MARMOLIZADAS",
+     "CALIZA RECRISTALIZADA",
+     "DOLOMÍTICO"
+    ]
+   },
+   "formaciones": [
+    "CHAMBARÁ",
+    "FORMACIÓN MARCONA"
+   ],
+   "descartar": [
+    "ANDESITA",
+    "TOBA",
+    "DERRAME"
+   ],
+   "rmi": [],
+   "nota": "Dolomía para vidrio flotado (ref.: MgO ≥ 19 %, Fe2O3 ≤ 0,10 %, SiO2 ≤ 1,5 %). Incluye el MÁRMOL (09/12/2026: en laboratorio se vio dolomita en mármoles); confirmar MgO con análisis."
+  }
+ ]
 }

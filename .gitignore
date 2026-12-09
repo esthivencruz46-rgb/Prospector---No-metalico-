@@ -33,3 +33,5 @@ backend/datos/concesiones_cache.json
 # geología sin internet: se genera con backend/scripts/geologia_offline.py (141 MB, va dentro del APK)
 frontend/public/geologia/
 backend/datos/geologia_codi.json
+
+analisis_dolomita/
