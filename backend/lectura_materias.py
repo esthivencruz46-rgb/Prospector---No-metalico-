@@ -85,6 +85,37 @@ def leer_dolomita(a, t):
     return {"p": p, "nivel": nivel(p), "roca": roca, "favor": fav, "contra": con}
 
 
+# FELDESPATOS CASI SIN HIERRO (10/12/2026, pedido del usuario: «tanto potásico como sódico… TODOS con muy poco o nada de
+# hierro»): si la descripción cita hierro (óxidos, limonita, hematita, magnetita, pirita) o máficos abundantes (biotita,
+# hornblenda, piroxeno…), la lectura no pasa de BAJA; si los máficos van como «escasos / trazas / accesorios», no pasa
+# de MEDIA. Leucócrata o «sin máficos» suma.
+_RE_FE_FUERTE = r"ferrugin|oxidos? de hierro|limonit|hematit|magnetit|pirit|\brojiz|melanocrat|mesocrat|\bmafic|ferromagnes"
+_RE_MAFICO = r"biotit|hornblend|hornablend|anfibol|piroxen|augita|clorit|epidot"
+_RE_POCO = r"(escas|poc[oa]s?\b|trazas?|accesori|subordinad|minorit|ocasional|rar[oa]s?\b)[a-z ]{0,25}$"
+
+
+def _sin_hierro(t, p, roca, fav, con):
+    tope = 100
+    fuerte = [m.group(0) for m in re.finditer(_RE_FE_FUERTE, t)]
+    if re.search(r"(sin|ausencia de|libre de|carece de)\s+(minerales\s+)?(maficos|ferromagnes)", t):
+        fuerte = [x for x in fuerte if not x.startswith(("mafic", "ferromagnes"))]
+        p += 3
+        fav.append("sin minerales máficos")
+    maf = [(m.group(0), bool(re.search(_RE_POCO, t[max(0, m.start() - 40):m.start()]))) for m in re.finditer(_RE_MAFICO, t)]
+    abundantes = sorted({x for x, poco in maf if not poco})
+    pocos = sorted({x for x, poco in maf if poco})
+    if fuerte or abundantes:
+        tope, p = 34, p - min(4 * len(set(fuerte) | set(abundantes)) + 2, 14)
+        con.append("con hierro (se busca casi sin hierro): " + ", ".join(sorted(set(fuerte)) + abundantes))
+    elif pocos:
+        tope, p = 54, p - 3
+        con.append("máficos escasos: " + ", ".join(pocos))
+    elif hay(r"leucocrat|blanc", t):
+        fav.append("sin hierro citado")
+    p = min(p, tope)
+    return {"p": p, "nivel": nivel(p), "roca": roca, "favor": fav, "contra": con}
+
+
 def leer_feld_k(a, t):
     pr = principal(a)
     fav, con = [], []
@@ -122,20 +153,13 @@ def leer_feld_k(a, t):
         p += 3; fav.append("grano grueso")
     if hay(r"moscovit|muscovit", t) and not hay(r"biotit", t):
         p += 2; fav.append("mica blanca (no biotita)")
-    m = [x for x in ("biotit", "hornblend|hornablend", "anfibol", "piroxen|augita", "ferromagnes", "magnetit") if hay(x, t)]
-    if m:
-        p -= min(4 * len(m) + 2, 14); con.append("minerales máficos (Fe): " + ", ".join(x.split("|")[0] for x in m))
-    if hay(r"mesocrat|melanocrat", t):
-        p -= 6; con.append("mesócrata / melanócrata")
     if hay(r"diorit|gabro|tonalit|granodiorit", pr):
         p -= 8; con.append("roca principal intermedia (plagioclasa cálcica)")
-    if hay(r"ferrugin|oxidos? de hierro|limonit|hematit|\brojiz", t):
-        p -= 8; con.append("hierro")
     if hay(r"caoliniz|argiliz|alterad", t):
         p -= 4; con.append("alteración (caolinización)")
     if hay(r"\b(gneis|esquisto|migmatit|milonit|metagranit|meta-granit)", t):
         p -= 5; con.append("metamorfizado / foliado")
-    return {"p": p, "nivel": nivel(p), "roca": roca, "favor": fav, "contra": con}
+    return _sin_hierro(t, p, roca, fav, con)
 
 
 def leer_feld_na(a, t):
@@ -163,14 +187,7 @@ def leer_feld_na(a, t):
         p += 4; fav.append("leucócrata / blanca")
     if hay(r"labradorit|andesina|bytownit|anortit", t):
         p -= 6; con.append("plagioclasa cálcica (andesina/labradorita)")
-    m = [x for x in ("biotit", "hornblend|hornablend", "anfibol", "piroxen|augita", "ferromagnes", "magnetit") if hay(x, t)]
-    if m:
-        p -= min(4 * len(m) + 2, 14); con.append("minerales máficos (Fe): " + ", ".join(x.split("|")[0] for x in m))
-    if hay(r"mesocrat|melanocrat", t):
-        p -= 6; con.append("mesócrata / melanócrata")
-    if hay(r"ferrugin|oxidos? de hierro|limonit|hematit|\brojiz", t):
-        p -= 8; con.append("hierro")
-    return {"p": p, "nivel": nivel(p), "roca": roca, "favor": fav, "contra": con}
+    return _sin_hierro(t, p, roca, fav, con)
 
 
 LECTURAS = {"dolomita": leer_dolomita, "feldespato_k": leer_feld_k, "feldespato_na": leer_feld_na}
@@ -217,6 +234,29 @@ def clave_unidad(unidad: str) -> str | None:
             continue
         return q
     return None
+
+
+def claves_partes(unidad: str) -> set[str]:
+    """«Grupo Pucará - Formación Chambará» → {pucara, chambara} (cada parte con nombre propio)."""
+    return {k for k in (clave_unidad(p) for p in str(unidad or "").split(" - ")) if k}
+
+
+def misma_unidad(a: str, b: str) -> bool:
+    """¿Es la misma unidad o formación? Igual nombre propio más específico, o una de las dos es solo el grupo de la
+    otra («Grupo Pucará» ↔ «Grupo Pucará - Formación Chambará»). Depósitos y unidades sin nombre: nunca por nombre."""
+    ka, kb = clave_unidad(a), clave_unidad(b)
+    if not ka or not kb:
+        return False
+    if ka == kb:
+        return True
+    pa, pb = claves_partes(a), claves_partes(b)
+    return (len(pa) == 1 and pa <= pb) or (len(pb) == 1 and pb <= pa)
+
+
+# roca de la materia prima en la litología/descripción de un polígono (para ubicar la unidad de una muestra)
+ROCA_MATERIA = {"dolomita": r"dolom|caliz|marmol|carbonat|calcare",
+                "feldespato_k": r"granit|sienit|pegmat|aplit|monzon|intrusiv|leucogran|arcos|feldespat",
+                "feldespato_na": r"sienit|nefelin|albit|trondhj|plagiogran|aplit|pegmat|tonalit|granit"}
 
 
 def exige_prefijo(clave: str) -> bool:

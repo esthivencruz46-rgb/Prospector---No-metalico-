@@ -9,6 +9,8 @@ común como «Inca» o «Santa» exige el prefijo), y de ellas:
     la descripción de la carta), con boletín, página y si salió de OCR;
   · QUÍMICA citada en esas páginas: SiO2 (50–100 %) y Fe2O3 (< 20 %) escritos junto a la fórmula;
   · n.º de páginas que la nombran.
+Boletines REGIONALES (Serie B, compendio, Serie A de > 4 hojas): solo cuentan las menciones que nombran cerca una
+localidad de la cuadrícula (localidad.py, 10/12/2026).
 Salida: datos/evidencia_biblioteca.json  {actualizado, celdas: {código: {unidad: {...}}}}.
 Uso (desde backend/):  python scripts/evidencia_biblioteca.py   (~1–3 min)"""
 import json
@@ -20,7 +22,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AQUI))
 import biblioteca as b  # noqa: E402
-from evidencia_bib import SALIDA, coberturas, evidencia, nombre_clave  # noqa: E402
+from evidencia_bib import SALIDA, coberturas, evidencia_local, nombre_clave  # noqa: E402
 import ranking  # noqa: E402
 from shapely.geometry import Point  # noqa: E402
 
@@ -47,9 +49,11 @@ def main() -> None:
             k = nombre_clave(u)
             if not k:
                 continue
-            ck = f"{k}|{','.join(bols)}"
+            # los boletines regionales dependen de la localidad: si alguna mención nombra una de la cuadrícula, la
+            # evidencia es propia de ella
+            e, propia = evidencia_local(c, k, bols, lat, lon, cob, {k})
+            ck = f"{k}|{','.join(bols)}" + (f"|{cod}" if propia else "")
             if ck not in cache:
-                e = evidencia(c, k, bols)
                 cache[ck] = {**e, "boletines": bols} if e else None
             if cache[ck]:
                 res[u] = ck

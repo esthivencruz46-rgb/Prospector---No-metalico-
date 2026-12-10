@@ -7,7 +7,12 @@ el detalle de los boletines, también en la app). Para DOLOMITA (con mármol), F
   2. BOLETINES (datos/biblioteca.sqlite): para cada unidad, en los boletines cuyo polígono cubre la cuadrícula, páginas
      que la nombran, mejor cita para ESA materia prima, párrafos por nivel, óxidos citados (MgO, K2O, Na2O…) y
      estratigrafía (evidencia_bib.evidencia con lectura_materias.aptitud).
-  3. QUÍMICA (datos/quimica_materias.json, muestras de INGEMMET y tablas de los boletines): grado para vidrio a ≤ 10 km.
+  3. QUÍMICA (datos/quimica_materias.json, muestras de INGEMMET y tablas de los boletines): grado para vidrio a ≤ 10 km
+     y SOLO si la muestra es de una unidad/formación que está en la cuadrícula (10/12/2026, pedido del usuario). La
+     unidad de la muestra = polígono de la carta en el punto; si cae sobre un depósito cuaternario o una roca que no es
+     de la materia prima, la unidad más cercana (≤ 1 km) que sí lo es.
+  · Boletines REGIONALES (Serie B, compendio): solo citas que nombran una localidad de la cuadrícula (localidad.py).
+  · Distancia POR CARRETERA (datos/rutas_ranking.json, scripts/rutas_ranking.py) para ordenar, como la sílice.
   4. CATASTRO (datos/libres_materias.json, consultado en vivo con geocatmin_rmi.buscar en las P1/P2 y las ≤ 150 km).
 Prioridad: P1 = química de grado vidrio/apta cerca · P2 = química «casi/prometedora», o carta alta/media, o un boletín
 que describe la roca alta/media en esa unidad · P3 = el resto. Dentro de cada prioridad, por distancia a la planta.
@@ -29,6 +34,7 @@ import biblioteca as b  # noqa: E402
 import concesion as C  # noqa: E402
 import evidencia_bib as eb  # noqa: E402
 import lectura_materias as L  # noqa: E402
+import re  # noqa: E402
 
 DATOS = AQUI / "datos"
 SALIDA = DATOS / "censo_materias.json"
@@ -39,6 +45,7 @@ FILTRO = ["olom", "rmol", "egmat", "plit", "ienit", "efel", "lbit", "ranit", "rc
 ORD = {"alta": 0, "media": 1, "baja": 2, "no": 3}
 NIV = {"alta": 3, "media": 2, "baja": 1, "no": 0}
 RADIO = 10
+RADIO_UNIDAD_KM = 1.0          # muestra sobre depósito: unidad de la materia prima más cercana hasta 1 km
 GRADO_D = {"vidrio": 3, "casi": 2, "dolomítica": 1}
 GRADO_F = {"apta con beneficio": 3, "prometedora (tipo aplita)": 2, "regular (beneficio fuerte)": 1}
 
@@ -65,6 +72,66 @@ def limites(codigo):
 
 def ha_de(g, lat):
     return g.area * (111.32 ** 2) * math.cos(math.radians(lat)) * 100
+
+
+def unidad_de(a: dict) -> str:
+    return a.get("UNIDAD") or a.get("NAME") or "Sin nombre"
+
+
+def poligonos(db, esc, o, s, e, n):
+    """(id, attrs, geom) de la carta «esc» que tocan el recuadro (índice R*Tree)."""
+    out = []
+    for pid, attrs, blob in db.execute("SELECT p.id, p.attrs, p.wkb FROM pol p JOIN idx i ON i.id = p.id WHERE p.escala = ? "
+                                       "AND i.minx <= ? AND i.maxx >= ? AND i.miny <= ? AND i.maxy >= ?", (esc, e, o, n, s)):
+        g = wkb.loads(blob)
+        out.append((pid, json.loads(attrs), g if g.is_valid else g.buffer(0)))
+    return out
+
+
+def escala_de(cod, hojas50):
+    return "50K" if cod.split("-")[0] in hojas50 else "100K"
+
+
+def unidades_celda(db, cod, hojas50) -> dict:
+    """{unidad: {ha, ids, attrs}} de la carta que usa la cuadrícula (regla de cartas)."""
+    o, s, e, n = limites(cod)
+    cel = box(o, s, e, n)
+    out: dict = {}
+    for pid, a, g in poligonos(db, escala_de(cod, hojas50), o, s, e, n):
+        inter = g.intersection(cel)
+        if inter.is_empty:
+            continue
+        u = out.setdefault(unidad_de(a), {"ha": 0.0, "ids": set(), "attrs": a})
+        u["ha"] += ha_de(inter, (s + n) / 2)
+        u["ids"].add(pid)
+    return out
+
+
+def unidad_muestra(db, hojas50, m, mat) -> dict | None:
+    """Unidad geológica de la muestra en la carta de su cuadrícula: la del punto, o (si cae sobre un depósito o una roca
+    que no es de la materia prima) la más cercana a ≤ 1 km que sí lo es."""
+    cod = C.celda(m["lat"], m["lon"])
+    if not cod:
+        return None
+    pt = Point(m["lon"], m["lat"])
+    d = RADIO_UNIDAD_KM / 100
+    cands = poligonos(db, escala_de(cod, hojas50), m["lon"] - d, m["lat"] - d, m["lon"] + d, m["lat"] + d)
+    rx = re.compile(L.ROCA_MATERIA[mat])
+
+    def sirve(a):
+        u = unidad_de(a)
+        if re.match(r"^dep[oó]sito", L.sn(u)):
+            return False
+        return bool(rx.search(L.sn(" ".join(str(a.get(k) or "") for k in ("LITOLOGIA", "DESCRIP", "LITO1", "LITO2", "LITO3")) + " " + u)))
+    dentro = next(((pid, a) for pid, a, g in cands if g.contains(pt)), None)
+    if dentro and sirve(dentro[1]):
+        return {"id": dentro[0], "unidad": unidad_de(dentro[1]), "como": "en el punto"}
+    cerca = sorted(((g.distance(pt) * 111_000, pid, a) for pid, a, g in cands if sirve(a)), key=lambda x: x[0])
+    if cerca and cerca[0][0] <= RADIO_UNIDAD_KM * 1000:
+        dist, pid, a = cerca[0]
+        sobre = unidad_de(dentro[1]) if dentro else "otra unidad"
+        return {"id": pid, "unidad": unidad_de(a), "como": f"unidad más cercana ({dist:.0f} m; la muestra cae sobre {sobre})"}
+    return None
 
 
 def geologia():
@@ -115,12 +182,13 @@ def geologia():
                     if x["p"] > z["p"]:
                         z.update(p=x["p"], favor=x["favor"], contra=x["contra"], descripcion=(a.get("DESCRIP") or "")[:600])
             cx += 1
-    return celdas
+    return celdas, hojas50
 
 
 def main():
     t0 = time.time()
-    celdas = geologia()
+    celdas, hojas50 = geologia()
+    gdb = sqlite3.connect(DATOS / "geologia.sqlite")
     print(f"geología lista ({time.time() - t0:.0f} s)", flush=True)
     q = json.loads((DATOS / "quimica_materias.json").read_text(encoding="utf-8"))
     muestras = {
@@ -128,6 +196,12 @@ def main():
         "feldespato_k": [dict(m, g=GRADO_F.get(m["grado"], 0)) for m in q["feldespato"] if m.get("lat") and m["tipo"] == "potásico"],
         "feldespato_na": [dict(m, g=GRADO_F.get(m["grado"], 0)) for m in q["feldespato"] if m.get("lat") and m["tipo"] == "sódico"],
     }
+    for mat, ms in muestras.items():                     # unidad geológica de cada muestra
+        for m in ms:
+            m["u"] = unidad_muestra(gdb, hojas50, m, mat)
+        print(mat, "muestras con unidad:", sum(1 for m in ms if m["u"]), "de", len(ms), flush=True)
+    rutas = (json.loads((DATOS / "rutas_ranking.json").read_text(encoding="utf-8")).get("celdas") or {}) \
+        if (DATOS / "rutas_ranking.json").exists() else {}
     libres = json.loads((DATOS / "libres_materias.json").read_text(encoding="utf-8")) if (DATOS / "libres_materias.json").exists() else {}
     bib = sqlite3.connect(b.DB) if b.DB.exists() else None
     cob = {}
@@ -136,19 +210,23 @@ def main():
         cob = {k: v for k, v in eb.coberturas().items() if k in locales}
     cache_ev: dict = {}
 
-    def evid(mat, unidad, bols):
+    def evid(mat, unidad, bols, cod, lat, lon):
         k = L.clave_unidad(unidad)
         if not k or not bib or not bols:
             return None
-        ck = f"{mat}|{k}|{','.join(bols)}"
+        e, propia = eb.evidencia_local(bib, k, bols, lat, lon, cob, L.claves_partes(unidad), tag=mat,
+                                       calificar=lambda t: L.aptitud_boletin(mat, t),
+                                       quimica_fn=lambda t: L.quimica_texto(mat, t), prefijo=L.PREFIJO,
+                                       exige=L.exige_prefijo(k))
+        ck = f"{mat}|{k}|{','.join(bols)}" + (f"|{cod}" if propia else "")
         if ck not in cache_ev:
-            e = eb.evidencia(bib, k, bols, calificar=lambda t: L.aptitud_boletin(mat, t),
-                             quimica_fn=lambda t: L.quimica_texto(mat, t), prefijo=L.PREFIJO, exige=L.exige_prefijo(k))
             cache_ev[ck] = {**e, "boletines": bols, "clave": k} if e else None
         return ck if cache_ev[ck] else None
 
     def quim(x, k_):
+        u = x.get("u") or {}
         return {"km": k_, "sitio": x["sitio"], "grado": x["grado"], "celda": x.get("celda"),
+                "unidad": u.get("unidad"), "unidad_como": u.get("como"),
                 "fuente": x.get("fuente"), "estudio": (x.get("proyecto") or x.get("estudio") or "")[:90],
                 **{o: x.get(o) for o in ("MgO", "CaO", "Fe2O3", "SiO2", "Al2O3", "K2O", "Na2O")}}
 
@@ -163,21 +241,36 @@ def main():
             pt = Point(lon, lat)
             bols = sorted(k for k, polys in cob.items() if any(p.contains(pt) for p in polys))
             cerca = sorted(((round(km(lat, lon, m["lat"], m["lon"]), 1), m) for m in muestras[mat]), key=lambda x: x[0])
-            cerca = [(k_, m) for k_, m in cerca if k_ <= RADIO + 9]
-            gq = max((m["g"] for _, m in cerca), default=None)
-            if ce:
-                zonas = sorted(ce["zonas"].values(), key=lambda z: (ORD[z["nivel"]], -z["p"], -z["ha"]))
-                for z in zonas:
-                    z["ha"] = round(z["ha"], 1)
-                    z["evid"] = evid(mat, z["unidad"], bols)
+            cerca = [(k_, m) for k_, m in cerca if k_ <= RADIO]
+            # la muestra cuenta solo si su unidad/formación está en la cuadrícula
+            misma, otra = [], []
+            if cerca:
+                uc = unidades_celda(gdb, cod, hojas50)
+                for k_, m in cerca:
+                    u = m.get("u")
+                    dentro = u and next((nom for nom, x in uc.items() if u["id"] in x["ids"] or L.misma_unidad(u["unidad"], nom)), None)
+                    (misma if dentro else otra).append((k_, m, dentro))
+            gq = max((m["g"] for _, m, _ in misma), default=None)
+            zonas = sorted(ce["zonas"].values(), key=lambda z: (ORD[z["nivel"]], -z["p"], -z["ha"])) if ce else []
+            for z in zonas:
+                z["ha"] = round(z["ha"], 1)
+            # unidades con química que la carta no describe como la roca (p. ej. Chambará = «calizas»)
+            for k_, m, nom in sorted(misma, key=lambda x: -x[1]["g"]):
+                if not any(z["unidad"] == nom or L.misma_unidad(z["unidad"], nom) for z in zonas):
+                    a = uc[nom]["attrs"]
+                    zonas.append({"unidad": nom, "escala": escala_de(cod, hojas50), "roca": "la carta no la destaca como roca de interés; la muestra sí",
+                                  "nivel": "baja", "p": 0, "favor": [], "contra": [], "ha": round(uc[nom]["ha"], 1),
+                                  "descripcion": (a.get("DESCRIP") or a.get("LITOLOGIA") or "")[:600]})
+            if not zonas:
+                continue
+            for z in zonas:
+                z["evid"] = evid(mat, z["unidad"], bols, cod, lat, lon)
+            if gq is not None and gq >= 2:       # la unidad que justifica la prioridad es la de la mejor muestra
+                nom = max(misma, key=lambda x: x[1]["g"])[2]
+                mejor = next(z for z in zonas if z["unidad"] == nom or L.misma_unidad(z["unidad"], nom))
+            else:
                 mejor = next((z for z in zonas if z["ha"] >= 5), zonas[0])
-                ha = {k: round(v, 1) for k, v in ce["ha"].items()}
-            else:                    # solo por una muestra buena (la carta no nombra la roca en el punto)
-                gg = next((m.get("geologia") or {} for _, m in cerca if m.get("celda") == cod), {})
-                mejor = {"unidad": gg.get("unidad") or "—", "escala": gg.get("escala"), "roca": "solo por la muestra (la carta no la nombra)",
-                         "nivel": "baja", "p": 0, "favor": [], "contra": [], "ha": 0, "descripcion": (gg.get("descripcion") or "")[:600]}
-                mejor["evid"] = evid(mat, mejor["unidad"], bols)
-                zonas, ha = [mejor], {}
+            ha = {k: round(v, 1) for k, v in ce["ha"].items()} if ce else {}
             ev = cache_ev.get(mejor["evid"]) if mejor.get("evid") else None
             # mejor respaldo de los boletines entre las unidades de la cuadrícula
             resp = None
@@ -187,9 +280,9 @@ def main():
                     resp = e_["cita"]["nivel"]
             ng = NIV[mejor["nivel"]]
             if gq is not None and gq >= 3:
-                prio, motivo = 1, "química de grado vidrio a ≤ 10 km"
+                prio, motivo = 1, "química de grado vidrio a ≤ 10 km, de la misma unidad"
             elif gq is not None and gq >= 2:
-                prio, motivo = 2, "química «casi apta» a ≤ 10 km"
+                prio, motivo = 2, "química «casi apta» a ≤ 10 km, de la misma unidad"
             elif ng >= 2:
                 prio, motivo = 2, f"la carta describe la roca: lectura {mejor['nivel']}"
             elif resp:
@@ -197,15 +290,18 @@ def main():
             else:
                 prio, motivo = 3, "solo mención en la carta (lectura baja)"
             lib = libres.get(f"{mat}|{cod}")
+            rt = rutas.get(cod)
             filas.append({
                 "codigo": cod, "lat": round(lat, 5), "lon": round(lon, 5), "km_fabrica": round(km(*FAB, lat, lon)),
+                "ruta": {k: v for k, v in rt.items() if k != "t"} if rt else None,
                 "prioridad": prio, "motivo": motivo, "nivel": mejor["nivel"], "respaldo": resp, "ha_nivel": ha,
                 "mejor": {k: mejor.get(k) for k in ("unidad", "escala", "roca", "nivel", "p", "favor", "contra", "ha", "descripcion")},
                 "evid": mejor.get("evid"),
                 "otras": [{"unidad": z["unidad"], "roca": z["roca"], "nivel": z["nivel"], "p": z["p"], "ha": z["ha"],
                            "boletin": (cache_ev[z["evid"]]["cita"] or {}).get("nivel") if z.get("evid") and cache_ev[z["evid"]].get("cita") else None}
                           for z in zonas if z is not mejor][:5],
-                "quimica": [quim(m, k_) for k_, m in cerca[:4]], "grado_quimica": gq,
+                "quimica": [quim(m, k_) for k_, m, _ in sorted(misma, key=lambda x: (-x[1]["g"], x[0]))[:4]], "grado_quimica": gq,
+                "quimica_otra_unidad": [quim(m, k_) for k_, m, _ in sorted(otra, key=lambda x: (-x[1]["g"], x[0]))[:3]],
                 "libre": None if not lib or not lib.get("ok") else {
                     k: lib.get(k) for k in ("libre_pct", "util_pct", "por_liberarse_pct", "negociable_pct", "n_concesiones",
                                             "ha_interes", "ha_interes_util", "restricciones")},
@@ -213,7 +309,9 @@ def main():
             })
             if ev is None and mejor.get("evid"):
                 filas[-1]["evid"] = None
-        filas.sort(key=lambda f: (f["prioridad"], f["km_fabrica"], ORD[f["nivel"]], -sum(f["ha_nivel"].values())))
+        # dentro de cada prioridad: km POR CARRETERA (sin ruta trazada: recta × 1,35, estimación)
+        filas.sort(key=lambda f: (f["prioridad"], f["ruta"]["km_total"] if f["ruta"] else f["km_fabrica"] * 1.35,
+                                  ORD[f["nivel"]], -sum(f["ha_nivel"].values())))
         for i, f in enumerate(filas, 1):
             f["puesto"] = i
         out[mat] = {"nombre": L.NOMBRES[mat], "filas": filas}

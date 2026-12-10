@@ -4,6 +4,7 @@ km reales y no en línea recta). Para las cuadrículas del ranking «Descripció
 (Valhalla/OSM: pista, trocha y a pie) y guarda solo el resumen.
 Salida: datos/rutas_ranking.json {actualizado, celdas: {código: {km_total, km_pista, km_trocha, km_a_pie, km_recta, fuente}}}
 Reanudable (no repite las hechas en los últimos 30 días). ≤ 1 petición/s a los servicios públicos: ~3–4 s por ruta.
+También traza las cuadrículas de datos/censo_materias.json (dolomita, feldespatos) a ≤ 900 km.
 Uso (desde backend/):  python scripts/rutas_ranking.py [máximo]"""
 import json
 import os
@@ -25,6 +26,16 @@ def main() -> None:
     tope = int(sys.argv[1]) if len(sys.argv) > 1 else None
     hecho = json.loads(SALIDA.read_text(encoding="utf-8")).get("celdas", {}) if SALIDA.exists() else {}
     filas = [f for f in ranking.descripcion() if f["nivel"] in ("alta", "media") and not f["selva"] and f["km_fabrica"] <= KM_MAX]
+    # también las cuadrículas del ranking por materia prima (dolomita, feldespatos; 10/12/2026): primero P1/P2
+    cm = AQUI / "datos" / "censo_materias.json"
+    if cm.exists():
+        vistos = {f["codigo"] for f in filas}
+        extra = [f for d in json.loads(cm.read_text(encoding="utf-8"))["materias"].values() for f in d["filas"]
+                 if f["km_fabrica"] <= KM_MAX]
+        for f in sorted(extra, key=lambda f: (f["prioridad"], f["km_fabrica"])):
+            if f["codigo"] not in vistos:
+                vistos.add(f["codigo"])
+                filas.append(f)
     hoy = time.time()
     pend = [f for f in filas if not (hecho.get(f["codigo"]) and hoy - hecho[f["codigo"]].get("t", 0) < 30 * 86400)]
     print(f"{len(filas)} cuadrículas candidatas · {len(filas) - len(pend)} ya trazadas · {len(pend)} por trazar", flush=True)

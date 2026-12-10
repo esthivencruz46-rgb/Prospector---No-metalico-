@@ -1,6 +1,6 @@
 """EVIDENCIA DE LOS BOLETINES de la biblioteca (29/11/2026): qué dicen los boletines de INGEMMET leídos por la
 biblioteca (texto + OCR) sobre una unidad geológica, SOLO en los boletines cuyo polígono (SERV_BOLETINES) cubre la
-cuadrícula: páginas que la nombran, mejor cita para vidrio (vidrio_desc.aptitud) y química citada cerca de la mención.
+cuadrícula (los regionales, solo si la mención nombra una localidad de la cuadrícula: localidad.py): páginas que la nombran, mejor cita para vidrio (vidrio_desc.aptitud) y química citada cerca de la mención.
 
   · scripts/evidencia_biblioteca.py la precalcula para todo el ranking → datos/evidencia_biblioteca.json (va a Render);
   · para_unidad() la entrega al informe PDF y al ranking: primero el JSON y, si no está y la biblioteca existe en este
@@ -146,10 +146,13 @@ def _limpia(t: str) -> str:
 
 
 def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str], calificar=None, quimica_fn=None,
-              prefijo: str | None = None, exige: bool | None = None) -> dict | None:
+              prefijo: str | None = None, exige: bool | None = None, local: dict | None = None) -> dict | None:
     """Por defecto para vidrio con arena silícea (vidrio_desc.aptitud, SiO2). Otras materias primas pasan su
     «calificar(texto) → {nivel, puntaje, roca, a_favor, en_contra}», su «quimica_fn(texto_plano) → [dict]» y su
-    prefijo/exigencia (lectura_materias)."""
+    prefijo/exigencia (lectura_materias).
+    «local» = {código de boletín regional: función(texto_plano, pos) → localidad cercana o None} (localidad.filtros):
+    en esos boletines solo cuentan las menciones que nombran cerca una localidad de la cuadrícula."""
+    local = local or {}
     if not boletines:
         return None
     calificar = calificar or vidrio_desc.aptitud
@@ -158,22 +161,25 @@ def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str], calificar
     patron = re.compile(r"\b" + re.escape(clave) + r"\b")
     exige_prefijo = exige if exige is not None else len(clave) < 6 or " " not in clave and clave in vidrio_desc.plano(
         "inca santa chonta muni ene puente labra oriente ambo tarma salinas sandia murco chambira mainique oyon")
-    marcas = ",".join("?" * len(boletines))
-    filas = c.execute(f"SELECT p.archivo, p.pagina, p.texto, p.origen, b.codigo FROM (SELECT archivo, pagina, texto, origen "
-                      f"FROM paginas WHERE paginas MATCH ?) p JOIN boletines b ON b.archivo = p.archivo "
-                      f"WHERE b.codigo IN ({marcas})",
-                      (f'"{clave}"', *boletines)).fetchall()
+    filas = _filas(c, clave, boletines)
     paginas, mejor, quim, niveles = [], None, [], {"alta": 0, "media": 0, "baja": 0, "no": 0}
     estrat: dict[str, list] = {"espesor": [], "contacto": [], "edad": []}
     vistas: set = set()
-    for archivo, pag, texto, origen, cod in filas:
-        tp = plano(texto)
+    for archivo, pag, texto, origen, cod, tp in filas:
         if exige_prefijo and not patron_pref.search(tp):
             continue
         capa, _, ocr_txt = texto.partition(b.SEP_OCR)
         ini_ocr = len(capa) if origen == "texto+ocr" else (0 if origen == "ocr" else None)
-        paginas.append({"codigo": cod, "pagina": pag})
+        en_pagina = False
         for m in patron.finditer(tp):
+            lugar = None
+            if cod in local:
+                lugar = local[cod](tp, m.start())
+                if not lugar:
+                    continue                     # boletín regional sin una localidad de la cuadrícula cerca
+            if not en_pagina:
+                en_pagina = True
+                paginas.append({"codigo": cod, "pagina": pag, **({"lugar": lugar} if lugar else {})})
             ini, fin = _ventana(tp, m, clave)
             ventana = texto[ini:fin]
             r = calificar(ventana)
@@ -186,7 +192,8 @@ def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str], calificar
                 if cita[:1].islower() and " " in cita:       # empieza a media palabra («nte. Estratigráficamente…»)
                     cita = "… " + cita.split(" ", 1)[1].lstrip(".,;: ")
                 mejor = (clave_r, {"texto": cita[:520], "codigo": cod, "archivo": archivo, "pagina": pag, "ocr": de_ocr, "nivel": r["nivel"],
-                                   "puntaje": r["puntaje"], "a_favor": r["a_favor"], "en_contra": r["en_contra"]})
+                                   "puntaje": r["puntaje"], "a_favor": r["a_favor"], "en_contra": r["en_contra"],
+                                   **({"lugar": lugar} if lugar else {})})
             # estratigrafía: en la oración de la mención, el dato va DESPUÉS del nombre («la Fm. Chimú … infrayace a…»;
             # «Sobreyace a la Fm. Chimú» habla de otra unidad); en la oración siguiente, solo si no nombra otra unidad
             a, z = _oracion(texto, m.start())
@@ -212,18 +219,55 @@ def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str], calificar
                     break
             # química solo CERCA de la mención (±1 500 caracteres): una tabla de la página puede ser de otra unidad
             for q in quimica_fn(tp[max(0, m.start() - 1500): m.end() + 1500]):
-                quim.append({**q, "codigo": cod, "archivo": archivo, "pagina": pag, "ocr": origen != "texto"})
+                quim.append({**q, "codigo": cod, "archivo": archivo, "pagina": pag, "ocr": origen != "texto",
+                             **({"lugar": lugar} if lugar else {})})
     if not paginas:
         return None
     vistos, qu = set(), []
     for q in sorted(quim, key=lambda q: -q.get("SiO2", q.get("MgO", q.get("K2O", q.get("Na2O", 0)))) or 0):
-        k = (tuple(sorted((a, v) for a, v in q.items() if a not in ("codigo", "archivo", "pagina", "ocr"))), q["codigo"], q["pagina"])
+        k = (tuple(sorted((a, v) for a, v in q.items() if a not in ("codigo", "archivo", "pagina", "ocr", "lugar"))), q["codigo"], q["pagina"])
         if k not in vistos:
             vistos.add(k)
             qu.append(q)
     return {"n_paginas": len(paginas), "paginas": paginas[:12], "cita": mejor[1] if mejor else None, "quimica": qu[:6],
             "niveles": niveles, "estratigrafia": {k: v[:3] for k, v in estrat.items()}}
 
+
+
+_FILAS: dict = {}
+_EV: dict = {}
+
+
+def _filas(c: sqlite3.Connection, clave: str, boletines: list[str]) -> list:
+    """Páginas de esos boletines que nombran la clave (con su texto plano), en caché por proceso."""
+    if clave not in _FILAS:                  # todas las páginas que nombran la clave, por boletín (una vez)
+        if len(_FILAS) > 400:
+            _FILAS.clear()
+        por: dict[str, list] = {}
+        for r in c.execute("SELECT p.archivo, p.pagina, p.texto, p.origen, b.codigo FROM (SELECT archivo, pagina, texto, origen "
+                           "FROM paginas WHERE paginas MATCH ?) p JOIN boletines b ON b.archivo = p.archivo "
+                           "WHERE b.codigo IS NOT NULL", (f'"{clave}"',)):
+            por.setdefault(r[4], []).append((*r, plano(r[2])))
+        _FILAS[clave] = por
+    return [r for cod in boletines for r in _FILAS[clave].get(cod, ())]
+
+
+def evidencia_local(c: sqlite3.Connection, clave: str, boletines: list[str], lat: float, lon: float, cob: dict,
+                    excluir: set | None = None, tag: str = "silice", **kw) -> tuple[dict | None, bool]:
+    """evidencia() con el filtro de LOCALIDAD de los boletines regionales (localidad.py) para la cuadrícula de centro
+    (lat, lon). Devuelve (evidencia, depende_de_la_cuadricula). Se reutiliza entre cuadrículas cuando las menciones
+    regionales que pasan (las que nombran una localidad cercana) son las mismas, casi siempre ninguna."""
+    import localidad
+    loc = localidad.filtros(lat, lon, boletines, cob, excluir)
+    firma: tuple = ()
+    if loc:
+        patron = re.compile(r"\b" + re.escape(clave) + r"\b")
+        firma = tuple((archivo, pag, m.start(), lugar) for archivo, pag, _t, _o, cod, tp in _filas(c, clave, boletines)
+                      if cod in loc for m in patron.finditer(tp) for lugar in [loc[cod](tp, m.start())] if lugar)
+    k = (tag, clave, tuple(boletines), bool(loc), firma)
+    if k not in _EV:
+        _EV[k] = evidencia(c, clave, boletines, local=loc, **kw)
+    return _EV[k], bool(firma)
 
 
 _cache: dict = {"json": None, "mtime": None, "cob": None, "vivo": {}}
@@ -276,11 +320,13 @@ def para_unidad(codigo: str, unidad: str) -> dict | None:
     if not b.DB.exists():
         return None
     bols = boletines_de(codigo)
-    k = (clave, tuple(bols))
+    k = (clave, tuple(bols), codigo)
     if k not in _cache["vivo"]:
         try:
+            import ranking
+            lat, lon = ranking._centro(codigo)
             with sqlite3.connect(b.DB) as c:
-                e = evidencia(c, clave, bols)
+                e, _ = evidencia_local(c, clave, bols, lat, lon, _cache["cob"] or {}, {clave})
             _cache["vivo"][k] = {**e, "boletines": bols} if e else None
         except sqlite3.Error:
             return None

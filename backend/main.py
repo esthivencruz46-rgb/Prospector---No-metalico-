@@ -271,6 +271,36 @@ def ranking_materia(material: str):
     return r
 
 
+class ZonaLectura(BaseModel):
+    id: str
+    unidad: str = ""
+    litologia: str = ""
+    descripcion: str = ""
+    rocas: list[str] = []
+    roca_dominante: str = ""
+
+
+class PeticionLectura(BaseModel):
+    material: str
+    zonas: list[ZonaLectura] = Field(default_factory=list, max_length=400)
+
+
+@app.post("/lectura")
+def lectura_zonas(p: PeticionLectura):
+    """Lectura de aptitud (lectura_materias) para zonas YA analizadas: completa los análisis guardados antes de que
+    existiera (10/12/2026). Mismo resultado que «afloramientos[].lectura» de /buscar."""
+    import lectura_materias
+    if p.material not in lectura_materias.LECTURAS:
+        raise HTTPException(404, "Sin lectura para esa materia prima")
+    out = {}
+    for z in p.zonas:
+        rocas = z.rocas or ([z.roca_dominante] if z.roca_dominante else [])
+        a = {"UNIDAD": z.unidad, "LITOLOGIA": z.litologia, "DESCRIP": z.descripcion,
+             **{f"LITO{i + 1}": r for i, r in enumerate(rocas[:3])}}
+        out[z.id] = lectura_materias.leer(p.material, a)
+    return {"lecturas": out}
+
+
 @app.get("/ranking/materia/{material}/celda/{codigo}")
 def ranking_materia_celda(material: str, codigo: str):
     """Lo que sabe el ranking de la materia prima de UNA cuadrícula (prioridad, química cercana, boletines, catastro)."""

@@ -345,6 +345,15 @@ export interface ConcesionElegida extends ConcesionBreve {
   fuente: string;
 }
 
+/** Lectura de aptitud (dolomita/feldespatos) de zonas ya analizadas: completa análisis guardados sin «lectura». */
+export async function lecturasZonas(material: string, zonas: Afloramiento[]): Promise<Record<string, Afloramiento["lectura"]>> {
+  const r = await pedir<{ lecturas: Record<string, Afloramiento["lectura"]> }>("/lectura", {
+    material, zonas: zonas.map((a) => ({ id: a.id, unidad: a.unidad, litologia: a.litologia, descripcion: a.descripcion,
+      rocas: a.rocas ?? [], roca_dominante: a.roca_dominante ?? "" })),
+  }, 30000);
+  return r.lecturas;
+}
+
 async function pedir<T>(ruta: string, cuerpo?: unknown, ms = 120000): Promise<T> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);

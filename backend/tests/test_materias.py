@@ -20,7 +20,7 @@ def test_lectura_dolomita():
 def test_lectura_feldespatos():
     assert L.leer("feldespato_k", {"DESCRIP": "sienita rosada leucócrata con ortosa"})["nivel"] == "alta"
     gd = L.leer("feldespato_k", {"LITO1": "Granodiorita", "DESCRIP": "granodiorita con biotita y hornblenda, diques de aplita"})
-    assert gd and gd["nivel"] in ("baja", "no") and any("máficos" in c for c in gd["contra"])
+    assert gd and gd["nivel"] in ("baja", "no") and any("hierro" in c for c in gd["contra"])
     assert L.leer("feldespato_na", {"DESCRIP": "sienita nefelínica leucócrata"})["nivel"] == "alta"
     assert L.leer("feldespato_k", {"DESCRIP": "sienita nefelínica"}) is None      # va a la lectura sódica
 
@@ -71,3 +71,35 @@ def test_api_ranking_materia_celda():
     f = c.get(f"/ranking/materia/dolomita/celda/{cod}").json()
     assert f["codigo"] == cod and f["puesto"] == 1 and f["total"] > 1
     assert c.get("/ranking/materia/dolomita/celda/99z9-NO").status_code == 404
+
+
+def test_feldespato_casi_sin_hierro():
+    """10/12/2026: feldespato K y Na con hierro o máficos abundantes no pasan de «baja»; con máficos escasos, de «media»."""
+    for m in ("feldespato_k", "feldespato_na"):
+        con_fe = L.leer(m, {"DESCRIP": "pegmatita blanca con albita y ortosa, abundante biotita y óxidos de hierro"})
+        assert con_fe["nivel"] in ("baja", "no")
+        poco = L.leer(m, {"DESCRIP": "pegmatita blanca con albita y ortosa y escasa biotita"})
+        assert poco["nivel"] in ("media", "baja") and any("escasos" in c for c in poco["contra"])
+
+
+def test_misma_unidad():
+    assert L.misma_unidad("Grupo Pucará - Formación Chambará", "Formación Chambará")
+    assert L.misma_unidad("Grupo Pucará", "Grupo Pucará - Formación Chambará")
+    assert not L.misma_unidad("Grupo Pucará - Formación Condorsinga", "Grupo Pucará - Formación Chambará")
+    assert not L.misma_unidad("Depósito fluvial", "Depósito fluvial")
+
+
+def test_localidad_utm():
+    import localidad
+    t = "sus coordenadas utm son 8722991 n y 443532 e. la ocurrencia esta formada de roca caliza"
+    assert localidad._utm_cerca(t, 0, len(t), -11.49, -75.45)          # Ricran (Jauja)
+    assert localidad._utm_cerca(t, 0, len(t), -11.3125, -76.0625) is None   # 23k2-NE: a ~60 km
+    assert localidad.es_amplio("50-B", []) and not localidad.es_amplio("36-A", [])
+
+
+def test_lectura_endpoint():
+    from fastapi.testclient import TestClient
+    import main
+    r = TestClient(main.app).post("/lectura", json={"material": "feldespato_k", "zonas": [
+        {"id": "50K-001", "unidad": "X", "descripcion": "sienita rosada leucócrata con ortosa"}]})
+    assert r.status_code == 200 and r.json()["lecturas"]["50K-001"]["nivel"] == "alta"

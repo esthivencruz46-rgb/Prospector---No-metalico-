@@ -6,7 +6,7 @@ import {
   api, MATERIALES_RESPALDO,
   type Afloramiento, type Bibliografia, type Concesion, type Curvas, type FilaBarrido, type Formacion, type Ruta, type TipoTramo, type Tonelaje, type HojaFormacion, type Material,
   type ResultadoBusqueda, type ResultadoSentinel, type StatSentinel, API_URL, cambiarServidor,
-  type ConcesionBreve, type ConcesionElegida } from "./api";
+  type ConcesionBreve, type ConcesionElegida, lecturasZonas } from "./api";
 import { AYUDA_CAPAS, GUIA_PASOS } from "./ayudaCapas";
 import EditorMaterias from "./EditorMaterias";
 import Laminas from "./Laminas";
@@ -1178,6 +1178,15 @@ export default function App() {
     if (!g) return undefined;
     // análisis guardados antes del 24/11/2026: se quitan las capas que ya no se usan (pureza, prioridad combinada)
     const a = { res: g.res, s2: g.s2 ? sinCapasViejas(g.s2) : g.s2 };
+    // dolomita / feldespatos guardados antes del 09/12/2026 no traen la lectura de aptitud de cada zona: se pide al
+    // servidor (solo texto, sin GEOCATMIN ni créditos) y se guarda; sin conexión queda para la próxima vez
+    if (a.res && MATERIAS_CON_RANKING.includes(a.res.material) && a.res.afloramientos.some((z) => z.lectura === undefined)) {
+      try {
+        const lect = await lecturasZonas(a.res.material, a.res.afloramientos);
+        a.res = { ...a.res, afloramientos: a.res.afloramientos.map((z) => (z.id in lect ? { ...z, lectura: lect[z.id] ?? null } : z)) };
+        guardarAnalisis(codigo, { res: a.res, s2: g.s2, guardado: g.guardado }).catch(() => undefined);
+      } catch { /* sin servidor: se completa la próxima vez */ }
+    }
     cacheCeldas.current.set(codigo, a);
     return a;
   }
@@ -1617,7 +1626,8 @@ export default function App() {
     ? afloramientosVisibles.filter((a) => unidadesPrio.has(a.unidad)) : afloramientosVisibles), [res, afloramientosVisibles, unidadesPrio]);
 
   // aptitud para vidrio de cada zona: sílice = vidrio.ts; dolomita/feldespatos = lectura del backend
-  // (lectura_materias.py); otras materias primas (o análisis guardados antes del 09/12/2026) = sin lectura
+  // (lectura_materias.py; los análisis guardados antes del 09/12/2026 la piden al abrirse: obtenerAnalisis);
+  // otras materias primas = sin lectura
   const vidrioPorId = useMemo(() => Object.fromEntries((res?.afloramientos ?? []).flatMap((a) => {
     if (!res || res.material === SILICE) return [[a.id, aptitudVidrio(a.descripcion, a.litologia, a.roca_dominante)]];
     if (a.lectura === undefined) return [];
