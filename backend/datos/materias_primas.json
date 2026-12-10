@@ -36,6 +36,82 @@
    ],
    "rmi": [],
    "nota": "Dolomía para vidrio flotado (ref.: MgO ≥ 19 %, Fe2O3 ≤ 0,10 %, SiO2 ≤ 1,5 %). Incluye el MÁRMOL (09/12/2026: en laboratorio se vio dolomita en mármoles); confirmar MgO con análisis."
+  },
+  {
+   "id": "feldespato_k",
+   "nombre": "Feldespato potásico",
+   "sinonimos": [
+    "ORTOSA",
+    "FELDESPATO K",
+    "MICROCLINA"
+   ],
+   "clases": {
+    "A": [
+     "PEGMATITA",
+     "SIENITA",
+     "FELDESPATO POTÁSICO",
+     "ORTOSA",
+     "MICROCLINA"
+    ],
+    "B": [
+     "APLITA",
+     "LEUCOGRANITO",
+     "GRANITO LEUCÓCRATA",
+     "SIENOGRANITO",
+     "GRANITO ALCALINO"
+    ],
+    "C": [
+     "MONZOGRANITO",
+     "GRANITO",
+     "ARCOSA",
+     "ARENISCA FELDESPÁTICA"
+    ]
+   },
+   "formaciones": [],
+   "descartar": [
+    "GABRO",
+    "DIORITA",
+    "BASALTO"
+   ],
+   "rmi": [],
+   "nota": "Feldespato potásico para vidrio (ref.: Al2O3 ≥ 18 %, K2O + Na2O ≥ 10 %, Fe2O3 ≤ 0,10 % tras beneficio; Compendio INGEMMET B-019 p. 157). Fuentes: pegmatitas, sienitas, aplitas y granitos leucócratas; confirmar con análisis."
+  },
+  {
+   "id": "feldespato_na",
+   "nombre": "Feldespato sódico",
+   "sinonimos": [
+    "ALBITA",
+    "PLAGIOCLASA SÓDICA",
+    "FELDESPATO NA",
+    "NEFELINA"
+   ],
+   "clases": {
+    "A": [
+     "SIENITA NEFELÍNICA",
+     "ALBITITA",
+     "NEFELINA"
+    ],
+    "B": [
+     "APLITA",
+     "TRONDHJEMITA",
+     "PLAGIOGRANITO",
+     "PEGMATITA"
+    ],
+    "C": [
+     "ALBITA",
+     "OLIGOCLASA",
+     "FELDESPATO SÓDICO",
+     "TONALITA LEUCÓCRATA"
+    ]
+   },
+   "formaciones": [],
+   "descartar": [
+    "GABRO",
+    "BASALTO",
+    "ANDESITA"
+   ],
+   "rmi": [],
+   "nota": "Feldespato sódico / sienita nefelínica para vidrio (ref.: Al2O3 ≥ 18 %, Na2O ≥ 6–7 %, Fe2O3 ≤ 0,10 % tras beneficio). La plagioclasa de tonalitas y andesitas es cálcica y con máficos: solo verificar."
   }
  ]
 }

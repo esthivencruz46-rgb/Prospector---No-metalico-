@@ -335,12 +335,20 @@ def corregir_formulas(t: str) -> str:
     return _RE_FORMULAS.sub(lambda m: _FORMULAS[m.group(1).lower()], t)
 
 
+def capa_texto(pag) -> str:
+    """Texto de la página, o "" si la capa de texto está CORRIDA (fuente sin tabla Unicode: «$OHMDQGUD» =
+    «Alejandra», espacios como \\x03; 160 de 504 páginas del B019). Esas páginas se leen por OCR."""
+    t = pag.get_text()
+    raros = sum(1 for ch in t if ord(ch) < 32 and ch not in "\n\r\t")
+    return "" if t and raros > 0.05 * len(t) else t
+
+
 def _trabajos_ocr(doc) -> list[tuple[int, str, bytes]]:
     """(índice de página, «pagina»|«imagen», PNG) de lo que hay que leer por OCR."""
     import fitz
     out = []
     for i, pag in enumerate(doc):
-        if len(pag.get_text().strip()) < MIN_TEXTO:
+        if len(capa_texto(pag).strip()) < MIN_TEXTO:
             out.append((i, "pagina", pag.get_pixmap(dpi=OCR_DPI).tobytes("png")))
             continue
         area = abs(pag.rect)
@@ -362,7 +370,7 @@ def _indexar_uno(c: sqlite3.Connection, p: Path) -> None:
     from concurrent.futures import ThreadPoolExecutor
     t0 = time.time()
     doc = fitz.open(p)
-    textos = [corregir_formulas(pag.get_text()) for pag in doc]
+    textos = [corregir_formulas(capa_texto(pag)) for pag in doc]
     origen = ["texto"] * len(doc)
     motor = motor_ocr()
     if motor:
