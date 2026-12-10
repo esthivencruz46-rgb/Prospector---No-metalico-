@@ -46,7 +46,7 @@ export type IdCapa =
   | "geo50" | "geo100" | "geo50_si" | "geo100_si" | "catastro" | "restringidas"
   | "areas_libres" | "catastro_nm"
   | "resultados" | "s2_arcillas"
-  | "s2_prioridad_libre" | "s2_natural" | "s2_swir" | "s2_ndvi" | "s2_bsi" | "s2_ferruginosas"
+  | "s2_prioridad_libre" | "s2_prioridad_ndvi" | "s2_natural" | "s2_swir" | "s2_ndvi" | "s2_bsi" | "s2_ferruginosas"
   | "fabrica" | "cuadricula";
 
 /** Capas con interruptor, agrupadas por la pregunta que responden (las de Sentinel-2 se eligen
@@ -65,6 +65,7 @@ export const CAPAS: { id: IdCapa; nombre: string; nota?: string; grupo: "geo" | 
   { id: "cuadricula", nombre: "Cuadrícula 1:25 000", nota: "tócala para analizarla · zoom ≥ 8", grupo: "ref" },
   { id: "s2_arcillas", nombre: "Arcillas", grupo: "s2" },
   { id: "s2_prioridad_libre", nombre: "Prioridad libre", grupo: "s2" },
+  { id: "s2_prioridad_ndvi", nombre: "Prioridad geología + NDVI", grupo: "s2" },
   { id: "s2_ndvi", nombre: "NDVI", grupo: "s2" },
   { id: "s2_bsi", nombre: "BSI", grupo: "s2" },
   { id: "s2_ferruginosas", nombre: "Anomalías ferruginosas (férrico + ferroso)", grupo: "s2" },
@@ -84,6 +85,8 @@ export const CAPAS_SATELITE: Partial<Record<IdCapa, { claves: string[]; opacidad
   s2_ferruginosas: { claves: ["ferruginosas"], opacidad: 0.6, z: 3 },
   // Prioridad libre: la compone la app (prioridadLibre.ts), no viene del backend; va encima de todo
   s2_prioridad_libre: { claves: ["prioridad_libre"], opacidad: 0.95, z: 10 },
+  // Prioridad geología + NDVI (10/12/2026): unidades elegidas ∩ NDVI bajo, sin filtros de hierro ni arcilla
+  s2_prioridad_ndvi: { claves: ["prioridad_ndvi"], opacidad: 0.95, z: 9 },
   s2_arcillas: { claves: ["arcillas"], opacidad: 0.9, z: 7 },
 };
 

@@ -103,3 +103,15 @@ def test_lectura_endpoint():
     r = TestClient(main.app).post("/lectura", json={"material": "feldespato_k", "zonas": [
         {"id": "50K-001", "unidad": "X", "descripcion": "sienita rosada leucócrata con ortosa"}]})
     assert r.status_code == 200 and r.json()["lecturas"]["50K-001"]["nivel"] == "alta"
+
+
+def test_informe_analisis_prioridad_ndvi():
+    """10/12/2026: la síntesis del informe nombra la Prioridad geología + NDVI y la diferencia con la Prioridad libre."""
+    import informe
+    import main
+    p = main.PeticionLamina(tipo="analisis", celda={"codigo": "15f2-NO", "sur": -7.25, "oeste": -78.5, "norte": -7.125, "este": -78.375},
+                            prioridad={"libre": 50, "negociable": 10}, prioridad_ndvi={"libre": 120, "negociable": 30, "corte": "P57"})
+    d = p.model_dump()
+    assert d["prioridad_ndvi"]["libre"] == 120
+    png = informe.analisis(d)
+    assert png[:4] == b"\x89PNG"

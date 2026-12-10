@@ -471,6 +471,7 @@ class PeticionLamina(BaseModel):
     libres: dict = {}
     restricciones: list[dict] = []
     prioridad: dict = {}
+    prioridad_ndvi: dict = {}         # Prioridad geología + NDVI (página «analisis»)
     pct_valida: float = 0
     ha_celda: float = 0
     ruta_km: float = 0

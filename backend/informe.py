@@ -434,6 +434,13 @@ def analisis(p: dict) -> bytes:
         mejor = pl.get("mejor")
         if mejor:
             par.append(f"La unidad con más superficie libre y limpia es {_corto(mejor['unidad'])} ({_num(mejor['ha'], 0)} ha libres).")
+    pn = p.get("prioridad_ndvi") or {}
+    if pn:
+        par.append(f"Con solo la geología elegida y el NDVI (roca que aflora, NDVI < {pn.get('corte', '—')} dentro de cada unidad, sin "
+                   f"descontar hierro ni arcilla), la Prioridad geología + NDVI suma {_num(pn.get('libre') or 0, 0)} ha libres y "
+                   f"{_num(pn.get('negociable') or 0, 0)} ha en concesiones tituladas o en trámite"
+                   + (f"; la diferencia con la Prioridad libre ({_num(max(0, (pn.get('libre') or 0) - (pl.get('libre') or 0)), 0)} ha libres) "
+                      "es lo que descartan el hierro y la arcilla." if pl else "."))
     par.append("Recomendación: muestreo de canal en las zonas libres de las unidades A/B, con análisis químico (SiO₂, Fe₂O₃, Al₂O₃, "
                "TiO₂) y granulometría, antes de cualquier petitorio. Los índices satelitales son relativos y no reemplazan el "
                "análisis de laboratorio.")

@@ -15,7 +15,7 @@ import { gms, type Celda } from "./geo";
 import { guardarArchivo, pantallaEncendida, recordarInforme, tomarInforme } from "./guardar";
 
 type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "protegidas" | "concesiones" | "libres"
-  | "geologia_completa" | "geologia_desc" | "topografia" | "geologia_libre" | "prioridad" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "analisis" | "geologia";
+  | "geologia_completa" | "geologia_desc" | "topografia" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "analisis" | "geologia";
 interface Props {
   celda: Celda;
   /** concesión elegida que toca la cuadrícula (03/12/2026): si el usuario marca la casilla, su borde va en las láminas */
@@ -26,6 +26,9 @@ interface Props {
   /** Prioridad libre ya compuesta (PNG en la grilla de `bbox`) y sus hectáreas por color. */
   prioridadLibre?: { url: string; bbox: number[]; libre: number; negociable: number; noApto: number; extinguido: number; libreRestr?: number; negRestr?: number;
                      sinSatelite: boolean; unidades?: string[] } | null;
+  /** Prioridad geología + NDVI: unidades elegidas ∩ NDVI bajo, sin filtros de hierro ni arcilla (lámina «prioridad_ndvi») */
+  prioridadNdvi?: { url: string; bbox: number[]; libre: number; negociable: number; noApto: number; extinguido: number; libreRestr?: number; negRestr?: number;
+                    sinSatelite: boolean; unidades?: string[] } | null;
   /** las unidades elegidas recortadas a las zonas libres, SIN los filtros satelitales (lámina «geologia_libre») */
   geologiaLibre?: { url: string; bbox: number[]; libre: number; negociable: number; noApto: number; extinguido: number; libreRestr?: number; negRestr?: number;
                     sinSatelite: boolean; unidades?: string[] } | null;
@@ -66,7 +69,8 @@ const NOMBRES: Record<Tipo, string> = {
   libres: "Zonas libres para petitorio y aptas para cantera", geologia_completa: "Mapa geológico de la cuadrícula",
   geologia_desc: "Descripción de las unidades geológicas", topografia: "Mapa topográfico",
   geologia_libre: "Geología elegida en zonas libres (sin filtros satelitales)",
-  prioridad: "Prioridad libre de la geología elegida (∩ NDVI · ferruginosa · arcilla)", ruta: "Ruta desde la planta KEDA",
+  prioridad: "Prioridad libre de la geología elegida (∩ NDVI · ferruginosa · arcilla)",
+  prioridad_ndvi: "Prioridad geología + NDVI (sin filtros de hierro ni arcilla)", ruta: "Ruta desde la planta KEDA",
   antecedentes: "Antecedentes bibliográficos (boletines de INGEMMET)",
   unidades: "Análisis bibliográfico de las unidades elegidas",
   lugares: "Lugares citados en los boletines y canteras con química",
@@ -75,7 +79,7 @@ const NOMBRES: Record<Tipo, string> = {
   geologia: "Geología de interés (zonas A/B/C)",
 };
 
-export default function Laminas({ celda, concesion, res, s2, materia, prioridadLibre, geologiaLibre, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, onCerrar }: Props) {
+export default function Laminas({ celda, concesion, res, s2, materia, prioridadLibre, prioridadNdvi, geologiaLibre, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, onCerrar }: Props) {
   const porUnidad = !!ambitoUnidades?.length;
   const listaUds = (ambitoUnidades ?? []).map((u) => u.replace(/^Grupo [^-]+ - /, "")).join(", ");
   const [autor, setAutor] = useState(() => { try { return localStorage.getItem(CLAVE_AUTOR) ?? ""; } catch { return ""; } });
@@ -90,6 +94,7 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
     libres: res.libres ? null : "necesita las áreas libres (INGEMMET)",
     prioridad: prioridadLibre ? null : "necesita zonas A/B y las áreas libres (INGEMMET)",
     geologia_libre: geologiaLibre ? null : "elige unidades y espera las áreas libres (INGEMMET)",
+    prioridad_ndvi: prioridadNdvi ? null : "necesita unidades elegidas, áreas libres y un análisis Sentinel-2 con NDVI («Nueva toma» si es antiguo)",
     natural: s2?.capas?.natural && bbox ? null : "necesita el análisis Sentinel-2",
     swir: s2?.capas?.swir && bbox ? null : "necesita el análisis Sentinel-2",
     ndvi: s2?.capas?.ndvi && bbox ? null : "necesita un análisis Sentinel-2 nuevo («Nueva toma»)",
@@ -273,6 +278,7 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
             libre_pct: res.libres.libre_pct, no_apto: res.libres.no_apto ?? [] } : {},
           restricciones: (res.restricciones ?? []).map((r) => ({ nombre: r.nombre, tipo: r.tipo, nivel: r.nivel, pct: r.pct_cuadricula })),
           prioridad: prioridadLibre ? { libre: prioridadLibre.libre, negociable: prioridadLibre.negociable, mejor: mejorZona ?? null } : {},
+          prioridad_ndvi: prioridadNdvi ? { libre: prioridadNdvi.libre, negociable: prioridadNdvi.negociable, corte: P(c4.p_ndvi) } : {},
           pct_valida: s2?.pct_area_valida ?? 0,
           ha_celda: (celda.norte - celda.sur) * 111.32 * (celda.este - celda.oeste) * 111.32 * Math.cos(((celda.norte + celda.sur) / 2) * Math.PI / 180) * 100,
           ...(r_ ? { ruta_km: r_.km_total, ruta_pista: r_.resumen.pista, ruta_trocha: r_.resumen.trocha } : {}) };
@@ -335,6 +341,28 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
             ["Distancia a la fábrica", `≈ ${kmFab} km en línea recta`]],
           fuente: pl.sinSatelite ? "INGEMMET (geología, catastro, áreas reservadas) · ESA WorldCover"
             : "INGEMMET · Sentinel-2 L2A (ESA Copernicus) · ESA WorldCover" };
+      }
+      case "prioridad_ndvi": {
+        const pn = prioridadNdvi!;
+        const fha = (x: number) => `${Math.round(x).toLocaleString("es-PE")} ha`;
+        return { ...base, titulo: "Mapa de prioridad: geología + NDVI",
+          capas: [{ png: pn.url, crs: "4326", bbox: pn.bbox, opacidad: 0.95 }], zonas: zonasElegidas(0),
+          leyenda: [{ color: "#16c55e", texto: "Unidad elegida con NDVI bajo (aflora) y LIBRE" },
+            { color: "#2563eb", texto: "En concesión titulada o en trámite (negociable)" },
+            { color: "#facc15", texto: "Libre, pero chacra, poblado, vía o río" },
+            { color: "#7dd3fc", texto: "Sobre derecho extinguido" },
+            { color: "#14b8a6", texto: "Libre en área restringida (se puede pedir; operar requiere permiso)" },
+            { color: "#a855f7", texto: "En concesión dentro de un área restringida (con permiso)" }, ...leyendaElegidas],
+          datos: [...datosBase.slice(0, 2),
+            ["Criterio", "Unidades elegidas ∩ NDVI bajo − áreas prohibidas (SIN descontar hierro ni arcilla; restringidas aparte: con permiso)"],
+            ...(pn.unidades?.length ? [["Unidades usadas", pn.unidades.map((u) => u.replace(/^Grupo [^-]+ - /, "")).join(", ")] as [string, string]] : []),
+            ["Filtro (percentil dentro de cada unidad)", `NDVI < ${P(c4.p_ndvi)}`],
+            ["Libre (verde)", fha(pn.libre)], ["En concesión (azul)", fha(pn.negociable)],
+            ["Chacra, poblado, vía (amarillo)", fha(pn.noApto)], ["Derecho extinguido (celeste)", fha(pn.extinguido)],
+            ["Libre con permiso (turquesa)", fha(pn.libreRestr ?? 0)], ["Concesión con permiso (violeta)", fha(pn.negRestr ?? 0)],
+            ["Toma Sentinel-2", toma],
+            ["Distancia a la fábrica", `≈ ${kmFab} km en línea recta`]],
+          fuente: "INGEMMET · Sentinel-2 L2A (ESA Copernicus) · ESA WorldCover" };
       }
       case "ruta": {
         const r = ruta ?? await rutaAuto!();   // sin ruta trazada: se calcula hasta la mejor zona libre

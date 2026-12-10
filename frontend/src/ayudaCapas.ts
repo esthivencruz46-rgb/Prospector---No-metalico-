@@ -76,6 +76,11 @@ export const AYUDA_CAPAS: Record<string, Ayuda> = {
 
 
 
+  s2_prioridad_ndvi: {
+    para: "PRIORIDAD GEOLOGÍA + NDVI = las unidades elegidas en «Unidades en la Prioridad» donde el NDVI es bajo (sin vegetación o escasa, bajo tu corte de NDVI, por percentil DENTRO de cada unidad), SIN descontar hierro ni arcilla, MENOS las áreas prohibidas. Mismos colores que la Prioridad libre: verde libre · azul concesión · turquesa/violeta con permiso · amarillo chacra, poblado, vía o río · celeste extinguido.",
+    uso: "Muestra toda la roca elegida que aflora (sin vegetación), aunque tenga hierro o arcilla: sirve para ver dónde se puede muestrear y comparar con la Prioridad libre (la diferencia es lo que descartan el hierro y la arcilla).",
+    ojo: "No descuenta hierro ni arcilla: no es «roca limpia». Necesita un análisis Sentinel-2 con NDVI (si es antiguo, «Nueva toma»).",
+  },
   s2_ndvi: {
     para: "NDVI = (B8 − B4)/(B8 + B4): cuánta vegetación verde hay. Escala CONTINUA con el 100 % de los píxeles (sin corte ni histograma): pardo = sin vegetación (roca o suelo) → verde oscuro = vegetación densa. El color es la posición del píxel en la cuadrícula (0–100 %).",
     uso: "Lo pardo es donde se ve el terreno: ahí Sentinel-2 puede medir hierro y arcillas. Compárala con el BSI y bájale la transparencia sobre la foto RGB o SWIR.",
@@ -117,7 +122,7 @@ export const AYUDA_CAPAS: Record<string, Ayuda> = {
 export const GUIA_PASOS: { titulo: string; ids: string[] }[] = [
   { titulo: "1 · ¿Dónde hay roca silícea?", ids: ["geo50_si", "geo100_si", "resultados", "geo50"] },
   { titulo: "2 · ¿Se puede pedir?", ids: ["areas_libres", "restringidas", "catastro", "catastro_nm"] },
-  { titulo: "⭐ Resultado", ids: ["s2_prioridad_libre"] },
+  { titulo: "⭐ Resultado", ids: ["s2_prioridad_libre", "s2_prioridad_ndvi"] },
   { titulo: "3 · ¿Se ve limpia? (satélite)", ids: ["s2_ndvi", "s2_bsi", "s2_ferruginosas", "s2_arcillas", "s2_natural", "s2_swir"] },
   { titulo: "📍 Referencia", ids: ["cuadricula", "fabrica"] },
 ];

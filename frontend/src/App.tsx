@@ -80,7 +80,7 @@ const CORTO_TRAMO: Record<TipoTramo, string> = { pista: "pista", trocha: "trocha
 const CAPAS_INICIALES: Record<IdCapa, boolean> = {
   resultados: true, geo50: false, geo100: false, geo50_si: true, geo100_si: false, catastro: false,
   areas_libres: false, catastro_nm: false, restringidas: true, s2_arcillas: false,
-  s2_prioridad_libre: true, s2_natural: false, s2_swir: false, s2_ndvi: false, s2_bsi: false, s2_ferruginosas: false,
+  s2_prioridad_libre: true, s2_prioridad_ndvi: false, s2_natural: false, s2_swir: false, s2_ndvi: false, s2_bsi: false, s2_ferruginosas: false,
   fabrica: true, cuadricula: true,
 };
 
@@ -138,10 +138,12 @@ function leerHistorial(id: string = materiaGuardada()): ResumenCelda[] {
 
 /** Vistas satelitales de la cuadrícula analizada. Colores = backend/sentinel_silice.py (`calcular`). */
 // (24/11/2026, pedido del usuario) fuera: cuarzo ASTER, cocientes, hierro final, férrico y ferroso
-type IdVista = "s2_prioridad_libre" | "s2_arcillas" | "s2_natural" | "s2_swir" | "s2_ndvi" | "s2_bsi" | "s2_ferruginosas";
+type IdVista = "s2_prioridad_libre" | "s2_prioridad_ndvi" | "s2_arcillas" | "s2_natural" | "s2_swir" | "s2_ndvi" | "s2_bsi" | "s2_ferruginosas";
 const VISTAS_S2: { id: IdVista; grupo: "resultado" | "continua" | "indice" | "bandas"; nombre: string; muestra: string; explica: string }[] = [
   { id: "s2_prioridad_libre", grupo: "resultado", nombre: "Prioridad libre", muestra: "linear-gradient(90deg, #16c55e 0 30%, #2563eb 30% 55%, #14b8a6 55% 70%, #a855f7 70% 82%, #facc15 82%)",
     explica: "Zonas A y B que pasan los TRES filtros a la vez (NDVI bajo · anomalía ferruginosa baja · arcilla baja; cortes por percentil en el histograma) − áreas protegidas. Verde = libre · azul = concesión titulada o en trámite · turquesa = libre en área restringida (con permiso) · violeta = concesión en área restringida · amarillo = chacra, poblado, vía o río · celeste = derecho extinguido. Lo prohibido (parque o santuario nacional, arqueológica, defensa) no se pinta." },
+  { id: "s2_prioridad_ndvi", grupo: "resultado", nombre: "Prioridad geología + NDVI", muestra: "linear-gradient(90deg, #16c55e 0 30%, #2563eb 30% 55%, #14b8a6 55% 70%, #a855f7 70% 82%, #facc15 82%)",
+    explica: "Unidades elegidas donde el NDVI es bajo (aflora, sin vegetación), SIN descontar hierro ni arcilla − áreas protegidas. Mismos colores que la Prioridad libre." },
   { id: "s2_ndvi", grupo: "continua", nombre: "NDVI (vegetación)", muestra: "linear-gradient(90deg, #784824, #d6c7a1, #86be5a, #14532d)",
     explica: "NDVI = (B8 − B4)/(B8 + B4), escala continua con el 100 % de los datos: pardo = sin vegetación (roca o suelo) → verde oscuro = vegetación densa." },
   { id: "s2_bsi", grupo: "continua", nombre: "BSI (suelo y roca desnuda)", muestra: "linear-gradient(90deg, #0f3c46, #96967d, #e2d6b4, #fffcf0)",
@@ -1527,6 +1529,31 @@ export default function App() {
     return () => { vigente = false; };
   }, [clavePrioLibre]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // PRIORIDAD GEOLOGÍA + NDVI (pedido del usuario, 10/12/2026: «prioridad solo de geología con NDVI» y en el informe):
+  // las unidades elegidas ∩ NDVI bajo (percentil dentro de cada unidad, con el corte de NDVI del usuario), SIN los
+  // filtros de hierro ni arcilla, − áreas protegidas; mismos colores que la Prioridad libre. Necesita el análisis
+  // recalculable en el navegador (si no, «Nueva toma»); en análisis sin NDVI (formato < 3) sería solo la geología: no se da.
+  const [prioNdvi, setPrioNdvi] = useState<PrioridadLibre | null>(null);
+  const cachePrioNdvi = useRef(new Map<string, PrioridadLibre>());
+  const conNdvi = !!(s2?.disponible && s2.bbox && recalculable(s2) && (s2.datos?.formato ?? 1) >= 3);
+  useEffect(() => {
+    if (!clavePrioLibre || !celdaArea || !conNdvi || !s2) { setPrioNdvi(null); return; }
+    const c = cachePrioNdvi.current.get(clavePrioLibre);
+    if (c) { setPrioNdvi(c); return; }
+    let vigente = true;
+    setPrioNdvi(null);
+    (async () => {
+      const grupos = [...new Set(zonasElegidas.map((a) => a.unidad))].map((nombre) => ({ nombre, zonas: zonasElegidas.filter((a) => a.unidad === nombre) }));
+      const ct = cortesDe(s2) ?? cortesGuardados();
+      // hierro y arcilla «pasan» siempre (corte por encima de P100): solo filtra el NDVI
+      const pu = await siliceLimpiaPorUnidad(s2, { ...ct, p_ferruginosa: 2, arcilla: 2 }, grupos);
+      const x = await componerPrioridadSilice(pu.url, s2.bbox as [number, number, number, number], zonasElegidas, false, zonasElegidas);
+      cachePrioNdvi.current.set(clavePrioLibre, x);
+      if (vigente) setPrioNdvi(x);
+    })().catch(() => { /* queda no disponible */ });
+    return () => { vigente = false; };
+  }, [clavePrioLibre, conNdvi]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // GEOLOGÍA ELEGIDA ∩ ZONAS LIBRES (pedido del usuario, 24/11/2026: lámina aparte de la Prioridad libre, solo con las
   // unidades elegidas y SIN los filtros satelitales): misma lámina de libres, recortada a las zonas de esas unidades
   const [geoLibre, setGeoLibre] = useState<PrioridadLibre | null>(null);
@@ -1599,8 +1626,8 @@ export default function App() {
     }
     // ámbito de los índices: solo las unidades elegidas (por defecto) o toda la cuadrícula
     const capasS2 = { ...s2.capas, ...(indicesPorUnidad && capasUnidadCorte ? capasUnidadCorte : capasCeldaCorte ?? {}) };
-    return { ...s2, capas: prioLibre ? { ...capasS2, prioridad_libre: prioLibre.url } : capasS2 };
-  }, [s2, prioLibre, capasUnidadCorte, capasCeldaCorte, indicesPorUnidad]);
+    return { ...s2, capas: { ...capasS2, ...(prioLibre ? { prioridad_libre: prioLibre.url } : {}), ...(prioNdvi ? { prioridad_ndvi: prioNdvi.url } : {}) } };
+  }, [s2, prioLibre, prioNdvi, capasUnidadCorte, capasCeldaCorte, indicesPorUnidad]);
   // lo mismo para las láminas (sin la Prioridad libre, que va aparte)
   const s2Laminas = useMemo(() => (s2?.disponible && indicesPorUnidad && capasUnidad
     ? { ...s2, capas: { ...s2.capas, ...capasUnidad } } : s2), [s2, capasUnidad, indicesPorUnidad]);
@@ -2570,6 +2597,8 @@ export default function App() {
           })}
           geologiaLibre={geoLibre ? { url: geoLibre.url, bbox: geoLibre.bbox, libre: geoLibre.haLibre, negociable: geoLibre.haNegociable,
             noApto: geoLibre.haNoApto, extinguido: geoLibre.haExtinguido, libreRestr: geoLibre.haLibreRestr, negRestr: geoLibre.haNegRestr, sinSatelite: true, unidades: [...unidadesPrio] } : null}
+          prioridadNdvi={prioNdvi ? { url: prioNdvi.url, bbox: prioNdvi.bbox, libre: prioNdvi.haLibre, negociable: prioNdvi.haNegociable,
+            noApto: prioNdvi.haNoApto, extinguido: prioNdvi.haExtinguido, libreRestr: prioNdvi.haLibreRestr, negRestr: prioNdvi.haNegRestr, sinSatelite: false, unidades: [...unidadesPrio] } : null}
           prioridadLibre={prioLibre ? { url: prioLibre.url, bbox: prioLibre.bbox, libre: prioLibre.haLibre, negociable: prioLibre.haNegociable,
             noApto: prioLibre.haNoApto, extinguido: prioLibre.haExtinguido, libreRestr: prioLibre.haLibreRestr, negRestr: prioLibre.haNegRestr, sinSatelite: prioLibre.sinSatelite, unidades: [...unidadesPrio] } : null}
           ruta={(() => {
@@ -2965,6 +2994,20 @@ export default function App() {
               </div>
               {capas.s2_prioridad_libre && deslizador("s2_prioridad_libre")}
               {bloqueAyuda("s2_prioridad_libre")}
+              {hayVista("s2_prioridad_ndvi") && (
+                <>
+                  <div className="fila-capa">
+                    <label className={capas.s2_prioridad_ndvi ? "radio on" : "radio"}>
+                      <input type="checkbox" checked={!!capas.s2_prioridad_ndvi} onChange={() => alternarVista("s2_prioridad_ndvi")} />
+                      <i className="muestra" style={{ background: VISTAS_S2[1].muestra }} />
+                      <span><b>Prioridad geología + NDVI</b><small>la roca elegida que aflora, sin descontar hierro ni arcilla</small></span>
+                    </label>
+                    {botonAyuda("s2_prioridad_ndvi")}
+                  </div>
+                  {capas.s2_prioridad_ndvi && deslizador("s2_prioridad_ndvi")}
+                  {bloqueAyuda("s2_prioridad_ndvi")}
+                </>
+              )}
             </div>
           )}
 
@@ -3417,6 +3460,14 @@ export default function App() {
                         {" "}Carta {res.escala_usada === "100K" ? "1:100 000" : "1:50 000"}; solo las unidades marcadas arriba.
                         {(lr >= 0.5 || nr >= 0.5) && <> <b>Con permiso</b> = dentro de un área restringida (ANP de uso directo, amortiguamiento, propuesta de ANP, faja marginal, concesión forestal…): se puede pedir o negociar, pero operar requiere la opinión o autorización de SERNANP, ANA, SERFOR u otra autoridad. Lo prohibido (parque o santuario nacional, arqueológica, defensa) queda fuera.</>}
                       </small>
+                      {prioNdvi && (
+                        <div className="prio-ndvi">
+                          <span><b className="eti">Geología + NDVI</b><small>sin descontar hierro ni arcilla</small></span>
+                          <span className="cifra-prio"><b>{Math.round(prioNdvi.haLibre).toLocaleString("es-PE")}</b><small>ha libres · {Math.round(prioNdvi.haNegociable).toLocaleString("es-PE")} en concesión</small></span>
+                          <button className={capas.s2_prioridad_ndvi ? "btn-libres on" : "btn-libres"} onClick={() => alternarVista("s2_prioridad_ndvi")}>
+                            {capas.s2_prioridad_ndvi ? "Ocultar" : "Ver en el mapa"}</button>
+                        </div>
+                      )}
                       {s2?.disponible && (s2.pct_area_valida ?? 100) < 30 && (
                         <small className="nota alerta"><Leaf size={12} /> Sentinel-2 solo ve el <b>{s2.pct_area_valida} %</b> de la cuadrícula (vegetación, nubes o agua):
                           lo que no se ve (vegetación densa, nubes, agua) no entra en la Prioridad libre.</small>
