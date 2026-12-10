@@ -1,0 +1,73 @@
+"""Dolomita y feldespatos (09/12/2026): lectura de la carta, citas de boletines y ranking por materia prima."""
+from fastapi.testclient import TestClient
+
+import lectura_materias as L
+import main
+
+
+def test_lectura_dolomita():
+    r = L.leer("dolomita", {"LITO1": "Dolomías", "DESCRIP": "dolomías beige en bancos masivos"})
+    assert r["nivel"] == "alta" and "color claro" in r["favor"]
+    # mármol nombrado nunca baja de «baja» aunque lo acompañen otras rocas (lo vio el laboratorio del usuario)
+    r = L.leer("dolomita", {"DESCRIP": "gneis, esquistos y filitas con mármoles, chert y lutitas ferruginosas"})
+    assert r["nivel"] == "baja"
+    # roca principal volcánica: sin piso
+    r = L.leer("dolomita", {"LITO1": "Andesita", "DESCRIP": "andesitas con niveles de mármol y tobas"})
+    assert r["nivel"] == "no"
+    assert L.leer("dolomita", {"DESCRIP": "areniscas cuarzosas blancas"}) is None
+
+
+def test_lectura_feldespatos():
+    assert L.leer("feldespato_k", {"DESCRIP": "sienita rosada leucócrata con ortosa"})["nivel"] == "alta"
+    gd = L.leer("feldespato_k", {"LITO1": "Granodiorita", "DESCRIP": "granodiorita con biotita y hornblenda, diques de aplita"})
+    assert gd and gd["nivel"] in ("baja", "no") and any("máficos" in c for c in gd["contra"])
+    assert L.leer("feldespato_na", {"DESCRIP": "sienita nefelínica leucócrata"})["nivel"] == "alta"
+    assert L.leer("feldespato_k", {"DESCRIP": "sienita nefelínica"}) is None      # va a la lectura sódica
+
+
+def test_clave_unidad_y_prefijo():
+    assert L.clave_unidad("Súper Unidad Tiabaya") == "tiabaya"
+    assert L.clave_unidad("Batolito de la Costa - Super Unidad Humaya - monzogranito") == "humaya"
+    assert L.clave_unidad("Grupo Pucará - Formación Chambará - Miembro superior") == "chambara"
+    assert L.clave_unidad("Sin denominación") is None and L.clave_unidad("Batolito de la Costa") is None
+    assert L.exige_prefijo("linga") and L.exige_prefijo("san juan") and not L.exige_prefijo("chambara")
+
+
+def test_cita_de_boletin_descarta_tablas_y_metalicos():
+    tabla = "(Zn), (Cu) gn,cp py,cz Calizas, dolomitas Formación Chambará Ts 212 23-k 8 750 644 359 257 Hidrotermal Ag, Pb, Zn"
+    assert L.aptitud_boletin("dolomita", tabla)["roca"] is None
+    buena = ("La Formación Chambará está conformada en su base por dolomías beige a gris claro en bancos masivos de "
+             "hasta dos metros, con escasos niveles de calizas micríticas")
+    r = L.aptitud_boletin("dolomita", buena)
+    assert r["nivel"] in ("alta", "media") and r["roca"]
+
+
+def test_quimica_texto():
+    q = L.quimica_texto("dolomita", "muestra: cao 30,5 mgo 20,1 fe2o3 0,12 sio2 1,2")
+    assert q == [{"CaO": 30.5, "MgO": 20.1, "Fe2O3": 0.12, "SiO2": 1.2}]
+    assert L.quimica_texto("feldespato_k", "mgo 20,1 fe2o3 0,12") == []
+
+
+def test_api_ranking_materia():
+    c = TestClient(main.app)
+    r = c.get("/ranking/materia/dolomita")
+    if r.status_code == 404:          # sin datos/censo_materias.json en este equipo
+        return
+    d = r.json()
+    assert d["nombre"].startswith("Dolomita") and d["filas"]
+    f = d["filas"][0]
+    assert f["prioridad"] == 1 and {"codigo", "mejor", "quimica", "boletin", "libre", "motivo"} <= set(f)
+    prios = [x["prioridad"] for x in d["filas"]]
+    assert prios == sorted(prios)
+    assert c.get("/ranking/materia/no_existe").status_code == 404
+
+
+def test_api_ranking_materia_celda():
+    c = TestClient(main.app)
+    r = c.get("/ranking/materia/dolomita")
+    if r.status_code == 404:
+        return
+    cod = r.json()["filas"][0]["codigo"]
+    f = c.get(f"/ranking/materia/dolomita/celda/{cod}").json()
+    assert f["codigo"] == cod and f["puesto"] == 1 and f["total"] > 1
+    assert c.get("/ranking/materia/dolomita/celda/99z9-NO").status_code == 404

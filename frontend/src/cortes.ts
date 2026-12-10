@@ -21,7 +21,19 @@ import type { Afloramiento, ResultadoSentinel } from "./api";
 /** percentiles 0–1 (= backend CORTES) */
 export interface Cortes { p_ferruginosa: number; arcilla: number; p_ndvi: number }
 export const CORTES_DEFECTO: Cortes = { p_ferruginosa: 0.3, arcilla: 0.3, p_ndvi: 0.57 };
-const CLAVE = "prospector-rmi:cortes";
+/** CORTES POR MATERIA PRIMA (09/12/2026): el hierro (anomalía ferruginosa) y la vegetación se cortan igual para
+ *  todas; la ARCILLA (B11/B12) no sirve para la DOLOMITA: los carbonatos absorben cerca de 2,33 µm, en el borde de
+ *  B12, y también suben B11/B12, así que con el corte de la sílice se descartaría justo la roca buena → arcilla P100
+ *  (sin filtro). Feldespatos: igual que la sílice (la caolinización también sube B11/B12 y les quita álcalis). */
+const DEFECTO_MATERIA: Record<string, Partial<Cortes>> = { dolomita: { arcilla: 1 } };
+let materia = "arena_silicea";
+let CLAVE = "prospector-rmi:cortes";
+/** App la llama al cambiar la materia prima: cada una guarda su preferencia de cortes. */
+export function usarMateriaCortes(id: string) {
+  materia = id;
+  CLAVE = id === "arena_silicea" ? "prospector-rmi:cortes" : `prospector-rmi:cortes:${id}`;
+}
+export const cortesDefecto = (): Cortes => ({ ...CORTES_DEFECTO, ...(DEFECTO_MATERIA[materia] ?? {}) });
 const CLAVES = ["p_ferruginosa", "arcilla", "p_ndvi"] as const;
 const val = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1 ? v : d);
 
@@ -34,8 +46,8 @@ const limpiar = (x: Partial<Cortes> | null | undefined): Cortes => ({
 export function cortesGuardados(): Cortes {
   try {
     const x = JSON.parse(localStorage.getItem(CLAVE) || "{}") as Partial<Cortes>;
-    return typeof x.p_ndvi === "number" ? limpiar(x) : CORTES_DEFECTO;
-  } catch { return CORTES_DEFECTO; }
+    return typeof x.p_ndvi === "number" ? limpiar(x) : cortesDefecto();
+  } catch { return cortesDefecto(); }
 }
 export function guardarCortes(c: Cortes) {
   try { localStorage.setItem(CLAVE, JSON.stringify(limpiar(c))); } catch { /* sin almacenamiento */ }

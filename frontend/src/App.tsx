@@ -14,9 +14,10 @@ import { aptitudVidrio, NIVEL_TEXTO, type AptitudVidrio } from "./vidrio";
 import { fechaGeologiaLocal, revisarConexion } from "./geologiaLocal";
 import ExportarSIG from "./ExportarSIG";
 import CortesS2, { type CapaCorte, type FocoCorte } from "./CortesS2";
-import { aplicarCortes, capasConCorte, conNdviBsi, siliceLimpiaPorUnidad, type ResultadoUnidad, cortesDe, cortesGuardados, guardarCortes, mismosCortes, recalculable, sinCapasViejas } from "./cortes";
+import { aplicarCortes, usarMateriaCortes, capasConCorte, conNdviBsi, siliceLimpiaPorUnidad, type ResultadoUnidad, cortesDe, cortesGuardados, guardarCortes, mismosCortes, recalculable, sinCapasViejas } from "./cortes";
 import PanelPetitorio, { usePetitorio } from "./Petitorio";
 import Ranking, { type CeldaCalor } from "./Ranking";
+import RankingMateria, { MATERIAS_CON_RANKING, MateriaCelda } from "./RankingMateria";
 import Biblioteca from "./Biblioteca";
 import Supermaduras, { SupermadurasCelda } from "./Supermaduras";
 import BoletinesCelda, { type PuntoBoletin } from "./BoletinesCelda";
@@ -109,6 +110,7 @@ function leerBarrido(id: string): { celdas: Celda[]; res: Record<string, FilaBar
   } catch { return { celdas: [], res: {} }; }
 }
 usarMateria(materiaGuardada());
+usarMateriaCortes(materiaGuardada());
 
 /** Resumen de una cuadrícula ya analizada (se guarda en el navegador). */
 interface ResumenCelda {
@@ -361,6 +363,7 @@ export default function App() {
   const [materiaId, setMateriaId] = useState<string>(materiaGuardada);
   const materiaSel: Material = materiales.find((x) => x.id === materiaId) ?? materiales.find((x) => x.id === SILICE) ?? materiales[0];
   const esSilice = materiaSel.id === SILICE;
+  const conLectura = MATERIAS_CON_RANKING.includes(materiaSel.id);   // dolomita / feldespatos: lectura de aptitud del backend
   const [verMaterias, setVerMaterias] = useState(false);
   const [verLaminas, setVerLaminas] = useState<false | "laminas" | "informe">(false);
   const [verSIG, setVerSIG] = useState(false);
@@ -1235,6 +1238,7 @@ export default function App() {
   function cambiarMateria(id: string) {
     if (id === materiaId) return;
     usarMateria(id);
+    usarMateriaCortes(id);
     try { localStorage.setItem(CLAVE_MATERIA, id); } catch { /* sin almacenamiento */ }
     setMateriaId(id);
     cacheCeldas.current.clear();
@@ -1612,8 +1616,17 @@ export default function App() {
   const afloramientosMapa = useMemo(() => (res && !res.soloSatelite
     ? afloramientosVisibles.filter((a) => unidadesPrio.has(a.unidad)) : afloramientosVisibles), [res, afloramientosVisibles, unidadesPrio]);
 
-  const vidrioPorId = useMemo(() => Object.fromEntries((res?.afloramientos ?? []).map((a) =>
-    [a.id, aptitudVidrio(a.descripcion, a.litologia, a.roca_dominante)])) as Record<string, AptitudVidrio>, [res]);
+  // aptitud para vidrio de cada zona: sílice = vidrio.ts; dolomita/feldespatos = lectura del backend
+  // (lectura_materias.py); otras materias primas (o análisis guardados antes del 09/12/2026) = sin lectura
+  const vidrioPorId = useMemo(() => Object.fromEntries((res?.afloramientos ?? []).flatMap((a) => {
+    if (!res || res.material === SILICE) return [[a.id, aptitudVidrio(a.descripcion, a.litologia, a.roca_dominante)]];
+    if (a.lectura === undefined) return [];
+    const L = a.lectura;
+    // la carta no nombra la roca (p. ej. Chambará = «calizas grises» en 23k2-NE, con dolomía «casi apta» medida):
+    // NO se oculta; queda en «baja» para verificar con química
+    return [[a.id, { puntaje: L?.p ?? 0, nivel: L?.nivel ?? "baja", roca: L?.roca ?? null, tramos: [], a_favor: ["", ...(L?.favor ?? [])],
+      en_contra: L ? L.contra : ["la carta no nombra la roca de interés: verificar con análisis químico"], estratos: [], espesor: null } satisfies AptitudVidrio]];
+  })) as Record<string, AptitudVidrio>, [res]);
   const nNoAptas = afloramientosVisibles.filter((a) => vidrioPorId[a.id]?.nivel === "no").length;
   // para el mapa: aptitud de cada zona (resalta las aptas) y la zona elegida en la lista
   const nivelesVidrio = useMemo(() => Object.fromEntries(Object.entries(vidrioPorId).map(([k, v]) => [k, v.nivel])), [vidrioPorId]);
@@ -1651,8 +1664,9 @@ export default function App() {
       // aptitud de la descripción (alta → no); a igualdad de nivel, el puntaje y luego las ha libres
       const R = { alta: 0, media: 1, baja: 2, no: 3 };
       const libre = (a: Afloramiento) => prioLibre?.porZona[a.id]?.haLibre ?? 0;
-      lista.sort((a, b) => R[vidrioPorId[a.id].nivel] - R[vidrioPorId[b.id].nivel]
-        || vidrioPorId[b.id].puntaje - vidrioPorId[a.id].puntaje || libre(b) - libre(a) || b.area_ha - a.area_ha);
+      const nv = (a: Afloramiento) => R[vidrioPorId[a.id]?.nivel ?? "baja"];
+      const pt = (a: Afloramiento) => vidrioPorId[a.id]?.puntaje ?? 0;
+      lista.sort((a, b) => nv(a) - nv(b) || pt(b) - pt(a) || libre(b) - libre(a) || b.area_ha - a.area_ha);
     } else if (orden === "distancia") {
       const d = (a: Afloramiento) => distanciaKm(fabrica[0], fabrica[1], a.centro[1], a.centro[0]);
       lista.sort((a, b) => d(a) - d(b));
@@ -2036,7 +2050,7 @@ export default function App() {
         sentinel={s2Mapa}
         opacidades={opac}
         statsPorId={statsPorId}
-        vidrio={esSilice ? nivelesVidrio : undefined}
+        vidrio={esSilice || conLectura ? nivelesVidrio : undefined}
         zonaSel={zonaSel}
         zonasSoloBorde={vistasActivas.some((v) => v.id === "s2_ndvi" || v.id === "s2_bsi" || v.id === "s2_ferruginosas" || v.id === "s2_arcillas")}
         capas={capas}
@@ -2595,17 +2609,20 @@ export default function App() {
           }} />
       )}
 
-      {verRanking && (
-        <Ranking onCerrar={() => setVerRanking(false)} onMapa={setRankingMapa}
-          onIr={(codigo) => {
-            const c = celda25(codigo);
-            if (!c) return;
-            setResaltado(null);
-            mapaRef.current?.encuadrar(celdaComoPoligono(c));
-            setCeldaSel(c);
-            if (tactil) setVerRanking(false);
-          }} />
-      )}
+      {verRanking && (() => {
+        const irRanking = (codigo: string) => {
+          const c = celda25(codigo);
+          if (!c) return;
+          setResaltado(null);
+          mapaRef.current?.encuadrar(celdaComoPoligono(c));
+          setCeldaSel(c);
+          if (tactil) setVerRanking(false);
+        };
+        // dolomita / feldespatos: ranking propio (carta 1:50 000 + boletines + química + catastro)
+        return MATERIAS_CON_RANKING.includes(materiaId)
+          ? <RankingMateria material={materiaId} onCerrar={() => setVerRanking(false)} onMapa={setRankingMapa} onIr={irRanking} />
+          : <Ranking onCerrar={() => setVerRanking(false)} onMapa={setRankingMapa} onIr={irRanking} />;
+      })()}
 
       {verBiblio && <Biblioteca onCerrar={() => setVerBiblio(false)} />}
       {verConc && (
@@ -3213,7 +3230,11 @@ export default function App() {
                 </button>
               </div>
             )}
-            {celdaArea && (
+            {celdaArea && conLectura && (
+              <MateriaCelda material={materiaSel.id} codigo={celdaArea.codigo}
+                onRanking={() => { setVerRanking(true); setVerSuper(false); setVerBarrido(false); setVerPetitorio(false); setVerCapas(false); }} />
+            )}
+            {celdaArea && esSilice && (
               <SupermadurasCelda codigo={celdaArea.codigo}
                 onAbrir={(u) => { setSuperUnidad(u); setVerSuper(true); setVerRanking(false); setVerBarrido(false); setVerPetitorio(false); setVerCapas(false); }} />
             )}
@@ -3310,7 +3331,7 @@ export default function App() {
                   const uds = new Map<string, { clase: "A" | "B" | "C"; ha: number; nivel: AptitudVidrio["nivel"] }>();
                   for (const a of zonasPrio) {
                     const u = uds.get(a.unidad);
-                    const nv = vidrioPorId[a.id]?.nivel ?? "no";
+                    const nv = vidrioPorId[a.id]?.nivel ?? (res.material === SILICE ? "no" : "baja");
                     if (!u) uds.set(a.unidad, { clase: a.clase, ha: a.area_ha, nivel: nv });
                     else { u.ha += a.area_ha; if (a.clase < u.clase) u.clase = a.clase; if (R[nv] < R[u.nivel]) u.nivel = nv; }
                   }
@@ -3344,7 +3365,7 @@ export default function App() {
                       </div>
                       <div className="up-atajos">
                         <button className="enlace" onClick={() => elegirUnidades(null)}>A y B</button>
-                        {esSilice && aptas.length > 0 && <button className="enlace" onClick={() => elegirUnidades(aptas)}>Solo aptas para vidrio</button>}
+                        {(esSilice || conLectura) && aptas.length > 0 && <button className="enlace" onClick={() => elegirUnidades(aptas)}>Solo aptas para vidrio</button>}
                         <button className="enlace" onClick={() => elegirUnidades(lista.map(([n]) => n))}>Todas</button>
                         <button className="enlace" onClick={() => elegirUnidades([])}>Ninguna</button>
                       </div>
@@ -3572,7 +3593,7 @@ export default function App() {
                 {nNoAptas > 0 && (
                   <p className="nota no-aptas">{verNoAptas
                     ? <>Se muestran también {nNoAptas} zona{nNoAptas > 1 ? "s" : ""} no apta{nNoAptas > 1 ? "s" : ""} para vidrio. <button className="enlace" onClick={() => setVerNoAptas(false)}>Ocultarlas</button></>
-                    : <>{nNoAptas} zona{nNoAptas > 1 ? "s" : ""} no apta{nNoAptas > 1 ? "s" : ""} para vidrio por su descripción (limolitas, lutitas, calizas o rocas con hierro como roca principal) oculta{nNoAptas > 1 ? "s" : ""}. <button className="enlace" onClick={() => setVerNoAptas(true)}>Ver</button></>}
+                    : <>{nNoAptas} zona{nNoAptas > 1 ? "s" : ""} no apta{nNoAptas > 1 ? "s" : ""} para vidrio por su descripción ({esSilice ? "limolitas, lutitas, calizas o rocas con hierro como roca principal" : "la roca de interés no aparece o la malogran volcánicas, máficos o hierro"}) oculta{nNoAptas > 1 ? "s" : ""}. <button className="enlace" onClick={() => setVerNoAptas(true)}>Ver</button></>}
                   </p>
                 )}
                 {afloramientosOrdenados.map((a) => {

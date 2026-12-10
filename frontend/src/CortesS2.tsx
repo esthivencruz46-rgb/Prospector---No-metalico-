@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Eye, Layers, RotateCcw, SlidersHorizontal, X } from "lucide-react";
 import type { HistogramaS2, ResultadoSentinel } from "./api";
-import { CLASES_COLOR, CORTES_DEFECTO, RAMPA_BSI, RAMPA_NDVI, colorRampa, aplicarCortes, conNdviBsi, cortesDe, cortesGuardados, recalculable, recalcular, type Cortes, type Recalculo } from "./cortes";
+import { CLASES_COLOR, cortesDefecto, RAMPA_BSI, RAMPA_NDVI, colorRampa, aplicarCortes, conNdviBsi, cortesDe, cortesGuardados, recalculable, recalcular, type Cortes, type Recalculo } from "./cortes";
 
 type Clave = keyof Cortes;
 /** índice que se ajusta y capa del mapa que lo muestra */
@@ -198,7 +198,7 @@ export default function CortesS2({ s2, haCelda, onVista, onListo, onCerrar, foco
       </div>
       {error && <p className="error-mp">{error}</p>}
       <div className="botones-corte">
-        <button onClick={() => setC(CORTES_DEFECTO)} disabled={ocupado} title="NDVI < P57 · ferruginosa < P30 · arcillas < P30"><RotateCcw size={14} /> Por defecto</button>
+        <button onClick={() => setC(cortesDefecto())} disabled={ocupado} title={cortesDefecto().arcilla >= 1 ? "NDVI < P57 · ferruginosa < P30 · arcillas sin filtro (carbonatos)" : "NDVI < P57 · ferruginosa < P30 · arcillas < P30"}><RotateCcw size={14} /> Por defecto</button>
         <button onClick={cancelar} disabled={ocupado}>Cancelar</button>
         <button className="primario" onClick={listo} disabled={ocupado}><Check size={15} /> {ocupado ? "Aplicando…" : "Listo"}</button>
       </div>

@@ -1338,3 +1338,19 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
   display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; border-radius: 6px;
   background: var(--sup-2, #111a24); border: 1px solid #f59e0b; color: var(--texto, #e2e8f0); max-width: calc(100vw - 32px); }
 .aviso-sin-internet button { font-size: 12px; padding: 2px 8px; border: 1px solid var(--linea, #334155); background: transparent; color: inherit; border-radius: 4px; }
+
+/* RANKING POR MATERIA PRIMA (dolomita, feldespatos; RankingMateria.tsx) */
+.lista-desc .favor-mt { color: #86efac; }
+.quim-mt { display: flex; flex-direction: column; gap: 2px; margin-top: 3px; font-family: var(--mono); font-size: 10.5px; }
+.quim-mt .qrk { color: #94a3b8; }
+.quim-mt .qrk.buena { color: #22c55e; }
+.quim-mt .qrk.regular { color: #f59e0b; }
+.otras-mt { display: block; margin-top: 2px; color: var(--tenue, #94a3b8); }
+.materia-celda { margin-top: 8px; }
+.materia-celda { padding: 7px 9px; border: 1px solid var(--linea, #1e293b); border-left: 3px solid var(--cobre, #c08a4a); border-radius: 8px; }
+.materia-celda summary b { font-size: 12.5px; }
+.materia-celda summary .p1 { color: #38bdf8; } .materia-celda summary .p2 { color: #7dd3fc; } .materia-celda summary .p3 { color: #94a3b8; }
+.materia-celda a { color: var(--acento, #5aa9e6); }
+.materia-celda summary .qrk.buena { color: #22c55e; } .materia-celda summary .qrk.regular { color: #f59e0b; }
+.materia-celda .motivo-mt, .materia-celda .cita-rk { display: block; margin-top: 4px; line-height: 1.4; }
+.materia-celda .enlace { margin-top: 6px; }

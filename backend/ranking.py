@@ -334,3 +334,54 @@ def resumen() -> dict:
             "km2_total": round(sum(f["km2"] for f in fs)),
             "grupos": {f"{c}_{'selva' if s else 'sin_selva'}": sum(1 for f in fs if f["carta"] == c and f["selva"] == s)
                        for c in ("50K", "100K") for s in (False, True)}}
+
+
+# ---- RANKING POR MATERIA PRIMA (09/12/2026): dolomita (con mármol), feldespato potásico y sódico.
+# datos/censo_materias.json (scripts/censo_materias.py): carta 1:50 000 (1:100 000 solo sin 1:50 000) leída con
+# lectura_materias + evidencia de los boletines + química a ≤ 10 km + catastro en vivo de las P1/P2 y las ≤ 150 km.
+_cache_mat: dict = {"mtime": None, "datos": None}
+
+
+def materias_disponibles() -> list[str]:
+    d = _censo_materias()
+    return list((d.get("materias") or {}).keys())
+
+
+def _censo_materias() -> dict:
+    ruta = os.path.join(DATOS, "censo_materias.json")
+    try:
+        m = os.path.getmtime(ruta)
+    except OSError:
+        return {}
+    if _cache_mat["mtime"] != m:
+        with open(ruta, encoding="utf-8") as fh:
+            _cache_mat.update(datos=json.load(fh), mtime=m)
+    return _cache_mat["datos"]
+
+
+def materia(material: str) -> dict | None:
+    """Filas del ranking de una materia prima con la evidencia de los boletines ya resuelta (sin geometrías)."""
+    d = _censo_materias()
+    m = (d.get("materias") or {}).get(material)
+    if not m:
+        return None
+    ev = d.get("evidencias") or {}
+    filas = []
+    for f in m["filas"]:
+        e = ev.get(f.get("evid")) if f.get("evid") else None
+        bol = None
+        if e:
+            es = e.get("estratigrafia") or {}
+            bol = {"n_paginas": e.get("n_paginas"), "niveles": e.get("niveles"), "cita": e.get("cita"),
+                   "boletines": e.get("boletines"), "quimica": (e.get("quimica") or [])[:3],
+                   "espesor": (es.get("espesor") or [])[:2], "contacto": (es.get("contacto") or [])[:1]}
+        filas.append({**{k: v for k, v in f.items() if k != "evid"}, "boletin": bol})
+    return {"material": material, "nombre": m["nombre"], "actualizado": d.get("actualizado"), "filas": filas}
+
+
+def materia_celda(material: str, codigo: str) -> dict | None:
+    """Fila del ranking de esa materia prima para una cuadrícula (hoja de resultados de la app) o None."""
+    r = materia(material)
+    if not r:
+        return None
+    return next(({**f, "total": len(r["filas"])} for f in r["filas"] if f["codigo"] == codigo), None)

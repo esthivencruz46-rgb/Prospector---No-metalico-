@@ -132,6 +132,8 @@ export interface Afloramiento {
   negociable_pct?: number | null;       // % de la zona sobre concesión titulada / en trámite, apta (negociable)
   concesiones?: ConcesionEnZona[];      // derechos mineros que tocan la zona
   peso_geo?: number;                    // peso geológico (A 1 · B 0,7 · C 0,4): ≥ 0,6 entra en la Prioridad libre
+  /** dolomita / feldespatos (backend lectura_materias): aptitud para vidrio leída de la descripción; null = no nombra la roca */
+  lectura?: { p: number; nivel: "alta" | "media" | "baja" | "no"; roca: string; favor: string[]; contra: string[] } | null;
 
   litologia: string;
   descripcion: string;

@@ -62,7 +62,23 @@ def coberturas() -> dict[str, list]:
                     out.setdefault(cod, []).append(shape({"type": "Polygon", "coordinates": g["rings"]}).buffer(0))
                 except Exception:  # noqa: BLE001
                     pass
+    # boletines regionales de rocas industriales que SERV_BOLETINES no trae: su departamento; el compendio, todo el Perú
+    try:
+        deps = json.loads((AQUI / "datos" / "limites" / "PER_ADM1.geojson").read_text(encoding="utf-8"))["features"]
+        for cod, nombres in COBERTURA_DEPARTAMENTO.items():
+            if cod in out:
+                continue
+            polys = [shape(f["geometry"]).buffer(0) for f in deps
+                     if nombres == "*" or plano(f["properties"].get("shapeName", "")) in nombres]
+            if polys:
+                out[cod] = polys
+    except (OSError, ValueError, KeyError):
+        pass
     return out
+
+
+COBERTURA_DEPARTAMENTO = {"37-B": {"la libertad"}, "38-B": {"huanuco"}, "50-B": {"junin"}, "52-B": {"pasco"},
+                          "65-B": {"junin"}, "19-B": "*"}
 
 
 _RE_SIO2 = re.compile(r"sio2\s*[:=(%)]*\s*(\d{2}[.,]\d{1,3})")
@@ -129,12 +145,18 @@ def _limpia(t: str) -> str:
     return t[:420]
 
 
-def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str]) -> dict | None:
+def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str], calificar=None, quimica_fn=None,
+              prefijo: str | None = None, exige: bool | None = None) -> dict | None:
+    """Por defecto para vidrio con arena silícea (vidrio_desc.aptitud, SiO2). Otras materias primas pasan su
+    «calificar(texto) → {nivel, puntaje, roca, a_favor, en_contra}», su «quimica_fn(texto_plano) → [dict]» y su
+    prefijo/exigencia (lectura_materias)."""
     if not boletines:
         return None
-    patron_pref = re.compile(PREFIJO + r"\s+(?:de\s+)?" + re.escape(clave) + r"\b")
+    calificar = calificar or vidrio_desc.aptitud
+    quimica_fn = quimica_fn or quimica
+    patron_pref = re.compile((prefijo or PREFIJO) + r"\s+(?:de\s+)?" + re.escape(clave) + r"\b")
     patron = re.compile(r"\b" + re.escape(clave) + r"\b")
-    exige_prefijo = len(clave) < 6 or " " not in clave and clave in vidrio_desc.plano(
+    exige_prefijo = exige if exige is not None else len(clave) < 6 or " " not in clave and clave in vidrio_desc.plano(
         "inca santa chonta muni ene puente labra oriente ambo tarma salinas sandia murco chambira mainique oyon")
     marcas = ",".join("?" * len(boletines))
     filas = c.execute(f"SELECT p.archivo, p.pagina, p.texto, p.origen, b.codigo FROM (SELECT archivo, pagina, texto, origen "
@@ -154,7 +176,7 @@ def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str]) -> dict |
         for m in patron.finditer(tp):
             ini, fin = _ventana(tp, m, clave)
             ventana = texto[ini:fin]
-            r = vidrio_desc.aptitud(ventana)
+            r = calificar(ventana)
             de_ocr = ini_ocr is not None and m.start() >= ini_ocr
             clave_r = (vidrio_desc.ORDEN_NIVEL[r["nivel"]], -r["puntaje"])
             if r["roca"]:
@@ -189,13 +211,13 @@ def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str]) -> dict |
                                          "ocr": ini_ocr is not None and aa >= ini_ocr})
                     break
             # química solo CERCA de la mención (±1 500 caracteres): una tabla de la página puede ser de otra unidad
-            for q in quimica(tp[max(0, m.start() - 1500): m.end() + 1500]):
+            for q in quimica_fn(tp[max(0, m.start() - 1500): m.end() + 1500]):
                 quim.append({**q, "codigo": cod, "archivo": archivo, "pagina": pag, "ocr": origen != "texto"})
     if not paginas:
         return None
     vistos, qu = set(), []
-    for q in sorted(quim, key=lambda q: -q["SiO2"]):
-        k = (q["SiO2"], q["codigo"], q["pagina"])
+    for q in sorted(quim, key=lambda q: -q.get("SiO2", q.get("MgO", q.get("K2O", q.get("Na2O", 0)))) or 0):
+        k = (tuple(sorted((a, v) for a, v in q.items() if a not in ("codigo", "archivo", "pagina", "ocr"))), q["codigo"], q["pagina"])
         if k not in vistos:
             vistos.add(k)
             qu.append(q)

@@ -38,6 +38,8 @@ from shapely.validation import make_valid
 
 import re
 
+import lectura_materias
+
 from materiales import FORMACIONES, MATERIALES, clasificar, formaciones_de
 
 BASE = os.environ.get("GEOCATMIN_BASE", "https://geocatmin.ingemmet.gob.pe/arcgis/rest/services")
@@ -398,6 +400,8 @@ def buscar_geologia(material: str, pol: Polygon, escala: str) -> dict:
             "area_ha": round(ha, 1), "partes": len(getattr(g, "geoms", [g])),
             "centro": [round(c.x, 6), round(c.y, 6)],
             "geometria": _geojson(g),
+            # dolomita / feldespatos: lectura de la descripción para vidrio (lectura_materias; la sílice usa vidrio.ts)
+            "lectura": lectura_materias.leer(material, a) if material in lectura_materias.LECTURAS else None,
         })
     afl.sort(key=lambda x: ({"A": 0, "B": 1, "C": 2}[x["clase"]], -x["area_ha"]))
     for i, x in enumerate(afl, 1):

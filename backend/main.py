@@ -38,6 +38,7 @@ _cargar_env_local()
 
 from fastapi import FastAPI, HTTPException, Response  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field
 
 import barrido
@@ -54,6 +55,8 @@ import sentinel_silice
 from materiales import filtro_texto, formaciones_publicas, lista_publica
 
 app = FastAPI(title="Prospector RMI API", version="1.0.0")
+# rankings y censos (~1 MB de JSON) viajan comprimidos: en el celular baja ~6 veces menos
+app.add_middleware(GZipMiddleware, minimum_size=20_000)
 
 origenes = [
     "http://127.0.0.1:5173",
@@ -255,6 +258,27 @@ def ranking_nacional():
     """Ranking nacional de cuadrículas con geología A/B libre y utilizable (censos guardados; sin GEOCATMIN)."""
     import ranking
     return {**ranking.resumen(), "filas": ranking.filas(), "vidrio": ranking.vidrio(), "descripcion": ranking.descripcion()}
+
+
+@app.get("/ranking/materia/{material}")
+def ranking_materia(material: str):
+    """Ranking de una materia prima distinta de la sílice (dolomita, feldespato_k, feldespato_na): carta 1:50 000,
+    boletines, química cercana y catastro (datos/censo_materias.json; sin GEOCATMIN)."""
+    import ranking
+    r = ranking.materia(material)
+    if r is None:
+        raise HTTPException(404, f"Sin ranking para «{material}» (hay: {', '.join(ranking.materias_disponibles())})")
+    return r
+
+
+@app.get("/ranking/materia/{material}/celda/{codigo}")
+def ranking_materia_celda(material: str, codigo: str):
+    """Lo que sabe el ranking de la materia prima de UNA cuadrícula (prioridad, química cercana, boletines, catastro)."""
+    import ranking
+    f = ranking.materia_celda(material, codigo)
+    if f is None:
+        raise HTTPException(404, "La cuadrícula no está en el ranking de esa materia prima")
+    return f
 
 
 @app.get("/supermaduras")

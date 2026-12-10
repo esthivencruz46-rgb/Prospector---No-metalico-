@@ -1,0 +1,242 @@
+// RANKING POR MATERIA PRIMA (09/12/2026): dolomita (con mármol), feldespato potásico y feldespato sódico.
+// GET /ranking/materia/{id} (backend ranking.materia ← datos/censo_materias.json): por cuadrícula 1:25 000, la lectura
+// de la carta 1:50 000 (1:100 000 solo sin 1:50 000), lo que dicen los boletines de la biblioteca de esa unidad, la
+// química de INGEMMET a ≤ 10 km y el catastro consultado en vivo. P1 = química de grado vidrio cerca · P2 = química
+// «casi», o carta / boletín con lectura alta o media · P3 = solo mención. Dentro de cada prioridad, por distancia.
+import { useEffect, useMemo, useState } from "react";
+import { Download, FlaskConical, Trophy, X } from "lucide-react";
+import { API_URL } from "./api";
+import { celda25 } from "./geo";
+import Paginador, { usePaginas } from "./Paginador";
+import { guardarArchivo } from "./guardar";
+import type { CeldaCalor } from "./Ranking";
+
+type Nivel = "alta" | "media" | "baja" | "no";
+interface Cita { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean; nivel: Nivel; puntaje: number; a_favor: string[]; en_contra: string[] }
+interface Estrato { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean }
+interface Quimica {
+  km: number; sitio: string; grado: string; celda: string | null; fuente: string; estudio: string;
+  MgO: number | null; CaO: number | null; Fe2O3: number | null; SiO2: number | null; Al2O3: number | null; K2O: number | null; Na2O: number | null;
+}
+export interface FilaMateria {
+  codigo: string; lat: number; lon: number; km_fabrica: number; prioridad: 1 | 2 | 3; motivo: string; nivel: Nivel;
+  respaldo: Nivel | null; ha_nivel: Partial<Record<Nivel, number>>; puesto: number;
+  mejor: { unidad: string; escala: string | null; roca: string; nivel: Nivel; p: number; favor: string[]; contra: string[]; ha: number; descripcion: string };
+  otras: { unidad: string; roca: string; nivel: Nivel; p: number; ha: number; boletin: Nivel | null }[];
+  quimica: Quimica[]; grado_quimica: number | null; boletines: string[];
+  libre: { libre_pct: number | null; util_pct: number | null; por_liberarse_pct: number | null; negociable_pct: number | null;
+    n_concesiones: number; ha_interes: number; ha_interes_util: number; restricciones: { nombre: string; tipo: string; nivel: string }[] } | null;
+  boletin: { n_paginas: number; niveles: Partial<Record<Nivel, number>>; cita: Cita | null; boletines: string[];
+    quimica: Record<string, number | string | boolean>[]; espesor: Estrato[]; contacto: Estrato[] } | null;
+}
+interface Datos { material: string; nombre: string; actualizado: string; filas: FilaMateria[] }
+
+export const MATERIAS_CON_RANKING = ["dolomita", "feldespato_k", "feldespato_na"];
+const LECTURA: Record<Nivel, string> = { alta: "Lectura alta", media: "Lectura media", baja: "Lectura baja", no: "No" };
+const DIST = [100, 200, 300, 500, 0] as const;
+const R_NIVEL: Record<Nivel, number> = { alta: 0, media: 1, baja: 2, no: 3 };
+
+/** Análisis químico en texto según la materia prima (lo que decide el grado para vidrio). */
+function textoQuimica(m: string, q: Quimica): string {
+  const v = (x: number | null) => (x == null ? "—" : String(x).replace(".", ","));
+  return m === "dolomita"
+    ? `MgO ${v(q.MgO)} · CaO ${v(q.CaO)} · Fe₂O₃ ${v(q.Fe2O3)} · SiO₂ ${v(q.SiO2)} %`
+    : `K₂O ${v(q.K2O)} · Na₂O ${v(q.Na2O)} · Al₂O₃ ${v(q.Al2O3)} · Fe₂O₃ ${v(q.Fe2O3)} %`;
+}
+const claseGrado = (g: string) => (/^(vidrio|apta)/.test(g) ? "buena" : /^(casi|prometedora)/.test(g) ? "regular" : "baja");
+
+export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
+  material: string; onIr: (codigo: string) => void; onMapa: (celdas: CeldaCalor[]) => void; onCerrar: () => void;
+}) {
+  const [datos, setDatos] = useState<Datos | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [prio, setPrio] = useState<1 | 2 | 3>(2);
+  const [dist, setDist] = useState<(typeof DIST)[number]>(0);
+  const [soloLibre, setSoloLibre] = useState(false);
+  const [soloBoletin, setSoloBoletin] = useState(false);
+  const [soloQuimica, setSoloQuimica] = useState(false);
+
+  useEffect(() => {
+    setDatos(null); setError(null);
+    fetch(`${API_URL}/ranking/materia/${encodeURIComponent(material)}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Error ${r.status}`))))
+      .then((d: Datos) => setDatos(d)).catch((e) => setError((e as Error).message));
+  }, [material]);
+
+  const lista = useMemo(() => (datos?.filas ?? []).filter((f) => f.prioridad <= prio && (!dist || f.km_fabrica <= dist)
+    && (!soloLibre || (f.libre?.ha_interes_util ?? 0) > 0) && (!soloQuimica || f.quimica.length > 0)
+    && (!soloBoletin || (!!f.boletin?.cita && R_NIVEL[f.boletin.cita.nivel] <= 1))), [datos, prio, dist, soloLibre, soloBoletin, soloQuimica]);
+  const pag = usePaginas(lista);
+
+  useEffect(() => {   // mapa de calor: más fuerte = mejor prioridad y más cerca
+    onMapa(lista.slice(0, Math.max(400, pag.fin)).flatMap((f, i) => {
+      const c = celda25(f.codigo);
+      return c ? [{ codigo: f.codigo, sur: c.sur, oeste: c.oeste, norte: c.norte, este: c.este, puntaje: 4 - f.prioridad, puesto: i + 1 }] : [];
+    }));
+  }, [lista, pag.fin, onMapa]);
+
+  function csv() {
+    const cab = "puesto;prioridad;motivo;cuadricula;km_planta_recta;unidad;carta;roca;lectura_carta;a_favor;en_contra;ha_lectura_alta;ha_lectura_media;ha_lectura_baja;"
+      + "boletin_lectura;boletin_cita;boletin_pagina;quimica_cercana;libre_pct;utilizable_pct;ha_interes_libre_utilizable;concesiones;areas_restringidas;descripcion";
+    const t = (s: unknown) => String(s ?? "").replace(/[;\r\n]+/g, " ");
+    const n = (v: number | null | undefined) => (v == null ? "" : String(Math.round(v * 10) / 10).replace(".", ","));
+    const filas = lista.map((f, i) => [i + 1, f.prioridad, f.motivo, f.codigo, f.km_fabrica, f.mejor.unidad, f.mejor.escala === "100K" ? "1:100 000" : "1:50 000",
+      f.mejor.roca, f.mejor.nivel, f.mejor.favor.join(", "), f.mejor.contra.join(", "), n(f.ha_nivel.alta), n(f.ha_nivel.media), n(f.ha_nivel.baja),
+      f.boletin?.cita?.nivel ?? "", f.boletin?.cita?.texto ?? "", f.boletin?.cita ? `${f.boletin.cita.codigo} p. ${f.boletin.cita.pagina}` : "",
+      f.quimica.map((q) => `${q.sitio} (${q.km} km, ${q.grado}): ${textoQuimica(material, q)}`).join(" | "),
+      n(f.libre?.libre_pct), n(f.libre?.util_pct), n(f.libre?.ha_interes_util), f.libre?.n_concesiones ?? "",
+      (f.libre?.restricciones ?? []).map((r) => r.nombre).join(", "), f.mejor.descripcion].map(t).join(";"));
+    void guardarArchivo(new Blob(["﻿" + [cab, ...filas].join("\r\n")], { type: "text/csv" }), `ranking_${material}.csv`);
+  }
+
+  const seg = <T extends string | number>(val: T, set: (v: T) => void, ops: [T, string][]) => (
+    <div className="seg-rk">{ops.map(([v, t]) => <button key={String(v)} className={val === v ? "on" : ""} onClick={() => set(v)}>{t}</button>)}</div>
+  );
+  const num = (v: number) => v.toLocaleString("es-PE", { maximumFractionDigits: 0 });
+  const pdf = (archivo: string, pagina: number) => `${API_URL}/biblioteca/pdf/${encodeURIComponent(archivo)}#page=${pagina}`;
+  const corta = (u: string) => u.replace(/^Grupo [^-]+ - /, "").replace(/^(Formación|Grupo|Súper Unidad|Super Unidad)\s+/, "");
+
+  return (
+    <div className="panel-ranking">
+      <div className="cab-pet"><b><Trophy size={17} /> Ranking · {datos?.nombre ?? material}</b><button onClick={onCerrar} aria-label="Cerrar"><X size={16} /></button></div>
+      <small className="explica"><b>P1</b> = análisis de grado vidrio a ≤ 10 km · <b>P2</b> = análisis «casi apto», o la carta
+        o un boletín describen bien la roca · <b>P3</b> = solo la nombra. Dentro de cada prioridad, la más cercana a la planta primero.
+        Carta 1:50 000 (la 1:100 000 solo donde no hay 1:50 000).</small>
+      {error && <p className="error-mp">No se pudo leer el ranking: {error}</p>}
+      {!datos && !error && <p className="explica">Cargando…</p>}
+      {datos && (
+        <>
+          <div className="filtros-rk">
+            <label>Prioridad</label>{seg(prio, setPrio, [[1, "Solo P1"], [2, "P1–P2"], [3, "Todas"]])}
+            <label>Planta</label>{seg(dist, setDist, DIST.map((d) => [d, d ? `≤ ${d} km` : "Todo"] as [typeof d, string]))}
+          </div>
+          <div className="checks-vf">
+            <label className="exactas-rk"><input type="checkbox" checked={soloLibre} onChange={(e) => setSoloLibre(e.target.checked)} />
+              Solo con terreno libre y utilizable (catastro consultado)</label>
+            <label className="exactas-rk"><input type="checkbox" checked={soloBoletin} onChange={(e) => setSoloBoletin(e.target.checked)} />
+              Solo si un boletín describe la roca (lectura alta o media)</label>
+            <label className="exactas-rk"><input type="checkbox" checked={soloQuimica} onChange={(e) => setSoloQuimica(e.target.checked)} />
+              Solo con análisis químico cerca</label>
+          </div>
+          <div className="resumen-rk">
+            <span><b>{lista.length.toLocaleString("es-PE")}</b><small>cuadrículas</small></span>
+            <span><b>{lista.filter((f) => f.prioridad === 1).length}</b><small>P1</small></span>
+            <span><b>{lista.filter((f) => f.prioridad === 2).length}</b><small>P2</small></span>
+            <button onClick={csv} title="Descargar la lista filtrada"><Download size={14} /> CSV</button>
+          </div>
+          <Paginador p={pag} />
+          <ol className="lista-rk lista-desc" ref={pag.ref} start={pag.inicio + 1}>
+            {pag.items.map((f, i) => {
+              const c = f.boletin?.cita;
+              return (
+                <li key={f.codigo} onClick={() => onIr(f.codigo)}>
+                  <span className="puesto-rk">{pag.inicio + i + 1}</span>
+                  <span className="cod-rk">{f.codigo}</span>
+                  <span className="km2-rk">{corta(f.mejor.unidad)}</span>
+                  <span className="tags-rk">
+                    <i className={`p${f.prioridad}`} title={f.motivo}>P{f.prioridad}</i>
+                    <i className={`nv-${f.nivel}`} title={`Carta ${f.mejor.escala === "100K" ? "1:100 000" : "1:50 000"} · puntaje ${f.mejor.p}`}>{LECTURA[f.nivel]}</i>
+                    {f.respaldo && <i className={`nv-${f.respaldo}`} title="Un boletín de la biblioteca describe la roca en una unidad de la cuadrícula">Boletín: {f.respaldo}</i>}
+                    {f.libre && <i title={`Libre ${f.libre.libre_pct ?? "—"} % · utilizable ${f.libre.util_pct ?? "—"} % · ${f.libre.n_concesiones} derechos mineros`}>
+                      {num(f.libre.ha_interes_util)} ha libres útiles</i>}
+                    <i className="tkm" title="En línea recta">{f.km_fabrica} km</i>
+                  </span>
+                  <small className="desc-rk"><b>{f.mejor.roca}</b>{f.mejor.descripcion ? ` — ${f.mejor.descripcion}` : ""}</small>
+                  {(f.mejor.favor.length > 0 || f.mejor.contra.length > 0) && (
+                    <small className="contra-rk">
+                      {f.mejor.favor.length > 0 && <span className="favor-mt">A favor: {f.mejor.favor.join(" · ")}</span>}
+                      {f.mejor.favor.length > 0 && f.mejor.contra.length > 0 && " · "}
+                      {f.mejor.contra.length > 0 && <>En contra: {f.mejor.contra.join(" · ")}</>}
+                    </small>
+                  )}
+                  {f.quimica.length > 0 && (
+                    <small className="quim-mt">
+                      {f.quimica.slice(0, 3).map((q, k) => (
+                        <span key={k} className={`qrk ${claseGrado(q.grado)}`} title={`${q.estudio || q.fuente} · cuadrícula ${q.celda ?? "—"}`}>
+                          <FlaskConical size={10} /> {q.sitio} ({q.km} km): {textoQuimica(material, q)} — <b>{q.grado}</b></span>
+                      ))}
+                    </small>
+                  )}
+                  {f.boletin && (
+                    <small className="bol-rk" onClick={(e) => e.stopPropagation()}>
+                      <span className="eti">Boletines</span> {f.boletin.n_paginas} {f.boletin.n_paginas === 1 ? "página nombra" : "páginas nombran"} la unidad
+                      {" "}({(["alta", "media", "baja"] as const).filter((k) => f.boletin!.niveles[k]).map((k) => `${f.boletin!.niveles[k]} ${k}`).join(" · ") || "sin descripción de la roca"})
+                      {c && (
+                        <span className="cita-rk">
+                          <i className={`nv-${c.nivel}`}>{LECTURA[c.nivel]}</i>{" "}
+                          «{c.texto.length > 300 ? c.texto.slice(0, 300) + "…" : c.texto}»{" "}
+                          <a href={pdf(c.archivo, c.pagina)} target="_blank" rel="noreferrer">{c.codigo} p. {c.pagina}</a>
+                          {c.ocr && <span className="ocr-bib">leído de imagen · OCR</span>}
+                        </span>
+                      )}
+                      {f.boletin.espesor.slice(0, 1).map((e, k) => (
+                        <span key={k} className="cita-rk">Espesor / estratos: «{e.texto.length > 220 ? e.texto.slice(0, 220) + "…" : e.texto}»{" "}
+                          <a href={pdf(e.archivo, e.pagina)} target="_blank" rel="noreferrer">{e.codigo} p. {e.pagina}</a></span>
+                      ))}
+                    </small>
+                  )}
+                  {f.libre && f.libre.restricciones.length > 0 && (
+                    <small className="contra-rk">Áreas reservadas: {f.libre.restricciones.slice(0, 3).map((r) => `${r.nombre} (${r.nivel})`).join(" · ")}</small>
+                  )}
+                  {f.otras.length > 0 && (
+                    <small className="otras-mt">Otras unidades: {f.otras.slice(0, 3).map((o) => `${corta(o.unidad)} (${o.nivel}${o.boletin ? `, boletín ${o.boletin}` : ""})`).join(" · ")}</small>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          <Paginador p={pag} />
+          <small className="nota-pet">Lectura automática del texto de INGEMMET (carta y boletines), no análisis químico: la dolomía se confirma
+            con MgO y el feldespato con K₂O + Na₂O, Al₂O₃ y Fe₂O₃. Hectáreas = polígonos que nombran la roca, libres y utilizables; catastro
+            consultado el 09/12/2026 (cambia a diario). Censo del {datos.actualizado}.</small>
+        </>
+      )}
+    </div>
+  );
+}
+
+
+/** Tira de la hoja de resultados (dolomita / feldespatos): lo que sabe el ranking de ESTA cuadrícula — prioridad y
+ *  motivo, análisis químicos cercanos y la mejor cita de los boletines. Plegada: una línea; se abre a pedido. */
+export function MateriaCelda({ material, codigo, onRanking }: { material: string; codigo: string; onRanking: () => void }) {
+  const [f, setF] = useState<(FilaMateria & { total: number }) | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    setF(null);
+    fetch(`${API_URL}/ranking/materia/${encodeURIComponent(material)}/celda/${encodeURIComponent(codigo)}`)
+      .then((r) => (r.ok ? r.json() : null)).then((x) => { if (vivo) setF(x); }).catch(() => { /* sin datos: no se muestra */ });
+    return () => { vivo = false; };
+  }, [material, codigo]);
+  if (!f) return null;
+  const c = f.boletin?.cita;
+  const pdf = (archivo: string, pagina: number) => `${API_URL}/biblioteca/pdf/${encodeURIComponent(archivo)}#page=${pagina}`;
+  const q0 = f.quimica[0];
+  return (
+    <details className="plegable materia-celda">
+      <summary>
+        <b>Ranking {material === "dolomita" ? "de dolomita" : "de feldespato"}: <span className={`p${f.prioridad}`}>P{f.prioridad}</span> · puesto {f.puesto} de {f.total}</b>
+        <small>{q0 ? <span className={`qrk ${claseGrado(q0.grado)}`}>{q0.sitio} ({q0.km} km): {q0.grado}</span> : "sin análisis químico cerca"}
+          {f.respaldo ? ` · un boletín la describe (lectura ${f.respaldo})` : ""}</small>
+      </summary>
+      <small className="motivo-mt">{f.motivo}. Mejor unidad: <b>{f.mejor.unidad}</b> ({f.mejor.roca}, lectura {f.mejor.nivel}).</small>
+      {f.quimica.length > 0 && (
+        <small className="quim-mt">
+          {f.quimica.slice(0, 4).map((q, k) => (
+            <span key={k} className={`qrk ${claseGrado(q.grado)}`} title={q.estudio || q.fuente}>
+              <FlaskConical size={10} /> {q.sitio} ({q.km} km): {textoQuimica(material, q)} — <b>{q.grado}</b></span>
+          ))}
+        </small>
+      )}
+      {c && (
+        <small className="cita-rk">«{c.texto.length > 320 ? c.texto.slice(0, 320) + "…" : c.texto}»{" "}
+          <a href={pdf(c.archivo, c.pagina)} target="_blank" rel="noreferrer">{c.codigo} p. {c.pagina}</a>
+          {c.ocr && <span className="ocr-bib">leído de imagen · OCR</span>}</small>
+      )}
+      {f.boletin?.espesor.slice(0, 1).map((e, k) => (
+        <small key={k} className="cita-rk">Espesor / estratos: «{e.texto.length > 220 ? e.texto.slice(0, 220) + "…" : e.texto}»{" "}
+          <a href={pdf(e.archivo, e.pagina)} target="_blank" rel="noreferrer">{e.codigo} p. {e.pagina}</a></small>
+      ))}
+      <button className="enlace" onClick={onRanking}>Ver el ranking de {material === "dolomita" ? "dolomita" : "feldespato"}</button>
+    </details>
+  );
+}
