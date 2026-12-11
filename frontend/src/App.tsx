@@ -937,13 +937,15 @@ export default function App() {
           const pdf = await api.informePdf(x.id);
           recordarInforme(null);
           if (vivo) { await guardarResultado(pdf, x.nombre, x.codigo); setAviso(`El informe de ${x.codigo} quedó listo y se guardó.`); }
+        } else if (st.estado === "cancelado") {
+          recordarInforme(null);
         } else if (st.estado === "error") {
           recordarInforme(null);
           if (vivo) setError(`El informe de ${x.codigo} no se pudo armar: ${st.errores.join(" · ")}`);
         }
       } catch (e) {
         // 404 = el servidor se reinició y ya no lo tiene; otros errores (sin red): se reintenta luego
-        if (String((e as Error).message).includes("404")) recordarInforme(null);
+        if (/404|no encontrado/i.test(String((e as Error).message))) recordarInforme(null);
       } finally { ocupado = false; }
     };
     void revisar();

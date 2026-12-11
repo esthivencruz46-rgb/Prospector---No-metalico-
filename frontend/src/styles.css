@@ -1408,3 +1408,19 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .etq-pet.propio { color: #fed7aa; }
 .eligiendo-c100 .leaflet-interactive { pointer-events: none !important; }
 .eligiendo-c100, .eligiendo-c100 .leaflet-grab { cursor: crosshair !important; }
+
+/* Láminas / informe: botón Cancelar junto a Generar (11/12/2026) */
+.botones-lam { display: flex; gap: 8px; align-items: stretch; }
+.botones-lam .primario { flex: 1; }
+.cancelar-lam { display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 8px;
+  background: transparent; color: #fca5a5; border: 1px solid rgba(248, 113, 113, .55); font-weight: 600; cursor: pointer; }
+.cancelar-lam:hover:not(:disabled) { background: rgba(248, 113, 113, .12); }
+.cancelar-lam:disabled { opacity: .6; cursor: default; }
+.aviso-lam { color: var(--tenue, #94a3b8); font-size: 13px; margin: 4px 0; }
+
+/* Pantalla de error de la app (ErrorBoundary) */
+.falla-app { position: fixed; inset: 0; display: grid; place-items: center; background: #0b1118; color: #e2e8f0; padding: 24px; z-index: 99999; }
+.falla-app > div { max-width: 460px; text-align: center; }
+.falla-app pre { white-space: pre-wrap; font-size: 11px; color: #94a3b8; max-height: 120px; overflow: auto; text-align: left; }
+.falla-app button { margin: 6px; padding: 10px 16px; border-radius: 8px; border: 1px solid #5aa9e6; background: #5aa9e6; color: #0b1118; font-weight: 600; }
+.falla-app button.sec { background: transparent; color: #5aa9e6; }

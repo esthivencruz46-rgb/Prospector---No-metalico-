@@ -7,7 +7,7 @@
 //    navegador (el repositorio de INGEMMET tiene protección anti-bots) y el PDF se lee solo al guardarlo en la carpeta.
 import { useEffect, useMemo, useState } from "react";
 import { BookText, Download, ExternalLink, RefreshCw, Search, X } from "lucide-react";
-import { API_URL } from "./api";
+import { API_URL, pedirCrudo } from "./api";
 import Paginador, { usePaginas } from "./Paginador";
 
 interface BoletinLocal { archivo: string; codigo: string | null; titulo: string; paginas: number; sin_texto: number; indexado: string; segundos: number; ocr: number }
@@ -28,7 +28,7 @@ const EJEMPLOS = ["arena cuarzosa, blanca, grano grueso", "SiO2, Fe2O3", "cuarci
 const GRUPO_TXT: Record<number, string> = { 1: "Rocas y minerales industriales", 2: "Carta geológica", 3: "Regional (geoquímica, prospección)" };
 
 async function pedir<T>(ruta: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(`${API_URL}${ruta}`, init);
+  const r = await pedirCrudo(`${API_URL}${ruta}`, init, 120000);
   if (!r.ok) {
     let d = `Error ${r.status}`;
     try { d = (await r.json()).detail ?? d; } catch { /* sin cuerpo */ }

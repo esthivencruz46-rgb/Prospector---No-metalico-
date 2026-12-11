@@ -13,6 +13,7 @@ esquema que MineLINK: frontend en Vercel, backend en Render).
 """
 
 import os
+import time
 from urllib.parse import quote
 
 
@@ -589,13 +590,20 @@ def informe_iniciar(p: PeticionInforme):
     paginas = [x.model_dump() for x in p.paginas]
 
     def una(q):
+        # 11/12/2026: si una página falla (GEOCATMIN o Esri lentos justo al despertar el servidor) se reintenta UNA vez
         try:
-            png = _lamina_png(q)
-            with Image.open(BytesIO(png)) as im:
-                return _a_jpeg(im)                 # se guarda comprimida (~1 MB), no en RGB (~13 MB)
-        except Exception as e:  # noqa: BLE001
-            job["errores"].append(f"{q.get('titulo') or q.get('tipo')}: {e}")
-            return None
+            for intento in (1, 2):
+                if job.get("cancelado"):
+                    return None
+                try:
+                    png = _lamina_png(q)
+                    with Image.open(BytesIO(png)) as im:
+                        return _a_jpeg(im)         # se guarda comprimida (~1 MB), no en RGB (~13 MB)
+                except Exception as e:  # noqa: BLE001
+                    if intento == 2 or job.get("cancelado"):
+                        job["errores"].append(f"{q.get('titulo') or q.get('tipo')}: {e}")
+                        return None
+                    time.sleep(3)
         finally:
             job["hechas"] += 1
 
@@ -603,6 +611,9 @@ def informe_iniciar(p: PeticionInforme):
         try:
             with ThreadPoolExecutor(INFORME_HILOS) as ex:
                 jpgs = [i for i in ex.map(una, paginas) if i is not None]
+            if job.get("cancelado"):
+                job["estado"] = "cancelado"
+                return
             if not jpgs:
                 raise RuntimeError("no se pudo generar ninguna página")
             job["pdf"] = _pdf_de_jpegs(jpgs, p.titulo)
@@ -622,6 +633,15 @@ def informe_estado(iid: str):
         raise HTTPException(404, "Informe no encontrado (¿se reinició el servidor?).")
     return {"estado": j["estado"], "total": j["total"], "hechas": j["hechas"], "errores": j["errores"],
             "mb": round(len(j["pdf"]) / 1e6, 1) if j["pdf"] else None}
+
+
+@app.delete("/informe/{iid}")
+def informe_cancelar(iid: str):
+    """Cancela un informe en curso: las páginas que faltan ya no se generan."""
+    j = _INFORMES.get(iid)
+    if j and j["estado"] == "trabajando":
+        j["cancelado"] = True
+    return {"ok": True}
 
 
 @app.get("/informe/{iid}/pdf")

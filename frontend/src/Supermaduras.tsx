@@ -3,7 +3,7 @@
 // barrido; tocar una cuadrícula o una cantera lleva a esa cuadrícula. `SupermadurasCelda` = tira de la hoja de resultados.
 import { useEffect, useMemo, useState } from "react";
 import { BookOpen, Camera, ChevronLeft, ChevronRight, Download, FlaskConical, Gem, X } from "lucide-react";
-import { API_URL } from "./api";
+import { API_URL, pedirCrudo } from "./api";
 import { celda25 } from "./geo";
 import type { CeldaCalor } from "./Ranking";
 import Paginador, { usePaginas } from "./Paginador";
@@ -43,7 +43,7 @@ let promesa: Promise<DatosSM> | null = null;
 /** Descarga una sola vez por sesión (~240 KB). */
 export function cargarSupermaduras(): Promise<DatosSM> {
   if (!promesa) {
-    promesa = fetch(`${API_URL}/supermaduras`)
+    promesa = pedirCrudo(`${API_URL}/supermaduras`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status === 503 ? "faltan los datos en el servidor" : `Error ${r.status}`))))
       .catch((e) => { promesa = null; throw e; });
   }
@@ -360,7 +360,7 @@ export function SupermadurasCelda({ codigo, onAbrir }: { codigo: string; onAbrir
   useEffect(() => {
     let vivo = true;
     setD(null); setVerFotos(false);
-    fetch(`${API_URL}/supermaduras/celda/${encodeURIComponent(codigo)}`)
+    pedirCrudo(`${API_URL}/supermaduras/celda/${encodeURIComponent(codigo)}`)
       .then((r) => (r.ok ? r.json() : null)).then((x) => { if (vivo) setD(x); }).catch(() => { /* sin datos: no se muestra */ });
     return () => { vivo = false; };
   }, [codigo]);

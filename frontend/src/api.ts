@@ -370,16 +370,58 @@ export async function lecturasZonas(material: string, zonas: Afloramiento[]): Pr
   return r.lecturas;
 }
 
-async function pedir<T>(ruta: string, cuerpo?: unknown, ms = 120000): Promise<T> {
+// SERVIDOR DORMIDO (11/12/2026): Render gratis se duerme a los 15 min; al despertar (~1 min) o reiniciarse responde
+// 502/503/504 o corta la conexión. Esas respuestas se REINTENTAN solas (cada 4–8 s) mientras dure el plazo de la
+// petición, en vez de mostrar el error.
+const TRANSITORIOS = new Set([502, 503, 504]);
+const esperar = (ms: number, signal?: AbortSignal) => new Promise<void>((ok, mal) => {
+  const t = setTimeout(ok, ms);
+  signal?.addEventListener("abort", () => { clearTimeout(t); mal(new DOMException("cancelado", "AbortError")); }, { once: true });
+});
+
+/** fetch que espera al servidor dormido: reintenta 502/503/504 y fallas de red hasta `ms`. */
+export async function pedirCrudo(url: string, init: RequestInit = {}, ms = 120000, cancelar?: AbortSignal): Promise<Response> {
+  const fin = Date.now() + ms;
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
+  const alCancelar = () => ctrl.abort();
+  cancelar?.addEventListener("abort", alCancelar, { once: true });
+  init.signal?.addEventListener("abort", alCancelar, { once: true });
   try {
-    const r = await fetch(`${API_URL}${ruta}`, {
+    for (let intento = 0; ; intento++) {
+      try {
+        const r = await fetch(url, { ...init, signal: ctrl.signal });
+        if (!TRANSITORIOS.has(r.status) || Date.now() + 5000 > fin) return r;
+      } catch (e) {
+        if ((e as Error).name === "AbortError" || !(e instanceof TypeError) || Date.now() + 5000 > fin) throw e;
+      }
+      await esperar(Math.min(4000 + intento * 1000, 8000), ctrl.signal);
+    }
+  } catch (e) {
+    if ((e as Error).name === "AbortError" && cancelar?.aborted) throw new Error("Cancelado.");
+    throw e;
+  } finally {
+    clearTimeout(t);
+    cancelar?.removeEventListener("abort", alCancelar);
+  }
+}
+
+/** Despierta el servidor (Render gratis) antes de un trabajo largo: espera hasta `ms` a que /health responda. */
+export async function despertarServidor(ms = 120000, cancelar?: AbortSignal): Promise<void> {
+  const r = await pedirCrudo(`${API_URL}/health`, {}, ms, cancelar).catch((e) => {
+    if ((e as Error).message === "Cancelado.") throw e;
+    throw new Error("El servidor no despertó. Revisa tu internet y vuelve a intentar en un minuto.");
+  });
+  if (!r.ok) throw new Error(`El servidor respondió ${r.status} al despertar. Vuelve a intentar en un minuto.`);
+}
+
+async function pedir<T>(ruta: string, cuerpo?: unknown, ms = 120000): Promise<T> {
+  try {
+    const r = await pedirCrudo(`${API_URL}${ruta}`, {
       method: cuerpo ? "POST" : "GET",
       headers: cuerpo ? { "Content-Type": "application/json" } : undefined,
       body: cuerpo ? JSON.stringify(cuerpo) : undefined,
-      signal: ctrl.signal,
-    });
+    }, ms);
     const datos = await r.json().catch(() => ({}));
     if (!r.ok) {
       const det = (datos as { detail?: unknown }).detail;
@@ -394,8 +436,6 @@ async function pedir<T>(ruta: string, cuerpo?: unknown, ms = 120000): Promise<T>
       throw new Error("Sin conexión con el servidor. Revisa tu internet.");
     }
     throw e;
-  } finally {
-    clearTimeout(t);
   }
 }
 
@@ -454,13 +494,11 @@ export const api = {
     pedir<Bibliografia>(`/bibliografia?sur=${b.sur}&oeste=${b.oeste}&norte=${b.norte}&este=${b.este}`, undefined, 90000),
   /** Lámina PNG del mapa geológico de la cuadrícula (con leyenda). */
   /** Lámina cartográfica profesional (PNG A3): ver backend/laminas.py. */
-  async lamina(p: Record<string, unknown>): Promise<Blob> {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 240000);
+  async lamina(p: Record<string, unknown>, cancelar?: AbortSignal): Promise<Blob> {
     try {
-      const r = await fetch(`${API_URL}/lamina`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p), signal: ctrl.signal,
-      });
+      const r = await pedirCrudo(`${API_URL}/lamina`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p),
+      }, 240000, cancelar);
       if (!r.ok) {
         const det = (await r.json().catch(() => ({}))) as { detail?: string };
         throw new Error(det.detail ?? `Error ${r.status} del servidor`);
@@ -468,24 +506,24 @@ export const api = {
       return await r.blob();
     } catch (e) {
       if ((e as Error).name === "AbortError") throw new Error("La lámina tardó demasiado. Intenta de nuevo.");
+      if (e instanceof TypeError) throw new Error("Sin conexión con el servidor. Revisa tu internet.");
       throw e;
-    } finally {
-      clearTimeout(t);
     }
   },
   /** INFORME en el servidor: todas las páginas en paralelo; se consulta el avance y se baja el PDF. */
   informeIniciar: (cuerpo: { titulo: string; nombre: string; paginas: Record<string, unknown>[] }) =>
     pedir<{ id: string; total: number }>("/informe", cuerpo, 180000),
   informeEstado: (id: string) =>
-    pedir<{ estado: "trabajando" | "listo" | "error"; total: number; hechas: number; errores: string[]; mb: number | null }>(`/informe/${id}`, undefined, 30000),
+    pedir<{ estado: "trabajando" | "listo" | "error" | "cancelado"; total: number; hechas: number; errores: string[]; mb: number | null }>(`/informe/${id}`, undefined, 30000),
+  informeCancelar: (id: string) => fetch(`${API_URL}/informe/${id}`, { method: "DELETE" }).catch(() => undefined),
   async informePdf(id: string): Promise<Blob> {
-    const r = await fetch(`${API_URL}/informe/${id}/pdf`);
+    const r = await pedirCrudo(`${API_URL}/informe/${id}/pdf`, {}, 180000);
     if (!r.ok) throw new Error(`Error ${r.status} al bajar el PDF`);
     return r.blob();
   },
   /** Capas SIG de la cuadrícula (KMZ o shapefile en ZIP): ver backend/exportar_sig.py. */
   async exportar(cuerpo: Record<string, unknown>): Promise<Blob> {
-    const r = await fetch(`${API_URL}/exportar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+    const r = await pedirCrudo(`${API_URL}/exportar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) }, 300000);
     if (!r.ok) {
       const det = (await r.json().catch(() => ({}))) as { detail?: string };
       throw new Error(det.detail ?? `Error ${r.status} del servidor`);
@@ -494,7 +532,7 @@ export const api = {
   },
   /** Une láminas PNG (data URL) en un PDF de varias páginas. */
   async pdf(paginas: string[], titulo: string): Promise<Blob> {
-    const r = await fetch(`${API_URL}/pdf`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paginas, titulo }) });
+    const r = await pedirCrudo(`${API_URL}/pdf`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paginas, titulo }) }, 300000);
     if (!r.ok) {
       const det = (await r.json().catch(() => ({}))) as { detail?: string };
       throw new Error(det.detail ?? `Error ${r.status} del servidor`);
@@ -505,7 +543,7 @@ export const api = {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 180000);
     try {
-      const r = await fetch(`${API_URL}/mapa_geologico?sur=${b.sur}&oeste=${b.oeste}&norte=${b.norte}&este=${b.este}`
+      const r = await pedirCrudo(`${API_URL}/mapa_geologico?sur=${b.sur}&oeste=${b.oeste}&norte=${b.norte}&este=${b.este}`
         + `&escala=${escala}&titulo=${encodeURIComponent(titulo)}`, { signal: ctrl.signal });
       if (!r.ok) {
         const det = (await r.json().catch(() => ({}))) as { detail?: string };

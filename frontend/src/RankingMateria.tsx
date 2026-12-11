@@ -5,7 +5,7 @@
 // «casi», o carta / boletín con lectura alta o media · P3 = solo mención. Dentro de cada prioridad, por distancia.
 import { useEffect, useMemo, useState } from "react";
 import { Download, FlaskConical, Trophy, X } from "lucide-react";
-import { API_URL } from "./api";
+import { API_URL, pedirCrudo } from "./api";
 import { celda25 } from "./geo";
 import Paginador, { usePaginas } from "./Paginador";
 import { guardarArchivo } from "./guardar";
@@ -67,7 +67,7 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
 
   useEffect(() => {
     setDatos(null); setError(null);
-    fetch(`${API_URL}/ranking/materia/${encodeURIComponent(material)}`)
+    pedirCrudo(`${API_URL}/ranking/materia/${encodeURIComponent(material)}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Error ${r.status}`))))
       .then((d: Datos) => setDatos(d)).catch((e) => setError((e as Error).message));
   }, [material]);
@@ -220,7 +220,7 @@ export function MateriaCelda({ material, codigo, onRanking }: { material: string
   useEffect(() => {
     let vivo = true;
     setF(null);
-    fetch(`${API_URL}/ranking/materia/${encodeURIComponent(material)}/celda/${encodeURIComponent(codigo)}`)
+    pedirCrudo(`${API_URL}/ranking/materia/${encodeURIComponent(material)}/celda/${encodeURIComponent(codigo)}`)
       .then((r) => (r.ok ? r.json() : null)).then((x) => { if (vivo) setF(x); }).catch(() => { /* sin datos: no se muestra */ });
     return () => { vivo = false; };
   }, [material, codigo]);

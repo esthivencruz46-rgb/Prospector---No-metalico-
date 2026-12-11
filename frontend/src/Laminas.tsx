@@ -1,8 +1,8 @@
 // Láminas cartográficas profesionales de una cuadrícula (y de la ruta): la app arma el contenido con lo
 // que ya tiene del análisis y el servidor dibuja la lámina A3 (backend/laminas.py): marco UTM, norte,
 // escalas, ubicación por departamento, leyenda, datos y membrete.
-import { useState } from "react";
-import { Download, FileImage, Loader2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { Download, FileImage, Loader2, X } from "lucide-react";
 import { CLASES_COLOR, conNdviBsi, cortesDe, cortesGuardados, recalculable, recalcular } from "./cortes";
 
 /** Leyenda de 10 clases (tramos de percentil del rango mostrado). */
@@ -10,7 +10,7 @@ const leyendaClases = (p0: number, menos: string, mas: string) => CLASES_COLOR.m
   const a = Math.round(100 * (p0 + ((1 - p0) * i) / 10)), b = Math.round(100 * (p0 + ((1 - p0) * (i + 1)) / 10));
   return { color, texto: `Clase ${i + 1} · P${a}–P${b}${i === 0 ? ` (${menos})` : i === 9 ? ` (${mas})` : ""}` };
 });
-import { api, type Afloramiento, type ResultadoBusqueda, type ResultadoSentinel, type Ruta } from "./api";
+import { api, despertarServidor, type Afloramiento, type ResultadoBusqueda, type ResultadoSentinel, type Ruta } from "./api";
 import { gms, type Celda } from "./geo";
 import { etiquetaPet, type ResultadoC100 } from "./cuadriculas100";
 import { guardarArchivo, pantallaEncendida, recordarInforme, tomarInforme } from "./guardar";
@@ -91,6 +91,9 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
   const [proyecto, setProyecto] = useState(() => { try { return localStorage.getItem(CLAVE_PROYECTO) ?? PROYECTO_DEFECTO; } catch { return PROYECTO_DEFECTO; } });
   const [empresa, setEmpresa] = useState(() => { try { return localStorage.getItem(CLAVE_EMPRESA) ?? EMPRESA_DEFECTO; } catch { return EMPRESA_DEFECTO; } });
   const [estado, setEstado] = useState<Partial<Record<Tipo | "pdf" | "portada", "generando" | "listo" | string>>>({});
+  const cancelarRef = useRef<AbortController | null>(null);
+  const [cancelando, setCancelando] = useState(false);
+  const [fase, setFase] = useState("");
   const [avance, setAvance] = useState<{ hechas: number; total: number; mb?: number | null; errores?: string[] } | null>(null);
   const bbox = s2?.bbox;
   const disponible: Record<Tipo, string | null> = {
@@ -440,36 +443,65 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
     try { localStorage.setItem(CLAVE_AUTOR, autor); localStorage.setItem(CLAVE_EMPRESA, empresa); localStorage.setItem(CLAVE_PROYECTO, proyecto); localStorage.setItem("prospector-rmi:formato-lamina", formato); localStorage.setItem("prospector-rmi:lamina-concesion", conBorde ? "si" : "no"); localStorage.setItem("prospector-rmi:lamina-petitorio", conPet ? "si" : "no"); } catch { /* sin almacenamiento */ }
     const paginas: string[] = [];
     const juego = (Object.keys(NOMBRES) as Tipo[]).filter((x) => elegidas.has(x) && !disponible[x]);
+    const ctrl = new AbortController();
+    cancelarRef.current = ctrl;
+    const cancelado = () => ctrl.signal.aborted;
+    setCancelando(false);
     if (informe) {
       // INFORME EN EL SERVIDOR (24/11/2026): se arman las peticiones aquí y el servidor genera todas las páginas en paralelo
       setEstado({ pdf: "generando" });
       setAvance({ hechas: 0, total: juego.length + 1 });
+      let id = "";
       try {
+        // 11/12/2026: primero se DESPIERTA el servidor (Render gratis duerme): sin esto la primera petición daba error
+        setFase("Despertando el servidor (hasta 1 min si estaba dormido)…");
+        await despertarServidor(150000, ctrl.signal);
+        setFase("Preparando las páginas…");
         const lista: Record<string, unknown>[] = [{ tipo: "portada", autor, empresa, proyecto, materia, hoja100: celda.hoja100,
           celda: { codigo: celda.codigo, sur: celda.sur, oeste: celda.oeste, norte: celda.norte, este: celda.este },
           toma: s2?.imagen?.fecha_peru ? `del ${s2.imagen.fecha_peru} (hora de Perú), ${s2.imagen.nubes_cuadricula ?? "—"} % de nubes` : "—",
           contenido: juego.map((t) => NOMBRES[t]), total: String(juego.length).padStart(2, "0"),
           concesiones: usarConc ? [{ codigo: concesion!.codigo, nombre: concesion!.nombre, estado: concesion!.estado }] : [] }];
         for (const [k, t] of juego.entries()) {
+          if (cancelado()) throw new Error("Cancelado.");
           lista.push({ ...(await peticion(t)), lamina: String(k + 1).padStart(2, "0"), total: String(juego.length).padStart(2, "0") });
         }
         const nombrePdf = `Informe_${celda.codigo}.pdf`;
-        const { id } = await api.informeIniciar({ titulo: `Informe de prospección · cuadrícula ${celda.codigo}`, nombre: nombrePdf, paginas: lista });
-        // el servidor sigue aunque el celular se apague: se recuerda para bajarlo al volver (App lo revisa al abrir)
-        recordarInforme({ id, nombre: nombrePdf, codigo: celda.codigo, t: Date.now() });
+        const iniciar = async () => {
+          if (cancelado()) throw new Error("Cancelado.");
+          const r = await api.informeIniciar({ titulo: `Informe de prospección · cuadrícula ${celda.codigo}`, nombre: nombrePdf, paginas: lista });
+          id = r.id;
+          // el servidor sigue aunque el celular se apague: se recuerda para bajarlo al volver (App lo revisa al abrir)
+          recordarInforme({ id, nombre: nombrePdf, codigo: celda.codigo, t: Date.now() });
+        };
+        await iniciar();
         await pantallaEncendida(true);
+        setFase("");
         const limite = Date.now() + 30 * 60e3;
-        let fallos = 0;
+        let fallos = 0, relanzado = 0;
         for (;;) {
           await new Promise((ok) => setTimeout(ok, 3000));
+          if (cancelado()) throw new Error("Cancelado.");
           let st;
           try { st = await api.informeEstado(id); fallos = 0; } catch (e) {
+            if (cancelado()) throw new Error("Cancelado.");
+            // el servidor se REINICIÓ (se durmió o se quedó sin memoria) y perdió el informe: se vuelve a pedir solo (2 veces)
+            if (/no encontrado|404/i.test((e as Error).message) && relanzado < 2) {
+              relanzado++;
+              setFase(`El servidor se reinició; volviendo a pedir el informe (intento ${relanzado + 1})…`);
+              setAvance({ hechas: 0, total: lista.length });
+              await despertarServidor(150000, ctrl.signal);
+              await iniciar();
+              setFase("");
+              continue;
+            }
             // sin conexión un momento (pantalla apagada, cambio de red): se sigue esperando
             if (++fallos > 100 || Date.now() > limite) throw e;
             continue;
           }
           setAvance({ hechas: st.hechas, total: st.total, mb: st.mb, errores: st.errores });
           if (st.estado === "error") throw new Error(st.errores.join(" · ") || "no se pudo armar el informe");
+          if (st.estado === "cancelado") throw new Error("Cancelado.");
           if (st.estado === "listo") break;
           if (Date.now() > limite) throw new Error("el informe tardó demasiado; se bajará solo al volver a abrir la app si el servidor lo termina");
         }
@@ -477,12 +509,26 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
         recordarInforme(null);
         setEstado({ pdf: "listo" });
       } catch (err) {
-        setEstado({ pdf: (err as Error).message });
+        if (cancelado()) {
+          if (id) void api.informeCancelar(id);
+          recordarInforme(null);
+          setEstado({ pdf: "Cancelado." });
+        } else setEstado({ pdf: (err as Error).message });
       } finally {
+        setFase("");
+        cancelarRef.current = null;
         void pantallaEncendida(false);
       }
       return;
     }
+    // láminas sueltas: también se despierta antes el servidor (si dormía, la primera lámina fallaba)
+    setEstado({ pdf: "" });
+    setFase("Despertando el servidor (hasta 1 min si estaba dormido)…");
+    try { await despertarServidor(150000, ctrl.signal); } catch (err) {
+      cancelarRef.current = null; setFase("");
+      setEstado({ pdf: cancelado() ? "Cancelado." : (err as Error).message }); return;
+    }
+    setFase("");
     if (informe) {   // PORTADA con el índice (sin número)
       setEstado((e) => ({ ...e, portada: "generando" }));
       try {
@@ -498,16 +544,19 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
       }
     }
     for (const [k, t] of juego.entries()) {
+      if (cancelado()) break;
       setEstado((e) => ({ ...e, [t]: "generando" }));
       try {
-        const blob = await api.lamina({ ...(await peticion(t)), lamina: String(k + 1).padStart(2, "0"), total: String(juego.length).padStart(2, "0") });
+        const blob = await api.lamina({ ...(await peticion(t)), lamina: String(k + 1).padStart(2, "0"), total: String(juego.length).padStart(2, "0") }, ctrl.signal);
         if (formato === "png" && !informe) bajar(blob, `${celda.codigo}_${t}.png`);
         else paginas.push(await aDataUrl(blob));
         setEstado((e) => ({ ...e, [t]: "listo" }));
       } catch (err) {
-        setEstado((e) => ({ ...e, [t]: (err as Error).message }));
+        setEstado((e) => ({ ...e, [t]: cancelado() ? "" : (err as Error).message }));
       }
     }
+    cancelarRef.current = null;
+    if (cancelado()) { setEstado((e) => ({ ...e, pdf: "Cancelado." })); return; }
     if ((formato === "pdf" || informe) && paginas.length) {
       setEstado((e) => ({ ...e, pdf: "generando" }));
       try {
@@ -520,11 +569,12 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
     }
   }
 
-  const ocupado = Object.values(estado).includes("generando");
+  const ocupado = Object.values(estado).includes("generando") || !!fase;
   return (
-    <div className="fondo-modal" onClick={() => !ocupado && onCerrar()}>
+    <div className="fondo-modal" onClick={() => (!ocupado || informe) && onCerrar()}>
       <div className="modal laminas" onClick={(e) => e.stopPropagation()}>
-        <div className="titulo-mp"><b><FileImage size={18} /> {informe ? "Informe PDF" : "Láminas"} · {celda.codigo}</b><button onClick={onCerrar} disabled={ocupado}>×</button></div>
+        <div className="titulo-mp"><b><FileImage size={18} /> {informe ? "Informe PDF" : "Láminas"} · {celda.codigo}</b><button onClick={onCerrar} disabled={ocupado && !informe}
+          title={ocupado && informe ? "Cerrar: el servidor sigue armando el informe y se guardará solo al terminar" : "Cerrar"}>×</button></div>
         <small className="explica">{informe
           ? "Un solo PDF A3: portada con índice, todas las láminas en orden y numeradas, antecedentes de los boletines y análisis de las capas con las cifras de esta cuadrícula. Lo arma el servidor (≈ 2–6 min): la pantalla se mantiene encendida y, si el celular se apaga o cierras la app, el PDF se baja solo al volver a abrirla."
           : "Láminas A3 listas para informe: cuadrícula UTM, norte, escalas, ubicación por departamento, leyenda, datos y membrete."}</small>
@@ -576,21 +626,32 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
           <label><input type="radio" checked={formato === "pdf"} disabled={ocupado} onChange={() => setFormato("pdf")} /> PDF <small>(un archivo, una lámina por página)</small></label>
           <label><input type="radio" checked={formato === "png"} disabled={ocupado} onChange={() => setFormato("png")} /> PNG <small>(una imagen por lámina)</small></label>
         </div>}
-        {estado.pdf && estado.pdf !== "generando" && estado.pdf !== "listo" && <p className="error-mp">PDF: {estado.pdf}</p>}
+        {estado.pdf === "Cancelado." ? <p className="aviso-lam">Cancelado. Puedes cambiar las láminas y volver a generar.</p>
+          : estado.pdf && estado.pdf !== "generando" && estado.pdf !== "listo" && <p className="error-mp">PDF: {estado.pdf}</p>}
+        {!informe && fase && <small className="explica">{fase}</small>}
         {informe && avance && estado.pdf === "generando" && (
           <div className="avance-informe">
             <div className="barra"><i style={{ width: `${(100 * avance.hechas) / Math.max(avance.total, 1)}%` }} /></div>
-            <small>{avance.hechas} de {avance.total} páginas · el servidor las genera de a 4 a la vez</small>
+            <small>{fase || `${avance.hechas} de ${avance.total} páginas listas en el servidor`}</small>
           </div>
         )}
         {informe && !!avance?.errores?.length && <small className="error-mp">Páginas con problema: {avance.errores.join(" · ")}</small>}
         {estado.pdf === "listo" && <small className="ok-pet">✓ PDF descargado: {informe ? `Informe_${celda.codigo}.pdf` : `${celda.codigo}_laminas.pdf`}
           {informe && avance?.mb ? ` · ${String(avance.mb).replace(".", ",")} MB` : ""}</small>}
         {destino && <small className="destino-guardado">Se guardará en {destino}</small>}
-        <button className="primario" disabled={ocupado || ![...elegidas].some((t) => !disponible[t])} onClick={generar}>
-          <Download size={16} /> {ocupado ? (estado.pdf === "generando" ? "Armando el PDF…" : "Generando… (≈ 15–25 s cada una)")
-            : informe ? "Generar y descargar el informe PDF" : `Generar y descargar ${formato.toUpperCase()}`}
-        </button>
+        <div className="botones-lam">
+          <button className="primario" disabled={ocupado || ![...elegidas].some((t) => !disponible[t])} onClick={generar}>
+            {ocupado ? <Loader2 size={16} className="gira" /> : <Download size={16} />}{" "}
+            {ocupado ? (estado.pdf === "generando" ? "Armando el PDF…" : "Generando… (≈ 15–25 s cada una)")
+              : informe ? "Generar y descargar el informe PDF" : `Generar y descargar ${formato.toUpperCase()}`}
+          </button>
+          {ocupado && (
+            <button className="cancelar-lam" disabled={cancelando}
+              onClick={() => { setCancelando(true); cancelarRef.current?.abort(); }}>
+              <X size={16} /> {cancelando ? "Cancelando…" : "Cancelar"}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

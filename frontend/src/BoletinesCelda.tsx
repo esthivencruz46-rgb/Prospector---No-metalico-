@@ -4,7 +4,7 @@
 // de la columna estratigráfica del boletín que más unidades de la cuadrícula nombra.
 import { useEffect, useState } from "react";
 import { BookOpen, MapPin } from "lucide-react";
-import { API_URL } from "./api";
+import { API_URL, pedirCrudo } from "./api";
 
 export interface PuntoBoletin {
   n: number; clase: "cantera" | "lugar"; nombre: string; lat: number; lon: number; unidad: string; detalle: string;
@@ -33,7 +33,7 @@ export default function BoletinesCelda({ codigo, unidades, onPuntos, onIr }: {
   useEffect(() => {
     let vivo = true;
     setD(null); onPuntos([]);
-    fetch(`${API_URL}/biblioteca/celda/${encodeURIComponent(codigo)}?unidades=${encodeURIComponent(clave)}`)
+    pedirCrudo(`${API_URL}/biblioteca/celda/${encodeURIComponent(codigo)}?unidades=${encodeURIComponent(clave)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((x: DatosCelda | null) => { if (vivo && x) { setD(x); onPuntos(x.puntos); } })
       .catch(() => { /* sin servidor: no se muestra */ });

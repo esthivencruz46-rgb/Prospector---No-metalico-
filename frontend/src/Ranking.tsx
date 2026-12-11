@@ -4,7 +4,7 @@
 // el mapa se pinta como mapa de calor (reutiliza la capa del barrido) y tocar una fila lleva a la cuadrícula.
 import { useEffect, useMemo, useState } from "react";
 import { Download, FlaskConical, Trophy, X } from "lucide-react";
-import { API_URL } from "./api";
+import { API_URL, pedirCrudo } from "./api";
 import { celda25 } from "./geo";
 import { aptitudVidrio, NIVEL_TEXTO, type AptitudVidrio } from "./vidrio";
 import Paginador, { usePaginas } from "./Paginador";
@@ -83,7 +83,7 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
   const [exactas, setExactas] = useState(false);
 
   useEffect(() => {
-    fetch(`${API_URL}/ranking`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Error ${r.status}`))))
+    pedirCrudo(`${API_URL}/ranking`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Error ${r.status}`))))
       .then((d: Datos) => { setDatos(d); if (!d.con_descripcion) setCriterio(d.con_supermaduras ? "sm" : "ab"); })
       .catch((e) => setError((e as Error).message));
   }, []);

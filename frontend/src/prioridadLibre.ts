@@ -5,7 +5,7 @@
  * suelo con la lámina `GET /libres/imagen?modo=prioridad` del MISMO recuadro y tamaño (Web Mercator vs. grilla
  * lineal: en una cuadrícula de 7,5′ la diferencia es < 0,1 %). Hectáreas totales y por zona.
  */
-import { api, type Afloramiento } from "./api";
+import { api, type Afloramiento, pedirCrudo } from "./api";
 
 export interface PrioridadLibre {
   url: string;                 // data URL PNG en la grilla de `bbox`
@@ -71,7 +71,7 @@ export async function componerPrioridadSilice(urlMascara: string, bbox: [number,
   const masc = await cargar(urlMascara);
   const w = masc.naturalWidth, h = masc.naturalHeight;
   const [oeste, sur, este, norte] = bbox;
-  const resp = await fetch(api.urlLibres({ oeste, sur, este, norte }, w, h, "prioridad"));
+  const resp = await pedirCrudo(api.urlLibres({ oeste, sur, este, norte }, w, h, "prioridad"));
   if (!resp.ok) throw new Error(`áreas libres: ${resp.status}`);
   const libres = await createImageBitmap(await resp.blob());
   const lienzo = (): [HTMLCanvasElement, CanvasRenderingContext2D] => {

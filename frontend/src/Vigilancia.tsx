@@ -4,7 +4,7 @@
 // publicaciones de libre denunciabilidad. Revisión automática una vez al día si INGEMMET responde.
 import { useCallback, useEffect, useState } from "react";
 import { Bell, Eye, RefreshCw, Trash2, X } from "lucide-react";
-import { API_URL } from "./api";
+import { API_URL, pedirCrudo } from "./api";
 
 export interface AlertaVig { fecha: string; tipo: string; nivel: "alta" | "media" | "info"; texto: string; codigo?: string; leida?: boolean }
 export interface ItemVig {
@@ -35,7 +35,7 @@ export function useVigilancia() {
     try {
       for (let k = 0; k < lista.length; k += 20) {
         const lote = lista.slice(k, k + 20);
-        const r = await fetch(`${API_URL}/vigilancia/revisar`, {
+        const r = await pedirCrudo(`${API_URL}/vigilancia/revisar`, {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ items: lote.map((i) => ({ id: i.id, anillo: i.anillo, previo: i.foto ?? null, propio: i.propio })) }),
         });
