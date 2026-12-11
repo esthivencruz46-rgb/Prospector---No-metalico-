@@ -12,7 +12,7 @@ const leyendaClases = (p0: number, menos: string, mas: string) => CLASES_COLOR.m
 });
 import { api, type Afloramiento, type ResultadoBusqueda, type ResultadoSentinel, type Ruta } from "./api";
 import { gms, type Celda } from "./geo";
-import type { ResultadoC100 } from "./cuadriculas100";
+import { etiquetaPet, type ResultadoC100 } from "./cuadriculas100";
 import { guardarArchivo, pantallaEncendida, recordarInforme, tomarInforme } from "./guardar";
 
 type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "protegidas" | "concesiones" | "libres"
@@ -286,7 +286,7 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
           restricciones: (res.restricciones ?? []).map((r) => ({ nombre: r.nombre, tipo: r.tipo, nivel: r.nivel, pct: r.pct_cuadricula })),
           prioridad: prioridadLibre ? { libre: prioridadLibre.libre, negociable: prioridadLibre.negociable, mejor: mejorZona ?? null } : {},
           prioridad_ndvi: prioridadNdvi ? { libre: prioridadNdvi.libre, negociable: prioridadNdvi.negociable, corte: P(c4.p_ndvi) } : {},
-          petitorios: (petitorio100?.propuestas ?? []).map((x) => ({ n: x.n, zona: petitorio100!.zona, cuadriculas: x.cuadriculas.map((c) => ({ e: c.e, n: c.n })), libre: x.libre, libreR: x.libreR, conc: x.conc })),
+          petitorios: (petitorio100?.propuestas ?? []).map((x) => ({ n: x.n, nombre: etiquetaPet(x), propio: !!x.propio, zona: petitorio100!.zona, cuadriculas: x.cuadriculas.map((c) => ({ e: c.e, n: c.n })), libre: x.libre, libreR: x.libreR, conc: x.conc })),
           pct_valida: s2?.pct_area_valida ?? 0,
           ha_celda: (celda.norte - celda.sur) * 111.32 * (celda.este - celda.oeste) * 111.32 * Math.cos(((celda.norte + celda.sur) / 2) * Math.PI / 180) * 100,
           ...(r_ ? { ruta_km: r_.km_total, ruta_pista: r_.resumen.pista, ruta_trocha: r_.resumen.trocha,
@@ -380,15 +380,17 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
         return { ...base, titulo: "Cuadrículas de 100 ha y petitorio propuesto",
           capas: [{ png: pc.url, crs: "4326", bbox: pc.bbox, opacidad: 0.9 }], zonas: zonasElegidas(0),
           cuadriculas100: pc.celdas, petitorios: pc.propuestas.map((x) => ({ ...x, zona: pc.zona })),
-          leyenda: [{ color: "#d946ef", forma: "borde", texto: "Petitorio propuesto (P1, P2…) con sus vértices numerados" },
+          leyenda: [...(pc.propuestas.some((x) => x.propio) ? [{ color: "#f97316", forma: "borde", texto: "Mi petitorio (cuadrados elegidos por el usuario)" }] : []),
+            ...(pc.propuestas.some((x) => !x.propio) ? [{ color: "#d946ef", forma: "borde", texto: "Petitorio propuesto (P1, P2…) con sus vértices numerados" }] : []),
             { color: "#374151", forma: "borde", texto: "Cuadrícula de 100 ha (1 km UTM WGS84); cifra = ha libres de la base" },
             { color: "#16c55e", texto: `${pc.base}: libre` }, { color: "#2563eb", texto: "En concesión titulada o en trámite" },
             { color: "#14b8a6", texto: "Libre en área restringida (con permiso)" }, { color: "#facc15", texto: "Libre, pero chacra, poblado, vía o río" },
             { color: "#7dd3fc", texto: "Sobre derecho extinguido" }, ...leyendaElegidas],
           datos: [...datosBase.slice(0, 1),
             ["Base", pc.base], ["Datum · zona", `WGS 84 · UTM ${pc.zona} S`],
-            ["Criterio", `Cuadrícula con más ha libres y, una a una, sus vecinas por un lado con ≥ ${pc.minHa} ha libres, hasta 10 (1 000 ha)`],
-            ...pc.propuestas.map((x) => [`P${x.n} · ${x.cuadriculas.length} cuadrícula${x.cuadriculas.length === 1 ? "" : "s"} · ${fha(x.cuadriculas.length * 100)}`,
+            ...(pc.propuestas.some((x) => !x.propio) ? [] : [["Criterio", "Cuadrados de 100 ha elegidos por el usuario sobre el mapa"] as [string, string]]),
+            ...(!pc.propuestas.some((x) => !x.propio) ? [] : [["Criterio (P1, P2…)", `Cuadrícula con más ha libres y, una a una, sus vecinas por un lado con ≥ ${pc.minHa} ha libres, hasta 10 (1 000 ha)`] as [string, string]]),
+            ...pc.propuestas.map((x) => [`${etiquetaPet(x)} · ${x.cuadriculas.length} cuadrícula${x.cuadriculas.length === 1 ? "" : "s"} · ${fha(x.cuadriculas.length * 100)}`,
               `${fha(x.libre)} libres${x.libreR >= 1 ? ` + ${fha(x.libreR)} con permiso` : ""} · ${fha(x.conc)} en concesión · ${fha(x.noApto)} chacra/poblado/vía · ${x.vertices.length} vértices`, "lista"]),
             ["Nota", "Simulación: confirma en GEOCATMIN el mismo día de presentar; INGEMMET solo otorga la parte libre."]],
           fuente: "INGEMMET (catastro, áreas reservadas, geología) · ESA WorldCover · Sentinel-2" };
@@ -400,10 +402,12 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
           secciones: [
             { titulo: "Cómo se armó", parrafos: [
               `Sobre la base «${pc.base}» se trazó la grilla del catastro minero de INGEMMET: cuadrados de 1 km × 1 km (100 ha) con vértices en múltiplos de 1 000 m, UTM WGS 84 zona ${pc.zona} S. En cada cuadrado se midieron las hectáreas libres (verde), libres en área restringida (turquesa), sobre concesiones, sobre derechos extinguidos y sobre chacras, poblados, vías o ríos.`,
-              `Cada petitorio parte del cuadrado con más hectáreas libres y suma, uno a uno, los vecinos por un lado con al menos ${pc.minHa} ha libres, hasta 10 cuadrados (1 000 ha), como exige el Reglamento de Procedimientos Mineros. Los vértices van en sentido horario desde el noroeste, listos para el formulario.`,
+              ...(pc.propuestas.some((x) => x.propio) ? ["«Mi petitorio» son los cuadrados que el usuario eligió en el mapa (1 a 10, colindantes por un lado)."] : []),
+              ...(pc.propuestas.some((x) => !x.propio) ? [`Los propuestos (P1, P2…) parten del cuadrado con más hectáreas libres y suman, uno a uno, los vecinos por un lado con al menos ${pc.minHa} ha libres, hasta 10 cuadrados (1 000 ha), como exige el Reglamento de Procedimientos Mineros.`] : []),
+              "Los vértices van en sentido horario desde el noroeste, listos para el formulario.",
               "Es una simulación: el catastro cambia a diario. Verifica en GEOCATMIN el mismo día de presentar; INGEMMET otorga solo la parte libre de cada cuadrado."] },
             ...pc.propuestas.flatMap((x, i) => [
-              { titulo: `P${x.n} · ${x.cuadriculas.length * 100} ha · vértices (UTM WGS 84 zona ${pc.zona} S)`, nueva_columna: i === 1,
+              { titulo: `${etiquetaPet(x)} · ${x.cuadriculas.length * 100} ha · vértices (UTM WGS 84 zona ${pc.zona} S)`, nueva_columna: i === 1,
                 tabla: { cab: ["Vértice", "Este (m)", "Norte (m)"], anchos: [0.24, 0.38, 0.38],
                   filas: x.vertices.map((v, k) => [String(k + 1), String(v.este), String(v.norte)]) },
                 parrafos: [`${Math.round(x.libre).toLocaleString("es-PE")} ha libres${x.libreR >= 1 ? ` + ${Math.round(x.libreR)} con permiso` : ""} · ${Math.round(x.conc)} ha en concesión · ${Math.round(x.ext)} ha sobre extinguidos · vigencia US$ ${x.cuadriculas.length * 300}/año (régimen general). Cuadrículas (esquina SO, E-N en km · ha libres): ${x.cuadriculas.map((c) => `${c.e}-${c.n} · ${Math.round(c.libre + c.libreR)}`).join("; ")}.`] }]),

@@ -429,9 +429,9 @@ def analisis(p: dict) -> bytes:
             vin.append(f"Camión|: {p['ruta_camion']}")
         if p.get("ruta_destino"):
             vin.append(f"Punto de destino|: {p['ruta_destino']}")
-    for pt in (p.get("petitorios") or [])[:3]:
+    for pt in (p.get("petitorios") or [])[:4]:
         nc = len(pt.get("cuadriculas") or [])
-        vin.append(f"Petitorio propuesto P{pt.get('n', '')}|: {nc} cuadrícula{'s' if nc != 1 else ''} de 100 ha ({_num(nc * 100, 0)} ha, "
+        vin.append(f"{'Mi petitorio' if pt.get('propio') else 'Petitorio propuesto P' + str(pt.get('n', ''))}|: {nc} cuadrícula{'s' if nc != 1 else ''} de 100 ha ({_num(nc * 100, 0)} ha, "
                    f"UTM WGS84 zona {pt.get('zona', '')} S) con {_num(float(pt.get('libre') or 0) + float(pt.get('libreR') or 0), 0)} ha "
                    f"de la base elegida libres y {_num(pt.get('conc') or 0, 0)} ha sobre concesiones (INGEMMET solo otorga lo libre).")
     secc.append({"titulo": "Geología y relieve", "vinetas": vin})

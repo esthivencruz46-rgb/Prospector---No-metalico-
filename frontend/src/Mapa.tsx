@@ -214,6 +214,9 @@ interface Props {
   petitorio?: { activo: boolean; celdas: Cuadricula100[] };
   /** cuadrículas de 100 ha medidas sobre lo libre y petitorios propuestos (11/12/2026) */
   cuadriculas100?: ResultadoC100 | null;
+  /** modo «Mi petitorio»: grilla completa de 1 km sobre la cuadrícula y los cuadrados que eligió el usuario */
+  c100Eligiendo?: boolean;
+  c100Mios?: Cuadricula100[];
   /** curvas de nivel (Copernicus DEM) de la cuadrícula: imagen + límites */
   curvas?: { png: string; sur: number; oeste: number; norte: number; este: number } | null;
   // sobreResultado: el toque cayó sobre un afloramiento o cantera
@@ -826,29 +829,53 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     if (!capaC100.current || !m.hasLayer(capaC100.current)) capaC100.current = L.layerGroup().addTo(m);
     const g = capaC100.current;
     g.clearLayers();
+    // mientras el usuario elige cuadrados, las zonas y demás capas no toman el clic (Leaflet lo detiene al abrir su ficha)
+    m.getContainer().classList.toggle("eligiendo-c100", !!p.c100Eligiendo);
+    const sinFichas = () => m.closePopup();
+    if (p.c100Eligiendo) { m.closePopup(); m.on("popupopen", sinFichas); }
     const r = p.cuadriculas100;
-    if (!r) return;
-    const en = new Map<string, number>();
-    r.propuestas.forEach((x) => x.cuadriculas.forEach((c) => en.set(`${c.e}:${c.n}`, x.n)));
+    if (!r) return () => { m.off("popupopen", sinFichas); };
+    const eligiendo = !!p.c100Eligiendo;
+    const en = new Map<string, string>();
+    r.propuestas.forEach((x) => x.cuadriculas.forEach((c) => { if (!en.has(`${c.e}:${c.n}`)) en.set(`${c.e}:${c.n}`, x.nombre ?? `P${x.n}`); }));
+    // grilla completa de 1 km sobre la cuadrícula mientras el usuario elige
+    if (eligiendo) {
+      const [o, s_, e_, n_] = r.bbox;
+      const us = [utm(s_, o), utm(n_, e_), utm(s_, e_), utm(n_, o)].filter((u) => u.zona === r.zona);
+      if (us.length) {
+        const e0 = Math.floor(Math.min(...us.map((u) => u.este)) / 1000), e1 = Math.ceil(Math.max(...us.map((u) => u.este)) / 1000);
+        const n0 = Math.floor(Math.min(...us.map((u) => u.norte)) / 1000), n1 = Math.ceil(Math.max(...us.map((u) => u.norte)) / 1000);
+        const est = { pane: "petitorio", color: "#fdba74", weight: 1.2, opacity: 0.85, interactive: false };
+        for (let k = e0; k <= e1; k++) L.polyline([utmAGeo(k * 1000, n0 * 1000, r.zona), utmAGeo(k * 1000, n1 * 1000, r.zona)], est).addTo(g);
+        for (let k = n0; k <= n1; k++) L.polyline([utmAGeo(e0 * 1000, k * 1000, r.zona), utmAGeo(e1 * 1000, k * 1000, r.zona)], est).addTo(g);
+      }
+    }
     for (const c of r.celdas) {
       const ha = c.libre + c.libreR;
       if (ha < 1 && !en.has(`${c.e}:${c.n}`)) continue;
       L.polygon(esquinasC100(c), { pane: "petitorio", color: "#e5e7eb", weight: 1, opacity: 0.8, fillColor: "#16c55e",
-        fillOpacity: Math.min(0.45, 0.06 + ha / 220) })
-        .bindTooltip(`${en.has(`${c.e}:${c.n}`) ? `P${en.get(`${c.e}:${c.n}`)} · ` : ""}E ${c.e * 1000} · N ${c.n * 1000}<br>${Math.round(c.libre)} ha libres${c.libreR >= 1 ? ` + ${Math.round(c.libreR)} con permiso` : ""} · ${Math.round(c.conc)} en concesión · ${Math.round(c.noApto)} no apto`, { sticky: true })
+        fillOpacity: Math.min(0.45, 0.06 + ha / 220), interactive: !eligiendo })
+        .bindTooltip(`${en.has(`${c.e}:${c.n}`) ? `${en.get(`${c.e}:${c.n}`)} · ` : ""}E ${c.e * 1000} · N ${c.n * 1000}<br>${Math.round(c.libre)} ha libres${c.libreR >= 1 ? ` + ${Math.round(c.libreR)} con permiso` : ""} · ${Math.round(c.conc)} en concesión · ${Math.round(c.noApto)} no apto`, { sticky: true })
         .addTo(g);
       if (ha >= 1) L.marker(utmAGeo(c.e * 1000 + 500, c.n * 1000 + 500, c.zona), { pane: "petitorio", interactive: false,
         icon: L.divIcon({ className: "etq-c100", html: `${Math.round(ha)}`, iconSize: [30, 14] }) }).addTo(g);
     }
+    // cuadrados elegidos por el usuario (naranja), aunque aún no formen un petitorio válido
+    for (const c of p.c100Mios ?? []) {
+      L.polygon(esquinasC100(c), { pane: "petitorio", color: "#ffffff", weight: 3, fillColor: "#f97316", fillOpacity: 0.6, interactive: false }).addTo(g);
+    }
     for (const x of r.propuestas) {
+      if (eligiendo) continue;   // mientras elige, solo sus cuadrados naranjas (sin los bordes de P1, P2…)
       const anillo = x.vertices.map((v) => utmAGeo(v.este, v.norte, r.zona));
+      const col = x.propio ? "#f97316" : "#d946ef";
       L.polygon(anillo, { pane: "petitorio", color: "#111827", weight: 7, opacity: 0.8, fill: false, interactive: false }).addTo(g);
-      L.polygon(anillo, { pane: "petitorio", color: "#d946ef", weight: 3.5, fill: false, interactive: false }).addTo(g);
+      L.polygon(anillo, { pane: "petitorio", color: col, weight: 3.5, fill: false, interactive: false }).addTo(g);
       const c0 = [...x.cuadriculas].sort((a, b) => b.libre + b.libreR - a.libre - a.libreR)[0];
       L.marker(utmAGeo(c0.e * 1000 + 500, c0.n * 1000 + 250, r.zona), { pane: "petitorio", interactive: false,
-        icon: L.divIcon({ className: "etq-pet", html: `P${x.n}`, iconSize: [34, 18] }) }).addTo(g);
+        icon: L.divIcon({ className: x.propio ? "etq-pet propio" : "etq-pet", html: x.propio ? "Mío" : `P${x.n}`, iconSize: [40, 18] }) }).addTo(g);
     }
-  }, [p.cuadriculas100]);
+    return () => { m.off("popupopen", sinFichas); };
+  }, [p.cuadriculas100, p.c100Eligiendo, p.c100Mios]);
 
   // ---- cuadrículas de petitorio (100 ha = 1 km × 1 km, vértices en múltiplos de 1 000 m UTM WGS84)
   const capaPetitorio = useRef<L.LayerGroup | null>(null);

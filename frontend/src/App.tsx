@@ -16,7 +16,7 @@ import ExportarSIG from "./ExportarSIG";
 import CortesS2, { type CapaCorte, type FocoCorte } from "./CortesS2";
 import { aplicarCortes, usarMateriaCortes, capasConCorte, conNdviBsi, siliceLimpiaPorUnidad, type ResultadoUnidad, cortesDe, cortesGuardados, guardarCortes, mismosCortes, recalculable, sinCapasViejas } from "./cortes";
 import PanelPetitorio, { usePetitorio, type Expediente } from "./Petitorio";
-import { cuadriculas100, type ResultadoC100 } from "./cuadriculas100";
+import { cuadriculas100, etiquetaPet, petitorioPropio, type ResultadoC100 } from "./cuadriculas100";
 import Ranking, { type CeldaCalor } from "./Ranking";
 import RankingMateria, { MATERIAS_CON_RANKING, MateriaCelda } from "./RankingMateria";
 import Biblioteca from "./Biblioteca";
@@ -26,7 +26,7 @@ import PanelConcesion, { CLAVE_CONCESION, concesionGuardada, tocaCelda } from ".
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
-  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, PanelLeftOpen, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff } from "lucide-react";
+  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, PanelLeftOpen, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3 } from "lucide-react";
 import { componerPrioridadSilice, mascaraZonas, type PrioridadLibre } from "./prioridadLibre";
 import {
   borrarAdjunto, borrarAnalisis, borrarTodosLosAnalisis, codigosConAnalisis, elegirRaiz, escritorApp, escritorLaptop,
@@ -52,7 +52,7 @@ const migracionClases: Promise<void> = (() => {
   });
 })();
 import {
-  FABRICA_INICIAL, celda25, celdaComoPoligono, celdaEn, celdasEnVista, distanciaKm, formatoKm, gms, hoja50, parsearUbicacion, utm, cuadricula100En,
+  FABRICA_INICIAL, celda25, celdaComoPoligono, celdaEn, celdasEnVista, distanciaKm, formatoKm, gms, hoja50, parsearUbicacion, utm, cuadricula100En, claveC100, type Cuadricula100,
   tieneTierra, vecina, type Celda, type Rumbo, type Ubicacion,
 } from "./geo";
 import { guardarArchivo, informePendiente, recordarInforme, tomarInforme } from "./guardar";
@@ -1588,10 +1588,34 @@ export default function App() {
       .then((r) => { if (vigente) setC100(r); }).catch(() => { if (vigente) setC100(null); });
     return () => { vigente = false; };
   }, [c100On, c100Base, c100Min, fuenteC100?.url]); // eslint-disable-line react-hooks/exhaustive-deps
+  // PETITORIO ELEGIDO POR EL USUARIO (11/12/2026, «quiero YO elegir en qué espacio hacer las cuadrículas»): toca cuadrados
+  // de 100 ha en el mapa; se guardan por cuadrícula 1:25 000 y van al mapa, a las láminas y al informe como «Mi petitorio»
+  const [c100Auto, setC100Auto] = useState(() => { try { return localStorage.getItem("prospector-rmi:c100-auto") !== "no"; } catch { return true; } });
+  const [eligiendoC100, setEligiendoC100] = useState(false);
+  const [miC100, setMiC100] = useState<Record<string, Cuadricula100[]>>(() => { try { return JSON.parse(localStorage.getItem("prospector-rmi:c100-mio") || "{}"); } catch { return {}; } });
+  useEffect(() => { try { localStorage.setItem("prospector-rmi:c100-mio", JSON.stringify(miC100)); localStorage.setItem("prospector-rmi:c100-auto", c100Auto ? "si" : "no"); } catch { /* lleno */ } }, [miC100, c100Auto]);
+  const misC100 = celdaArea ? miC100[celdaArea.codigo] ?? [] : [];
+  const miPet = useMemo(() => petitorioPropio(misC100, c100?.celdas), [misC100, c100]);
+  function alternarMiC100(lat: number, lng: number) {
+    if (!celdaArea) return;
+    const c = cuadricula100En(lat, lng);
+    const k = claveC100(c);
+    setMiC100((m) => {
+      const act = m[celdaArea.codigo] ?? [];
+      const nuevo = act.some((x) => claveC100(x) === k) ? act.filter((x) => claveC100(x) !== k) : [...act, c];
+      const r = { ...m };
+      if (nuevo.length) r[celdaArea.codigo] = nuevo; else delete r[celdaArea.codigo];
+      return r;
+    });
+  }
+  useEffect(() => { setEligiendoC100(false); }, [celdaArea?.codigo]);
+  /** lo que va al mapa, las láminas y el informe: mi petitorio (si es válido) + las propuestas automáticas (si están activas) */
+  const c100Final = useMemo(() => (c100 ? { ...c100, propuestas: [...(miPet.pet && miPet.pet.vertices.length ? [miPet.pet] : []), ...(c100Auto ? c100.propuestas : [])] } : null),
+    [c100, miPet, c100Auto]);
   function llevarAPetitorio(k: number) {
-    const x = c100?.propuestas[k];
+    const x = c100Final?.propuestas[k];
     if (!x || !celdaArea) return;
-    const e: Expediente = { id: Math.random().toString(36).slice(2, 10), nombre: `${celdaArea.codigo} P${x.n}`, creado: new Date().toISOString(),
+    const e: Expediente = { id: Math.random().toString(36).slice(2, 10), nombre: `${celdaArea.codigo} ${etiquetaPet(x)}`, creado: new Date().toISOString(),
       sustancia: "no metálica", regimen: "general", cuadriculas: x.cuadriculas.map((c) => ({ zona: c.zona, e: c.e, n: c.n })), pasos: {}, historial: [] };
     pet.setExpedientes((xs) => [e, ...xs]);
     pet.setActivoId(e.id);
@@ -2048,6 +2072,7 @@ export default function App() {
   function clicMapa(lat: number, lng: number, sobreResultado: boolean) {
     if (!sobreResultado) setZonaSel(null);   // clic fuera de las zonas: se suelta la zona elegida
     if (verPetitorio && pet.eligiendo && pet.activo) { pet.alternarCuadricula(cuadricula100En(lat, lng)); return; }
+    if (eligiendoC100) { alternarMiC100(lat, lng); return; }
     if (modoRuta) {
       setModoRuta(false);
       calcularRuta(lat, lng);
@@ -2066,6 +2091,7 @@ export default function App() {
   /** Clic derecho / 1 toque: ver solo la cuadrícula tocada (y abrir su tarjeta). */
   function enfocarEn(lat: number, lng: number, sobreResultado: boolean) {
     if (verPetitorio && pet.eligiendo && pet.activo) { if (tactil) pet.alternarCuadricula(cuadricula100En(lat, lng)); return; }
+    if (eligiendoC100) { if (tactil) alternarMiC100(lat, lng); return; }
     if (modoRuta) {   // en el celular el toque simple llega aquí
       setModoRuta(false);
       calcularRuta(lat, lng);
@@ -2091,6 +2117,16 @@ export default function App() {
 
   return (
     <div className={res ? "app con-hoja" : "app"}>
+      {eligiendoC100 && celdaArea && (
+        <div className="banner-c100" role="status">
+          <Grid3x3 size={16} />
+          <span><b>Mi petitorio · {celdaArea.codigo}</b>
+            <small>{!c100 ? "Midiendo los cuadrados…" : misC100.length ? `${misC100.length} cuadrado${misC100.length === 1 ? "" : "s"} · ${misC100.length * 100} ha · ${Math.round(miPet.pet?.libre ?? 0)} ha libres` : "Toca los cuadrados de 1 km que quieres (otra vez = quitar)"}</small>
+            {miPet.errores.filter(() => misC100.length > 0).slice(0, 1).map((x) => <small key={x} className="error-mp">{x}</small>)}</span>
+          {misC100.length > 0 && <button onClick={() => setMiC100((m) => { const r = { ...m }; delete r[celdaArea.codigo]; return r; })}>Borrar</button>}
+          <button className="primario" onClick={() => { setEligiendoC100(false); setHoja("media"); setTimeout(() => document.getElementById("bloque-c100")?.scrollIntoView({ block: "center" }), 250); }}>Listo</button>
+        </div>
+      )}
       {(!enLinea || (!conexion.geocatmin && !!fechaGeoLocal)) && (
         <div className="aviso-sin-internet" role="status">
           <WifiOff size={14} /> {enLinea ? "INGEMMET no responde" : "Sin internet"}
@@ -2107,7 +2143,9 @@ export default function App() {
         sinInternet={!enLinea}
         onCursor={(la, lo) => setCursor([la, lo])}
         petitorio={petitorioMapa}
-        cuadriculas100={c100}
+        cuadriculas100={c100Final}
+        c100Eligiendo={eligiendoC100}
+        c100Mios={misC100}
         area={area}
         afloramientos={afloramientosMapa}
         sentinel={s2Mapa}
@@ -2621,7 +2659,7 @@ export default function App() {
             const suma = (k: "haLibre" | "haNegociable") => (prioLibre ? zs.reduce((s, a) => s + (prioLibre.porZona[a.id]?.[k] ?? 0), 0) : null);
             return { nombre, libre: suma("haLibre"), negociable: suma("haNegociable"), pasa: prioUnidades[nombre]?.pctPasa ?? null };
           })}
-          petitorio100={c100}
+          petitorio100={c100Final}
           geologiaLibre={geoLibre ? { url: geoLibre.url, bbox: geoLibre.bbox, libre: geoLibre.haLibre, negociable: geoLibre.haNegociable,
             noApto: geoLibre.haNoApto, extinguido: geoLibre.haExtinguido, libreRestr: geoLibre.haLibreRestr, negRestr: geoLibre.haNegRestr, sinSatelite: true, unidades: [...unidadesPrio] } : null}
           prioridadNdvi={prioNdvi ? { url: prioNdvi.url, bbox: prioNdvi.bbox, libre: prioNdvi.haLibre, negociable: prioNdvi.haNegociable,
@@ -3307,6 +3345,12 @@ export default function App() {
                     : vig.agregar({ id: `c:${celdaArea.codigo}`, tipo: "cuadricula", nombre: celdaArea.codigo, anillo: celdaComoPoligono(celdaArea), propio: false }))}>
                   <Eye size={15} /> <span>Vigilar</span>
                 </button>
+                {!res.soloSatelite && res.libres && (
+                  <button title="Cuadrículas de 100 ha (1 km × 1 km, como el catastro de INGEMMET): elige tú los cuadrados en el mapa o mira los propuestos"
+                    className={eligiendoC100 || misC100.length ? "interruptor c100-btn on" : "interruptor c100-btn"}
+                    onClick={() => { setC100On(true); setPestana("afloramientos"); setTimeout(() => document.getElementById("bloque-c100")?.scrollIntoView({ behavior: "smooth", block: "center" }), 150); }}>
+                    <Grid3x3 size={15} /> <span>Cuadrículas 100 ha{misC100.length ? ` (${misC100.length})` : ""}</span></button>
+                )}
                 {!res.soloSatelite && (
                   <button title="Láminas para informe (A3): geología, Prioridad libre, áreas libres, imágenes, NDVI, BSI, anomalías ferruginosas, arcillas y ruta"
                     className="interruptor" onClick={() => setVerLaminas("laminas")}><FileImage size={15} /> <span>Láminas</span></button>
@@ -3519,7 +3563,7 @@ export default function App() {
                             {capas.s2_prioridad_ndvi ? "Ocultar" : "Ver en el mapa"}</button>
                         </div>
                       )}
-                      <div className="c100">
+                      <div className="c100" id="bloque-c100">
                         <div className="fila-c100">
                           <span><b className="eti">Cuadrículas de 100 ha</b><small>grilla del catastro de INGEMMET · petitorio propuesto</small></span>
                           <button className={c100On ? "btn-libres on" : "btn-libres"} onClick={() => setC100On((v) => !v)}>{c100On ? "Quitar" : "Generar"}</button>
@@ -3532,14 +3576,34 @@ export default function App() {
                               <label>Mínimo por cuadrado <select value={c100Min} onChange={(e) => setC100Min(Number(e.target.value))}>
                                 {[1, 5, 10, 20, 40].map((v) => <option key={v} value={v}>{v} ha</option>)}</select></label>
                             </div>
+                            <div className="mio-c100">
+                              <div className="fila-c100">
+                                <span><b className="eti">Mi petitorio</b><small>tú eliges los cuadrados de 100 ha en el mapa</small></span>
+                                <button className={eligiendoC100 ? "btn-libres on" : "btn-libres"} onClick={() => { const v = !eligiendoC100; setEligiendoC100(v); if (v) setHoja("cerrada"); }}>
+                                  {eligiendoC100 ? "Listo" : misC100.length ? "Editar" : "Elegir en el mapa"}</button>
+                              </div>
+                              {eligiendoC100 && <small className="nota"><b>Toca un cuadrado</b> del mapa para agregarlo; tócalo otra vez para quitarlo. De 1 a 10 cuadrados colindantes por un lado (100 a 1 000 ha). La cifra de cada cuadrado = ha libres de la base.</small>}
+                              {misC100.length > 0 && (
+                                <div className="prop-c100 propio">
+                                  <span><b>Mío</b> {misC100.length} cuadrícula{misC100.length === 1 ? "" : "s"} · {(misC100.length * 100).toLocaleString("es-PE")} ha
+                                    {miPet.pet && <small>{Math.round(miPet.pet.libre).toLocaleString("es-PE")} ha libres{miPet.pet.libreR >= 1 ? ` + ${Math.round(miPet.pet.libreR)} con permiso` : ""} · {Math.round(miPet.pet.conc)} en concesión · {Math.round(miPet.pet.noApto)} chacra/poblado/vía{miPet.pet.vertices.length ? ` · ${miPet.pet.vertices.length} vértices` : ""}</small>}
+                                    {miPet.errores.map((x) => <small key={x} className="error-mp">✗ {x}</small>)}</span>
+                                  <span className="acc-c100">
+                                    {miPet.pet?.vertices.length ? <button className="enlace" onClick={() => llevarAPetitorio(0)}>Llevar al petitorio</button> : null}
+                                    <button className="enlace" onClick={() => celdaArea && setMiC100((m) => { const r = { ...m }; delete r[celdaArea.codigo]; return r; })}>Borrar</button>
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                            <label className="auto-c100"><input type="checkbox" checked={c100Auto} onChange={(e) => setC100Auto(e.target.checked)} /> Mostrar también los propuestos automáticamente (P1, P2, P3)</label>
                             {!fuenteC100 ? <small className="nota">Esperando la {c100Base === "geologia" ? "geología libre" : "Prioridad libre"}…</small>
                               : !c100 ? <small className="nota">Midiendo cada cuadrado de 100 ha…</small>
                                 : !c100.propuestas.length ? <small className="nota">Ningún cuadrado de 100 ha tiene ≥ {c100Min} ha libres de la base: baja el mínimo o usa «Geología elegida libre».</small>
-                                  : c100.propuestas.map((x, k) => (
+                                  : !c100Auto ? null : c100.propuestas.map((x, k) => (
                                     <div key={x.n} className="prop-c100">
                                       <span><b>P{x.n}</b> {x.cuadriculas.length} cuadrícula{x.cuadriculas.length === 1 ? "" : "s"} · {(x.cuadriculas.length * 100).toLocaleString("es-PE")} ha
                                         <small>{Math.round(x.libre).toLocaleString("es-PE")} ha libres{x.libreR >= 1 ? ` + ${Math.round(x.libreR)} con permiso` : ""} · {Math.round(x.conc)} en concesión · {x.vertices.length} vértices</small></span>
-                                      <button className="enlace" onClick={() => llevarAPetitorio(k)}>Llevar al petitorio</button>
+                                      <button className="enlace" onClick={() => llevarAPetitorio(k + (miPet.pet?.vertices.length ? 1 : 0))}>Llevar al petitorio</button>
                                     </div>
                                   ))}
                             {c100 && c100.propuestas.length > 0 && <small className="nota">En el mapa: cifra = ha libres de cada cuadrado; contorno magenta = petitorio. Va en las láminas y el informe PDF («Cuadrículas de 100 ha» y «vértices»). Simulación: confirma en GEOCATMIN el día de presentar.</small>}

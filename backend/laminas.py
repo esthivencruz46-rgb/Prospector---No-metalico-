@@ -366,6 +366,7 @@ def _cajetin(lam: Image.Image, p: dict, titulo: str, lugar_txt: str, zona: int, 
 
 
 COLOR_PETITORIO = (217, 70, 239)
+COLOR_PET_PROPIO = (249, 115, 22)
 
 
 @lru_cache(maxsize=8)
@@ -405,16 +406,17 @@ def _dibujar_petitorios(d: ImageDraw.ImageDraw, mr, celdas: list[dict], pets: li
             continue
         pts = [px(v["este"], v["norte"]) for v in vs]
         d.line(pts + [pts[0]], fill=(10, 10, 10), width=9, joint="curve")
-        d.line(pts + [pts[0]], fill=COLOR_PETITORIO, width=5, joint="curve")
+        col = COLOR_PET_PROPIO if pt.get("propio") else COLOR_PETITORIO
+        d.line(pts + [pts[0]], fill=col, width=5, joint="curve")
         if len(vs) <= 24:
             for i, (x, y) in enumerate(pts, 1):
-                d.ellipse([x - 10, y - 10, x + 10, y + 10], fill=BLANCO, outline=COLOR_PETITORIO, width=3)
+                d.ellipse([x - 10, y - 10, x + 10, y + 10], fill=BLANCO, outline=col, width=3)
                 d.text((x, y), str(i), font=f_v, fill=NEGRO, anchor="mm")
         cs = pt.get("cuadriculas") or []
         if cs:   # «P1» en la cuadrícula con más ha libres (siempre dentro del petitorio)
             c0 = max(cs, key=lambda c: float(c.get("libre", 0)) + float(c.get("libreR", 0)))
             x, y = px(c0["e"] * 1000 + 500, c0["n"] * 1000 + 250)
-            d.text((x, y), f"P{pt.get('n', '')}", font=f_p, fill=COLOR_PETITORIO, anchor="mm", stroke_width=4, stroke_fill=BLANCO)
+            d.text((x, y), "Mío" if pt.get("propio") else f"P{pt.get('n', '')}", font=f_p, fill=col, anchor="mm", stroke_width=4, stroke_fill=BLANCO)
 
 
 def _qr(texto: str, lado: int) -> Image.Image | None:

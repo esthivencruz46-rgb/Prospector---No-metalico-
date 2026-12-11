@@ -6,7 +6,7 @@
  * cuadrículas de más hectáreas libres. Todo en el navegador, sin backend ni créditos.
  */
 import { COLOR_PRIO } from "./prioridadLibre";
-import { claveC100, utm, verticesPetitorio, type Cuadricula100 } from "./geo";
+import { claveC100, utm, validarPetitorio, verticesPetitorio, type Cuadricula100 } from "./geo";
 
 export interface C100 extends Cuadricula100 {
   libre: number;      // ha verdes (libre y utilizable)
@@ -17,6 +17,8 @@ export interface C100 extends Cuadricula100 {
 }
 export interface PetitorioPropuesto {
   n: number;
+  nombre?: string;    // «Mi petitorio» (elegido por el usuario); sin nombre = «P1», «P2»…
+  propio?: boolean;
   cuadriculas: C100[];
   libre: number; libreR: number; conc: number; ext: number; noApto: number;
   vertices: { este: number; norte: number }[];
@@ -106,4 +108,19 @@ export function proponer(celdas: C100[], minHa = 5, maxPet = 3): PetitorioPropue
   }
   // P1 = el de más hectáreas libres
   return out.sort((x, y) => y.libre + y.libreR - x.libre - x.libreR).map((x, i) => ({ ...x, n: i + 1 }));
+}
+
+/** Etiqueta de un petitorio en el mapa, las láminas y el informe. */
+export const etiquetaPet = (x: PetitorioPropuesto) => x.nombre ?? `P${x.n}`;
+
+/** PETITORIO ELEGIDO POR EL USUARIO (11/12/2026): los cuadrados que tocó en el mapa, con las ha medidas en cada uno
+ *  (0 si el cuadrado no tiene nada de la base o cae fuera de la cuadrícula analizada) y la validación de INGEMMET. */
+export function petitorioPropio(cs: Cuadricula100[], medidas: C100[] | undefined): { pet: PetitorioPropuesto | null; errores: string[] } {
+  const v = validarPetitorio(cs);
+  if (!cs.length) return { pet: null, errores: v.errores };
+  const por = new Map((medidas ?? []).map((c) => [claveC100(c), c]));
+  const grupo = cs.map((c) => por.get(claveC100(c)) ?? { ...c, libre: 0, libreR: 0, conc: 0, ext: 0, noApto: 0 });
+  const suma = (k: "libre" | "libreR" | "conc" | "ext" | "noApto") => r1(grupo.reduce((s, c) => s + c[k], 0));
+  return { pet: { n: 0, nombre: "Mi petitorio", propio: true, cuadriculas: grupo, libre: suma("libre"), libreR: suma("libreR"), conc: suma("conc"),
+    ext: suma("ext"), noApto: suma("noApto"), vertices: v.ok ? verticesPetitorio(grupo) : [] }, errores: v.errores };
 }
