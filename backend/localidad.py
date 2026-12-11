@@ -112,7 +112,7 @@ def nombres_cerca(lat: float, lon: float) -> list[str]:
 
 def es_amplio(codigo: str, polys: list) -> bool:
     """Boletín regional (Serie B, compendio) o Serie A de más de ~4 hojas: su cita necesita una localidad."""
-    if not codigo.endswith("-A"):
+    if not codigo.endswith(("-A", "-L")):     # Serie A y estudios locales: según el área que cubren
         return True
     try:
         area = sum(p.area * (111.32 ** 2) * math.cos(math.radians(p.centroid.y)) for p in polys)

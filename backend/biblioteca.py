@@ -161,7 +161,11 @@ def _conexion() -> sqlite3.Connection:
 
 
 def codigo_de(nombre: str) -> str | None:
-    """«B-033-Estudio…pdf» → «33-B»; «A044-Boletin…» → «44-A»."""
+    """«B-033-Estudio…pdf» → «33-B»; «A044-Boletin…» → «44-A»; «L-01-Tesis…» → «1-L» (estudios locales: tesis,
+    artículos, informes; su área en evidencia_bib.COBERTURA_LOCAL)."""
+    m = re.match(r"L-0*(\d{1,3})-", nombre)
+    if m:
+        return f"{int(m.group(1))}-L"
     m = re.search(r"(?<![A-Za-z])([ABCD])-?0*(\d{1,3})(?!\d)", nombre)
     return f"{int(m.group(2))}-{m.group(1)}" if m else None
 
@@ -172,7 +176,7 @@ def _titulo_de(nombre: str, primera: str = "") -> str:
         if m:
             return re.sub(r"\s+", " ", m.group(1)).strip()
     t = re.sub(r"\.pdf$", "", nombre, flags=re.I)
-    t = re.sub(r"^[ABCD]-?\d{1,3}-?", "", t)
+    t = re.sub(r"^[ABCDL]-?\d{1,3}-?", "", t)
     return re.sub(r"[_]+", " ", t).replace("Boletin-", "").replace("Boletin ", "").strip(" -")
 
 

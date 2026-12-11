@@ -459,7 +459,7 @@ class PeticionLamina(BaseModel):
     zonas: list[dict] = []            # [{clase, unidad, geometria, relleno}]
     leyenda: list[dict] = []          # [{color, texto, forma}]
     datos: list[list] = []            # [[clave, valor]]
-    ruta: dict | None = None          # {origen, destino, bloques, km_total, km_linea_recta}
+    ruta: dict | None = None          # {origen, destino, bloques, km_total, km_linea_recta, camion}
     secciones: list[dict] = []        # páginas de texto (tipo «texto»)
     # informe PDF (portada · antecedentes · análisis): datos que ya tiene la app
     hoja100: str = ""
@@ -477,6 +477,8 @@ class PeticionLamina(BaseModel):
     ruta_km: float = 0
     ruta_pista: float = 0
     ruta_trocha: float = 0
+    ruta_camion: str = ""             # veredicto de acceso para camión (rutas._resumen_camion)
+    ruta_destino: str = ""            # coordenadas del punto de destino (grados y UTM)
     unidades: list[dict] = []          # unidades elegidas para la Prioridad (página «unidades» del informe)
     concesiones: list[dict] = []       # concesiones elegidas por el usuario: [{codigo, nombre, estado, geometria}] → solo el borde
 

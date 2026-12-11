@@ -131,7 +131,25 @@ def unidad_muestra(db, hojas50, m, mat) -> dict | None:
         dist, pid, a = cerca[0]
         sobre = unidad_de(dentro[1]) if dentro else "otra unidad"
         return {"id": pid, "unidad": unidad_de(a), "como": f"unidad más cercana ({dist:.0f} m; la muestra cae sobre {sobre})"}
+    # la 1:50 000 cubre el afloramiento con un depósito (p. ej. Piedras Azules: «delgada cubierta aluvial» sobre la
+    # Fm. Marcona): se usa la 1:100 000 a ≤ 1 km y se deja dicho (10/12/2026)
+    if escala_de(cod, hojas50) == "50K":
+        c100 = poligonos(db, "100K", m["lon"] - d, m["lat"] - d, m["lon"] + d, m["lat"] + d)
+        cerca = sorted(((g.distance(pt) * 111_000, pid, a) for pid, a, g in c100 if sirve(a)), key=lambda x: x[0])
+        if cerca and cerca[0][0] <= RADIO_UNIDAD_KM * 1000:
+            dist, pid, a = cerca[0]
+            sobre = unidad_de(dentro[1]) if dentro else "otra unidad"
+            return {"id": pid, "unidad": unidad_de(a), "escala": "100K", "attrs": a,
+                    "como": f"según la 1:100 000 ({dist:.0f} m); la 1:50 000 la cubre con {sobre}"}
     return None
+
+
+def ha_unidad_100k(db, cod: str, unidad: str) -> float:
+    """ha de la unidad de la 1:100 000 dentro de la cuadrícula."""
+    o, s, e, n = limites(cod)
+    cel = box(o, s, e, n)
+    return sum(ha_de(g.intersection(cel), (s + n) / 2) for _, a, g in poligonos(db, "100K", o, s, e, n)
+               if unidad_de(a) == unidad)
 
 
 def geologia():
@@ -249,6 +267,10 @@ def main():
                 for k_, m in cerca:
                     u = m.get("u")
                     dentro = u and next((nom for nom, x in uc.items() if u["id"] in x["ids"] or L.misma_unidad(u["unidad"], nom)), None)
+                    if not dentro and u and u.get("escala") == "100K" and m.get("celda") == cod:
+                        dentro = u["unidad"]          # la 1:50 000 la tapa con un depósito: vale la 1:100 000
+                        if dentro not in uc:
+                            uc[dentro] = {"ha": ha_unidad_100k(gdb, cod, dentro), "ids": {u["id"]}, "attrs": u["attrs"], "escala": "100K"}
                     (misma if dentro else otra).append((k_, m, dentro))
             gq = max((m["g"] for _, m, _ in misma), default=None)
             zonas = sorted(ce["zonas"].values(), key=lambda z: (ORD[z["nivel"]], -z["p"], -z["ha"])) if ce else []
@@ -258,7 +280,9 @@ def main():
             for k_, m, nom in sorted(misma, key=lambda x: -x[1]["g"]):
                 if not any(z["unidad"] == nom or L.misma_unidad(z["unidad"], nom) for z in zonas):
                     a = uc[nom]["attrs"]
-                    zonas.append({"unidad": nom, "escala": escala_de(cod, hojas50), "roca": "la carta no la destaca como roca de interés; la muestra sí",
+                    zonas.append({"unidad": nom, "escala": uc[nom].get("escala") or escala_de(cod, hojas50),
+                                  "roca": ("la 1:50 000 la cubre con un depósito; la 1:100 000 y la muestra la ubican aquí"
+                                           if uc[nom].get("escala") == "100K" else "la carta no la destaca como roca de interés; la muestra sí"),
                                   "nivel": "baja", "p": 0, "favor": [], "contra": [], "ha": round(uc[nom]["ha"], 1),
                                   "descripcion": (a.get("DESCRIP") or a.get("LITOLOGIA") or "")[:600]})
             if not zonas:
@@ -287,6 +311,8 @@ def main():
                 prio, motivo = 2, f"la carta describe la roca: lectura {mejor['nivel']}"
             elif resp:
                 prio, motivo = 2, f"un boletín la describe: lectura {resp}"
+            elif gq is not None:
+                prio, motivo = 3, "hay química de la misma unidad a ≤ 10 km, pero no llega a «casi apta» (hierro o sílice altos)"
             else:
                 prio, motivo = 3, "solo mención en la carta (lectura baja)"
             lib = libres.get(f"{mat}|{cod}")

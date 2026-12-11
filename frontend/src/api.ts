@@ -194,9 +194,25 @@ export interface Ruta {
   km_total: number; km_carro: number; km_linea_recta: number;
   resumen: Record<TipoTramo, number>;
   tipos: Record<TipoTramo, string>;
-  bloques: { tipo: TipoTramo; nombre: string; km: number; vias: string[]; detalle?: string | null; geometria: GeoJSON.LineString }[];
+  bloques: { tipo: TipoTramo; nombre: string; km: number; vias: string[]; detalle?: string | null; geometria: GeoJSON.LineString;
+    camion?: NivelCamion | null; km_camion?: Partial<Record<NivelCamion, number>> }[];
   destino: [number, number];
+  /** Destino con coordenadas en grados y UTM y enlaces de Google Maps (ver el punto · cómo llegar). */
+  punto_destino?: PuntoRuta;
+  /** ¿Pasa un camión? (10/12/2026) */
+  camion?: AccesoCamion;
   fuente: string; nota: string; avisos: string[];
+}
+export type NivelCamion = "si" | "cuidado" | "no";
+export interface PuntoRuta {
+  lat: number; lon: number; utm: { zona: string; este: number; norte: number; texto: string };
+  maps: string; como_llegar?: string;
+}
+export interface AccesoCamion {
+  veredicto: NivelCamion | "sin_dato"; nombre: string; texto: string;
+  km?: Record<NivelCamion, number>; niveles?: Record<NivelCamion, string>;
+  tramos_dudosos?: { nivel: NivelCamion; km: number; vias: string[]; desde_km: number; superficies: string[]; inicio: [number, number] }[];
+  llega?: PuntoRuta; km_falta_recta?: number; perfil_camion_km?: number; aviso_perfil?: string;
 }
 /** Derecho minero (catastro de INGEMMET) dentro de la cuadrícula. */
 export interface Concesion {

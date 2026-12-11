@@ -425,6 +425,10 @@ def analisis(p: dict) -> bytes:
     if p.get("ruta_km"):
         vin.append(f"Acceso|: {_num(p['ruta_km'], 0)} km por carretera desde la planta "
                    f"({_num(p.get('ruta_pista') or 0, 0)} km asfaltados, {_num(p.get('ruta_trocha') or 0, 0)} km de trocha).")
+        if p.get("ruta_camion"):
+            vin.append(f"Camión|: {p['ruta_camion']}")
+        if p.get("ruta_destino"):
+            vin.append(f"Punto de destino|: {p['ruta_destino']}")
     secc.append({"titulo": "Geología y relieve", "vinetas": vin})
     # síntesis
     par = []

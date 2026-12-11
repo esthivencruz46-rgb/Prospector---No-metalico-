@@ -8,3 +8,4 @@ numpy
 Pillow==10.4.0
 sentinelhub==3.11.5
 pyshp==2.3.1
+qrcode==7.4.2

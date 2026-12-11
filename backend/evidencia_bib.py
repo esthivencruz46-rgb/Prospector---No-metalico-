@@ -16,7 +16,7 @@ from pathlib import Path
 
 import biblioteca as b
 import vidrio_desc
-from shapely.geometry import shape
+from shapely.geometry import box, shape
 
 AQUI = Path(__file__).resolve().parent
 SALIDA = AQUI / "datos" / "evidencia_biblioteca.json"
@@ -74,11 +74,20 @@ def coberturas() -> dict[str, list]:
                 out[cod] = polys
     except (OSError, ValueError, KeyError):
         pass
+    for cod, bb in COBERTURA_LOCAL.items():
+        out.setdefault(cod, [box(*bb)])
     return out
 
 
 COBERTURA_DEPARTAMENTO = {"37-B": {"la libertad"}, "38-B": {"huanuco"}, "50-B": {"junin"}, "52-B": {"pasco"},
                           "65-B": {"junin"}, "19-B": "*"}
+# ESTUDIOS LOCALES (serie «L» de la biblioteca: tesis, artículos, informes que no son boletines; 10/12/2026):
+# recuadro (oeste, sur, este, norte) del área que estudian. Si el recuadro pasa de ~13 000 km², sus citas exigen una
+# localidad de la cuadrícula como las de los boletines regionales (localidad.es_amplio).
+COBERTURA_LOCAL = {
+    "1-L": (-76.25, -9.95, -75.85, -9.55),     # Reyes et al.: columna del Grupo Pucará, sección Chinchao (Huánuco)
+    "2-L": (-76.45, -11.25, -75.90, -10.60),   # tesis UNSAAC: estratigrafía de la meseta de Bombón (Pasco–Junín)
+}
 
 
 _RE_SIO2 = re.compile(r"sio2\s*[:=(%)]*\s*(\d{2}[.,]\d{1,3})")

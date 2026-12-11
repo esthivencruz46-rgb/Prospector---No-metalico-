@@ -963,7 +963,7 @@ export default function App() {
   // Se guarda en el dispositivo (las vías cambian poco): no se vuelve a pedir la misma ruta.
   const claveRuta = (lat: number, lon: number) => `${fabrica[0].toFixed(4)},${fabrica[1].toFixed(4)}>${lat.toFixed(4)},${lon.toFixed(4)}`;
   const [rutas, setRutas] = useState<Record<string, Ruta | "cargando" | { error: string }>>(() => {
-    try { return JSON.parse(localStorage.getItem("prospector-rmi:rutas2") || "{}"); } catch { return {}; }
+    try { return JSON.parse(localStorage.getItem("prospector-rmi:rutas3") || "{}"); } catch { return {}; }
   });
   const [verRuta, setVerRuta] = useState(false);      // panel de la ruta abierto
   const [modoRuta, setModoRuta] = useState(false);    // el próximo toque en el mapa = destino de la ruta
@@ -991,7 +991,7 @@ export default function App() {
         const n = { ...r, [k]: x };
         // en el dispositivo: solo las rutas ya calculadas (las 150 más recientes)
         const listas = Object.entries(n).filter(([, v]) => v !== "cargando" && !("error" in v)).slice(-150);
-        try { localStorage.setItem("prospector-rmi:rutas2", JSON.stringify(Object.fromEntries(listas))); } catch { /* lleno */ }
+        try { localStorage.setItem("prospector-rmi:rutas3", JSON.stringify(Object.fromEntries(listas))); } catch { /* lleno */ }
         return n;
       });
       setDestino({ lat, lon });
@@ -2938,6 +2938,29 @@ export default function App() {
                   <b>{rutaDestino.km_total.toLocaleString("es-PE")} km</b>
                   <small>en total · {rutaDestino.km_carro.toLocaleString("es-PE")} km en carro · {rutaDestino.km_linea_recta.toLocaleString("es-PE")} km en línea recta</small>
                 </div>
+                {rutaDestino.camion && (
+                  <div className={`camion-ruta ${rutaDestino.camion.veredicto}`}>
+                    <b><Truck size={14} /> Camión: {rutaDestino.camion.nombre}</b>
+                    <small>{rutaDestino.camion.texto}</small>
+                    {rutaDestino.camion.aviso_perfil && <small className="aviso-perfil">{rutaDestino.camion.aviso_perfil}</small>}
+                    {rutaDestino.camion.veredicto === "no" && rutaDestino.camion.llega && (
+                      <small>Último punto con vía para camión: <span className="mono">{rutaDestino.camion.llega.lat.toFixed(5)}, {rutaDestino.camion.llega.lon.toFixed(5)}</span>{" "}
+                        <a href={rutaDestino.camion.llega.maps} target="_blank" rel="noopener noreferrer">ver en Maps</a></small>
+                    )}
+                  </div>
+                )}
+                {rutaDestino.punto_destino && (
+                  <div className="punto-ruta">
+                    <span className="eti">Destino</span>
+                    <span className="mono">{rutaDestino.punto_destino.lat.toFixed(6)}, {rutaDestino.punto_destino.lon.toFixed(6)}</span>
+                    <span className="mono">UTM {rutaDestino.punto_destino.utm.este} E · {rutaDestino.punto_destino.utm.norte} N · {rutaDestino.punto_destino.utm.zona}</span>
+                    <span className="acciones-punto">
+                      {rutaDestino.punto_destino.como_llegar && <a className="btn-maps" href={rutaDestino.punto_destino.como_llegar} target="_blank" rel="noopener noreferrer"><MapPin size={13} /> Cómo llegar (Google Maps)</a>}
+                      <a className="enlace" href={rutaDestino.punto_destino.maps} target="_blank" rel="noopener noreferrer">Ver punto</a>
+                      <button className="enlace" onClick={() => { const p = rutaDestino.punto_destino!; void navigator.clipboard?.writeText(`${p.lat.toFixed(6)}, ${p.lon.toFixed(6)} · UTM ${p.utm.texto} · ${p.como_llegar ?? p.maps}`); }}>Copiar</button>
+                    </span>
+                  </div>
+                )}
                 <div className="barra-ruta">
                   {(Object.keys(COLOR_TRAMO) as TipoTramo[]).map((t) => rutaDestino.resumen[t] > 0 && (
                     <i key={t} style={{ background: COLOR_TRAMO[t], width: `${100 * rutaDestino.resumen[t] / rutaDestino.km_total}%` }} />
@@ -2954,6 +2977,7 @@ export default function App() {
                     <li key={i}>
                       <i style={{ background: COLOR_TRAMO[b.tipo] }} className={b.tipo} />
                       <span><b>{b.km.toLocaleString("es-PE")} km</b> · {CORTO_TRAMO[b.tipo]}
+                        {b.tipo !== "a_pie" && b.camion && b.camion !== "si" && <em className={`camion-tag ${b.camion}`}>{b.camion === "no" ? "no pasa camión" : "camión con precaución"}</em>}
                         {b.vias.length ? <small> — {b.vias.slice(0, 2).join(", ")}</small> : b.detalle ? <small> — {b.detalle}</small> : null}</span>
                     </li>
                   ))}

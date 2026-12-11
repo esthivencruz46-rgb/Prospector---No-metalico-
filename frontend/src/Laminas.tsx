@@ -281,7 +281,9 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
           prioridad_ndvi: prioridadNdvi ? { libre: prioridadNdvi.libre, negociable: prioridadNdvi.negociable, corte: P(c4.p_ndvi) } : {},
           pct_valida: s2?.pct_area_valida ?? 0,
           ha_celda: (celda.norte - celda.sur) * 111.32 * (celda.este - celda.oeste) * 111.32 * Math.cos(((celda.norte + celda.sur) / 2) * Math.PI / 180) * 100,
-          ...(r_ ? { ruta_km: r_.km_total, ruta_pista: r_.resumen.pista, ruta_trocha: r_.resumen.trocha } : {}) };
+          ...(r_ ? { ruta_km: r_.km_total, ruta_pista: r_.resumen.pista, ruta_trocha: r_.resumen.trocha,
+            ruta_camion: r_.camion ? `${r_.camion.nombre}. ${r_.camion.texto}` : "",
+            ruta_destino: r_.punto_destino ? `${r_.punto_destino.lat.toFixed(5)}, ${r_.punto_destino.lon.toFixed(5)} · UTM ${r_.punto_destino.utm.texto} · ${r_.punto_destino.como_llegar ?? r_.punto_destino.maps}` : "" } : {}) };
       }
       case "protegidas":
         return { ...base, titulo: "Áreas protegidas y restringidas para concesiones",
@@ -368,7 +370,8 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
         const r = ruta ?? await rutaAuto!();   // sin ruta trazada: se calcula hasta la mejor zona libre
         return { tipo: "ruta", autor, empresa, proyecto, titulo: "Mapa de ruta y distancias", subtitulo: `Planta KEDA → ${r.destino.nombre}`,
           ruta: { origen: { lat: fabrica[0], lon: fabrica[1], nombre: FABRICA_NOMBRE },
-            destino: r.destino, bloques: r.ruta.bloques, km_total: r.ruta.km_total, km_linea_recta: r.ruta.km_linea_recta },
+            destino: r.destino, bloques: r.ruta.bloques, km_total: r.ruta.km_total, km_linea_recta: r.ruta.km_linea_recta,
+            camion: r.ruta.camion ?? null },
           fuente: `${r.ruta.fuente} · Esri World Imagery` };
       }
     }

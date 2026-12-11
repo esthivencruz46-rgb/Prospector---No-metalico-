@@ -1,4 +1,4 @@
-﻿"""Ruta de la fábrica a un punto, POR TRAMOS según el tipo de vía (sobre OpenStreetMap):
+"""Ruta de la fábrica a un punto, POR TRAMOS según el tipo de vía (sobre OpenStreetMap):
 
 - «pista»:  vía asfaltada (Panamericana, nacionales, departamentales, calles pavimentadas);
 - «trocha»: vía para carro SIN asfaltar (afirmado, ripio, tierra, trochas carrozables);
@@ -10,6 +10,14 @@ cada tramo (`trace_attributes`: unpaved, surface, use). Ruta en auto = la más r
 Panamericana y las vías nacionales. Respaldo: OSRM (sin detalle de superficie: todo «pista»).
 Para uso intensivo, montar Valhalla propio con el mapa del Perú y apuntar `VALHALLA_URL` a él.
 No se calcula tiempo (no es fiable para camiones cargados): solo km por tramo.
+
+ACCESO PARA CAMIÓN (10/12/2026, pedido del usuario: «¿hay camino para que pase un camión si se saca material?»):
+cada tramo de la ruta en auto se califica por su clase, uso y superficie de OpenStreetMap (`nivel_camion`):
+«si» (asfaltada, o afirmado de la red nacional/departamental/vecinal principal) · «cuidado» (trocha carrozable
+local: verificar ancho, curvas y pendiente en campo) · «no» (huella, sendero, vía intransitable). Se da el punto
+hasta donde llega el camión sin pasar por un tramo «no» y lo que falta en línea recta. Como control se pide la
+ruta con el perfil «truck» de Valhalla (12 m, 30 t, 4,1 m de alto): si da otro recorrido, hay una restricción
+registrada (puente, peso, altura). En el Perú OSM casi no registra esas restricciones: es referencial.
 """
 
 from __future__ import annotations
@@ -32,6 +40,12 @@ _ultima = [0.0]
 TIPOS = {"pista": "Pista asfaltada", "trocha": "Trocha / afirmado (carro, sin asfaltar)",
          "a_pie": "A pie (sin vía para carro)"}
 _SIN_ASFALTO = ("compacted", "dirt", "gravel", "path", "impassable", "unpaved")
+NIVELES_CAMION = {"si": "Apta para camión", "cuidado": "Trocha carrozable: camión con precaución (verificar en campo)",
+                  "no": "No apta para camión (huella, sendero o vía intransitable)"}
+_RED_PRINCIPAL = ("motorway", "trunk", "primary", "secondary", "tertiary")
+_USO_NO = ("path", "footway", "steps", "cycleway", "bridleway", "pedestrian", "mountain_bike", "sidewalk",
+           "pedestrian_crossing", "elevator", "escalator", "ferry", "rail-ferry")
+CAMION = {"height": 4.1, "width": 2.6, "length": 12.0, "weight": 30.0, "axle_load": 9.0}
 
 
 # ------------------------------------------------------------------ utilidades
@@ -85,6 +99,102 @@ def tipo_de_tramo(e: dict) -> str:
     return "pista"
 
 
+def _n(x: float) -> str:
+    return f"{x:.1f}".replace(".", ",")
+
+
+def nivel_camion(e: dict) -> str:
+    """¿Pasa un camión por este tramo? «si» · «cuidado» · «no» (clase, uso y superficie de OpenStreetMap)."""
+    sup = str(e.get("surface") or "").lower()
+    uso = str(e.get("use") or "road").lower()
+    clase = str(e.get("road_class") or "").lower()
+    if uso in _USO_NO or sup in ("path", "impassable"):
+        return "no"
+    if uso == "track":
+        return "cuidado" if sup in ("gravel", "compacted") else "no"
+    if sup.startswith("paved") or (not e.get("unpaved") and not sup):
+        return "si"
+    if clase in _RED_PRINCIPAL and sup in ("gravel", "compacted", ""):
+        return "si"                     # afirmado de la red vial (p. ej. LI-106)
+    return "cuidado"                    # afirmado/tierra local, o tierra en la red principal
+
+
+def utm_de(lat: float, lon: float) -> dict:
+    """Coordenadas UTM WGS84 (zona sur en el Perú)."""
+    from pyproj import Transformer
+    zona = int((lon + 180) // 6) + 1
+    epsg = (32700 if lat < 0 else 32600) + zona
+    e, n = Transformer.from_crs(4326, epsg, always_xy=True).transform(lon, lat)
+    return {"zona": f"{zona}{'S' if lat < 0 else 'N'}", "este": round(e), "norte": round(n),
+            "texto": f"{round(e)} E · {round(n)} N · zona {zona}{'S' if lat < 0 else 'N'} (WGS84)"}
+
+
+def punto(lat: float, lon: float, lat0: float | None = None, lon0: float | None = None) -> dict:
+    """Punto con coordenadas en grados y UTM, y enlaces de Google Maps (ver el punto · cómo llegar desde lat0, lon0)."""
+    q = f"{lat:.6f},{lon:.6f}"
+    p = {"lat": round(lat, 6), "lon": round(lon, 6), "utm": utm_de(lat, lon),
+         "maps": f"https://www.google.com/maps/search/?api=1&query={q}"}
+    if lat0 is not None and lon0 is not None:
+        p["como_llegar"] = (f"https://www.google.com/maps/dir/?api=1&origin={lat0:.6f},{lon0:.6f}"
+                            f"&destination={q}&travelmode=driving")
+    return p
+
+
+def _resumen_camion(tramos: list[dict], lat1, lon1, lat2, lon2) -> dict:
+    """Veredicto para camión, km por nivel, tramos dudosos y punto hasta donde llega el camión."""
+    carro = [t for t in tramos if t["tipo"] != "a_pie"]
+    km = {k: round(sum(t["km"] for t in carro if t.get("camion") == k), 2) for k in NIVELES_CAMION}
+    llega = [lon1, lat1]
+    for t in carro:
+        if t.get("camion") == "no":
+            break
+        llega = t["coords"][-1]
+    # tramos dudosos (cuidado/no) unidos si son seguidos, con el km desde la planta donde empiezan
+    dudosos, recorrido = [], 0.0
+    for t in carro:
+        niv = t.get("camion")
+        if niv in ("cuidado", "no"):
+            if dudosos and dudosos[-1]["nivel"] == niv and abs(dudosos[-1]["_fin"] - recorrido) < 0.01:
+                d = dudosos[-1]
+                d["km"] += t["km"]
+                d["vias"] += [v for v in t["vias"] if v not in d["vias"]]
+                if t.get("superficie") and t["superficie"] not in d["superficies"]:
+                    d["superficies"].append(t["superficie"])
+            else:
+                d = {"nivel": niv, "km": t["km"], "vias": list(t["vias"]), "desde_km": round(recorrido, 1),
+                     "superficies": [t["superficie"]] if t.get("superficie") else [],
+                     "inicio": [round(t["coords"][0][0], 6), round(t["coords"][0][1], 6)]}
+                dudosos.append(d)
+            d["_fin"] = recorrido + t["km"]
+        recorrido += t["km"]
+    for d in dudosos:
+        d.pop("_fin", None)
+        d["km"] = round(d["km"], 2)
+        d["vias"] = d["vias"][:3]
+    falta = km_linea_recta(llega[1], llega[0], lat2, lon2)
+    if km["no"] >= 0.05:
+        veredicto = "no"
+        texto = (f"El camión llega hasta {_n(falta)} km del punto; en el camino hay {_n(km['no'])} km de huella o "
+                 "sendero que habría que ensanchar o abrir.")
+    elif falta >= 0.5:
+        veredicto = "no"
+        texto = f"Las vías llegan a {_n(falta)} km del punto (en línea recta): habría que abrir un acceso de esa longitud."
+    elif km["cuidado"] >= 0.05:
+        veredicto = "cuidado"
+        texto = (f"Hay vía hasta el punto, pero {_n(km['cuidado'])} km son trocha carrozable local: "
+                 "verificar ancho, curvas y pendiente para camión en campo.")
+    else:
+        veredicto = "si"
+        texto = "Vía apta para camión hasta el punto (asfaltada o afirmado de la red vial)."
+    if veredicto == "no" and km["cuidado"] >= 0.05:
+        texto += f" Antes hay {_n(km['cuidado'])} km de trocha carrozable local (verificar ancho y pendiente)."
+    dudosos.sort(key=lambda d: (d["nivel"] != "no", -d["km"]))
+    return {"veredicto": veredicto, "nombre": {"si": "Sí pasa", "cuidado": "Con precaución", "no": "No llega"}[veredicto],
+            "texto": texto, "km": km, "niveles": NIVELES_CAMION,
+            "tramos_dudosos": dudosos[:6], "llega": punto(llega[1], llega[0], lat1, lon1),
+            "km_falta_recta": round(falta, 2)}
+
+
 def _agrupar(tramos: list[dict]) -> list[dict]:
     """Une tramos consecutivos del mismo tipo en bloques (km, vías, geometría)."""
     bloques: list[dict] = []
@@ -95,9 +205,12 @@ def _agrupar(tramos: list[dict]) -> list[dict]:
             b["coords"].extend(t["coords"][1:] if b["coords"] and b["coords"][-1] == t["coords"][0] else t["coords"])
             for n in t["vias"]:
                 b["km_via"][n] = b["km_via"].get(n, 0) + t["km"]
+            if t.get("camion"):
+                b["km_cam"][t["camion"]] = b["km_cam"].get(t["camion"], 0) + t["km"]
         else:
             bloques.append({"tipo": t["tipo"], "km": t["km"], "km_via": {n: t["km"] for n in t["vias"]},
-                            "coords": list(t["coords"]), "detalle": t.get("detalle")})
+                            "coords": list(t["coords"]), "detalle": t.get("detalle"),
+                            "km_cam": {t["camion"]: t["km"]} if t.get("camion") else {}})
     # retazos < 100 m entre dos bloques del mismo tipo (un puente, un tramo mal etiquetado): se absorben
     i = 1
     while i < len(bloques) - 1:
@@ -107,6 +220,8 @@ def _agrupar(tramos: list[dict]) -> list[dict]:
             a["coords"] += b["coords"][1:] + c["coords"][1:]
             for n, k in list(b["km_via"].items()) + list(c["km_via"].items()):
                 a["km_via"][n] = a["km_via"].get(n, 0) + k
+            for n, k in list(b["km_cam"].items()) + list(c["km_cam"].items()):
+                a["km_cam"][n] = a["km_cam"].get(n, 0) + k
             del bloques[i:i + 2]
         else:
             i += 1
@@ -116,19 +231,24 @@ def _agrupar(tramos: list[dict]) -> list[dict]:
             continue
         # vías del bloque ordenadas por km recorridos (las de < 3 % del bloque no se nombran)
         vias = [n for n, k in sorted(b["km_via"].items(), key=lambda x: -x[1]) if k >= 0.03 * b["km"]][:4]
+        cam = b["km_cam"]
+        peor = next((k for k in ("no", "cuidado", "si") if cam.get(k, 0) >= 0.05), None) if cam else None
         out.append({"tipo": b["tipo"], "nombre": TIPOS[b["tipo"]], "km": round(b["km"], 2), "vias": vias,
-                    "detalle": b.get("detalle"),
+                    "detalle": b.get("detalle"), "camion": peor if b["tipo"] != "a_pie" else "no",
+                    "km_camion": {k: round(v, 2) for k, v in cam.items()},
                     "geometria": {"type": "LineString", "coordinates": [[round(x, 6), round(y, 6)] for x, y in b["coords"]]}})
     return out
 
 
 # ------------------------------------------------------------------ Valhalla
-def _valhalla_ruta(lat1, lon1, lat2, lon2, costing: str) -> dict:
+def _valhalla_ruta(lat1, lon1, lat2, lon2, costing: str, opciones: dict | None = None) -> dict:
     _pausa()
-    r = _SES.post(f"{VALHALLA_URL}/route", json={
-        "locations": [{"lat": lat1, "lon": lon1, "search_cutoff": 20000},
-                      {"lat": lat2, "lon": lon2, "search_cutoff": 30000}],
-        "costing": costing, "units": "kilometers", "directions_type": "none"}, timeout=45)
+    cuerpo = {"locations": [{"lat": lat1, "lon": lon1, "search_cutoff": 20000},
+                            {"lat": lat2, "lon": lon2, "search_cutoff": 30000}],
+              "costing": costing, "units": "kilometers", "directions_type": "none"}
+    if opciones:
+        cuerpo["costing_options"] = opciones
+    r = _SES.post(f"{VALHALLA_URL}/route", json=cuerpo, timeout=45)
     r.raise_for_status()
     return r.json()["trip"]
 
@@ -156,7 +276,8 @@ def _por_valhalla(lat1, lon1, lat2, lon2) -> dict:
         if len(seg) < 2:
             continue
         tramos.append({"tipo": tipo_de_tramo(e), "km": float(e.get("length") or _largo_km(seg)),
-                       "vias": [n for n in (e.get("names") or []) if n][:2], "coords": seg})
+                       "vias": [n for n in (e.get("names") or []) if n][:2], "coords": seg,
+                       "camion": nivel_camion(e), "superficie": e.get("surface")})
     fin_carro = coords[-1] if coords else [lon1, lat1]
 
     # tramo A PIE: de donde termina la vía para carro hasta el punto
@@ -183,7 +304,20 @@ def _por_valhalla(lat1, lon1, lat2, lon2) -> dict:
         else:
             tramos.append({"tipo": "a_pie", "km": falta, "vias": [], "coords": [fin_carro, [lon2, lat2]],
                            "detalle": "sin camino (línea recta)"})
-    return {"bloques": _agrupar(tramos), "motor": "Valhalla · OpenStreetMap"}
+    camion = _resumen_camion(tramos, lat1, lon1, lat2, lon2)
+    km_auto = sum(t["km"] for t in tramos if t["tipo"] != "a_pie")
+    try:   # control con el perfil de camión de Valhalla
+        tc = _valhalla_ruta(lat1, lon1, lat2, lon2, "truck", {"truck": CAMION})
+        km_tc = float(tc["summary"]["length"])
+        camion["perfil_camion_km"] = round(km_tc, 1)
+        if km_tc > 1.15 * km_auto + 2:
+            camion["aviso_perfil"] = (f"Con el perfil de camión (12 m, 30 t, 4,1 m de alto) OpenStreetMap propone otro "
+                                      f"recorrido de {km_tc:.0f} km (frente a {km_auto:.0f} km): tiene registrada alguna "
+                                      "restricción para vehículos pesados (puente, altura o paso) en el camino más corto. "
+                                      "Confirmar en campo o con el MTC.")
+    except Exception:  # noqa: BLE001
+        pass
+    return {"bloques": _agrupar(tramos), "motor": "Valhalla · OpenStreetMap", "camion": camion}
 
 
 # ------------------------------------------------------------------ respaldo OSRM
@@ -224,7 +358,7 @@ def ruta(lat1: float, lon1: float, lat2: float, lon2: float) -> dict:
     bloques = r["bloques"]
     resumen = {t: round(sum(b["km"] for b in bloques if b["tipo"] == t), 2) for t in TIPOS}
     a_pie = resumen["a_pie"]
-    if a_pie >= 0.5:
+    if a_pie >= 0.5 and not r.get("camion"):
         avisos.append(f"Los últimos {a_pie:.1f} km no tienen vía para carro: habría que abrir una trocha de acceso.")
     res = {
         "km_total": round(sum(resumen.values()), 1),
@@ -234,6 +368,9 @@ def ruta(lat1: float, lon1: float, lat2: float, lon2: float) -> dict:
         "tipos": TIPOS,
         "bloques": bloques,
         "destino": [round(lon2, 6), round(lat2, 6)],
+        "punto_destino": punto(lat2, lon2, lat1, lon1),
+        "camion": r.get("camion") or {"veredicto": "sin_dato", "nombre": "Sin dato",
+                                       "texto": "El servicio de respaldo no da el tipo de vía: no se puede decir si pasa un camión."},
         "fuente": r["motor"],
         "nota": ("Ruta en auto por las vías de OpenStreetMap (prioriza la Panamericana y vías nacionales). "
                  "La superficie (asfaltada o no) es la registrada en OpenStreetMap: puede faltar o estar desactualizada."),

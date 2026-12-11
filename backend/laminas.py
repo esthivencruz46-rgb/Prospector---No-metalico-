@@ -365,6 +365,60 @@ def _cajetin(lam: Image.Image, p: dict, titulo: str, lugar_txt: str, zona: int, 
         d.text(((xx + bx1) / 2, by1 - 22), f"de {p['total']}", font=f8, fill=GRIS, anchor="mm")
 
 
+def _qr(texto: str, lado: int) -> Image.Image | None:
+    """Código QR (para abrir el enlace de Google Maps desde la lámina impresa); None si no está `qrcode`."""
+    try:
+        import qrcode
+    except ImportError:
+        return None
+    q = qrcode.QRCode(border=1, box_size=10, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    q.add_data(texto)
+    q.make(fit=True)
+    return q.make_image(fill_color="black", back_color="white").convert("RGB").resize((lado, lado), Image.NEAREST)
+
+
+COLOR_CAMION = {"si": (21, 128, 61), "cuidado": (180, 83, 9), "no": (185, 28, 28), "sin_dato": (100, 116, 139)}
+
+
+def _acceso_ruta(lam: Image.Image, d: ImageDraw.ImageDraw, ruta: dict, x0: int, x1: int, y0: int, alto: int):
+    """Recuadro de la lámina de ruta: ¿pasa un camión?, coordenadas del destino (grados y UTM) y QR «cómo llegar»."""
+    import rutas
+    o, de = ruta.get("origen") or {}, ruta.get("destino") or {}
+    if "lat" not in de:
+        return
+    pd = rutas.punto(de["lat"], de["lon"], o.get("lat"), o.get("lon"))
+    cam = ruta.get("camion") or {}
+    d.line([(x0 + 8, y0), (x1 - 8, y0)], fill=NEGRO, width=1)
+    lado = alto - 30
+    qr = _qr(pd.get("como_llegar") or pd["maps"], lado)
+    tx = x0 + 16
+    if qr:
+        lam.paste(qr, (x0 + 14, y0 + 12))
+        d.text((x0 + 14 + lado / 2, y0 + 14 + lado), "Cómo llegar (Google Maps)", font=_fuente(12), fill=GRIS, anchor="ma")
+        tx = x0 + 30 + lado
+    ancho = x1 - 16 - tx
+    yy = y0 + 12
+    d.text((tx, yy), "ACCESO PARA CAMIÓN", font=_fuente(15, True), fill=NEGRO)
+    yy += 22
+    if cam.get("nombre"):
+        d.text((tx, yy), cam["nombre"].upper(), font=_fuente(19, True), fill=COLOR_CAMION.get(cam.get("veredicto"), GRIS))
+        yy += 26
+        for l in _envolver(cam.get("texto", ""), _fuente(13), ancho, d)[:4]:
+            d.text((tx, yy), l, font=_fuente(13), fill=NEGRO)
+            yy += 17
+    else:
+        d.text((tx, yy), "Sin dato (vuelva a trazar la ruta)", font=_fuente(13), fill=GRIS)
+        yy += 20
+    yy += 6
+    d.text((tx, yy), "DESTINO", font=_fuente(15, True), fill=NEGRO)
+    yy += 21
+    for l in (f"{pd['lat']:.5f}, {pd['lon']:.5f}  ({gms(pd['lat'], True)} · {gms(pd['lon'], False)})",
+              f"UTM {pd['utm']['este']} E · {pd['utm']['norte']} N · zona {pd['utm']['zona']}"):
+        for l2 in _envolver(l, _fuente(13), ancho, d)[:2]:
+            d.text((tx, yy), l2, font=_fuente(13), fill=NEGRO)
+            yy += 17
+
+
 def generar(p: dict) -> bytes:
     """p: {tipo, titulo, subtitulo, autor, celda{codigo,sur,oeste,norte,este}, capas[{png,crs,bbox,opacidad}],
     zonas[{clase,unidad,geometria}], leyenda[{color,texto,forma}], datos[[clave, valor]], fuente, ruta{…}}"""
@@ -973,7 +1027,10 @@ def generar(p: dict) -> bytes:
                 "describen la superficie; no reemplazan el muestreo ni el análisis de laboratorio.")
         lin = _envolver(nota, f8, COL - 32, d)
         alto_nota = 19 * len(lin) + 10          # la nota va al pie: lo demás termina antes
+        alto_acc = 0
         if tabla is not None:
+            alto_acc = 236                       # recuadro «acceso y ubicación» (camión, coordenadas, QR de Google Maps)
+            alto_nota += alto_acc
             d.text((cx0 + 14, y + 12), "TRAMOS DE LA RUTA", font=f11b, fill=NEGRO)
             ty = y + 48
             cols = [cx0 + 14, cx0 + 60, cx0 + 230, cx1 - 14]
@@ -1000,6 +1057,7 @@ def generar(p: dict) -> bytes:
                 d.text((cols[0], ty + 10), t, font=f10b, fill=NEGRO)
                 d.text((cols[3], ty + 10), f"{v} km".replace(".", ","), font=f10b, fill=NEGRO, anchor="ra")
                 ty += 32
+            _acceso_ruta(lam, d, ruta, cx0, cx1, y_fin_col - alto_nota + 4, alto_acc - 12)
         else:
             d.text((cx0 + 14, y + 12), "DATOS", font=f11b, fill=NEGRO)
             ty = y + 48

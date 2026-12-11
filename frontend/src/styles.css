@@ -1362,3 +1362,20 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .prio-ndvi > span:first-child { display: flex; flex-direction: column; flex: 1 1 130px; min-width: 130px; }
 .prio-ndvi > span:first-child small { font-size: 11px; color: var(--tenue, #94a3b8); }
 .prio-ndvi .cifra-prio b { font-size: 18px !important; color: #86efac !important; }
+
+/* Ruta: acceso para camión y punto de destino (10/12/2026) */
+.camion-ruta { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border-left: 3px solid var(--linea, #334155); background: var(--sup-1, rgba(255,255,255,.03)); border-radius: 6px; }
+.camion-ruta b { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.camion-ruta small { color: var(--suave); line-height: 1.35; }
+.camion-ruta.si { border-left-color: #22c55e; } .camion-ruta.si b { color: #4ade80; }
+.camion-ruta.cuidado { border-left-color: #f59e0b; } .camion-ruta.cuidado b { color: #fbbf24; }
+.camion-ruta.no { border-left-color: #ef4444; } .camion-ruta.no b { color: #f87171; }
+.camion-ruta .aviso-perfil { color: #fbbf24; }
+.camion-ruta a, .punto-ruta a { color: var(--acento, #5aa9e6); text-decoration: none; }
+.punto-ruta { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.punto-ruta .mono { font-family: var(--mono, "JetBrains Mono", monospace); font-size: 11.5px; }
+.punto-ruta .acciones-punto { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; }
+.btn-maps { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid var(--acento, #5aa9e6); border-radius: 6px; font-size: 12px; }
+.camion-tag { font-style: normal; font-size: 10.5px; margin-left: 6px; padding: 0 5px; border-radius: 4px; border: 1px solid; }
+.camion-tag.cuidado { color: #fbbf24; border-color: #b45309; }
+.camion-tag.no { color: #f87171; border-color: #b91c1c; }
