@@ -1379,3 +1379,16 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .camion-tag { font-style: normal; font-size: 10.5px; margin-left: 6px; padding: 0 5px; border-radius: 4px; border: 1px solid; }
 .camion-tag.cuidado { color: #fbbf24; border-color: #b45309; }
 .camion-tag.no { color: #f87171; border-color: #b91c1c; }
+
+/* cuadrículas de 100 ha y petitorio propuesto (11/12/2026) */
+.c100 { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--linea, #243041); }
+.fila-c100 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fila-c100 > span { display: flex; flex-direction: column; }
+.fila-c100 small, .prop-c100 small { color: var(--tenue, #94a3b8); font-size: 11.5px; }
+.opciones-c100 { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 6px 0; font-size: 12px; }
+.opciones-c100 select { margin-left: 4px; }
+.prop-c100 { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px dashed var(--linea, #243041); }
+.prop-c100 > span { display: flex; flex-direction: column; }
+.prop-c100 b { color: #e879f9; font-family: var(--mono, monospace); margin-right: 4px; }
+.etq-c100 { color: #bbf7d0; font: 600 11px/14px var(--mono, monospace); text-align: center; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.etq-pet { color: #f5d0fe; font: 700 15px/18px var(--mono, monospace); text-align: center; text-shadow: 0 0 3px #000, 0 0 4px #000; }

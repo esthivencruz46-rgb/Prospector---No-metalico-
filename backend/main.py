@@ -481,6 +481,9 @@ class PeticionLamina(BaseModel):
     ruta_destino: str = ""            # coordenadas del punto de destino (grados y UTM)
     unidades: list[dict] = []          # unidades elegidas para la Prioridad (página «unidades» del informe)
     concesiones: list[dict] = []       # concesiones elegidas por el usuario: [{codigo, nombre, estado, geometria}] → solo el borde
+    # cuadrículas de 100 ha (1 km UTM, como el catastro) con sus ha y petitorios propuestos (lámina «petitorio»)
+    cuadriculas100: list[dict] = []    # [{zona, e, n (km, esquina SO), libre, libreR, conc, ext, noApto}]
+    petitorios: list[dict] = []        # [{n, zona, cuadriculas[…], vertices[{este, norte}], libre, conc…}]
 
 
 def _lamina_png(q: dict) -> bytes:

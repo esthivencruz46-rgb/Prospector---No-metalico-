@@ -365,6 +365,58 @@ def _cajetin(lam: Image.Image, p: dict, titulo: str, lugar_txt: str, zona: int, 
         d.text(((xx + bx1) / 2, by1 - 22), f"de {p['total']}", font=f8, fill=GRIS, anchor="mm")
 
 
+COLOR_PETITORIO = (217, 70, 239)
+
+
+@lru_cache(maxsize=8)
+def _utm_a_geo(zona: int) -> Transformer:
+    return Transformer.from_crs(f"EPSG:{32700 + int(zona)}", "EPSG:4326", always_xy=True)
+
+
+def _dibujar_petitorios(d: ImageDraw.ImageDraw, mr, celdas: list[dict], pets: list[dict], bb: tuple):
+    """CUADRÍCULAS DE 100 ha (1 km UTM WGS84, como el catastro de INGEMMET) dentro de la cuadrícula 1:25 000, con las
+    hectáreas libres de cada una, y los PETITORIOS propuestos (contorno magenta, vértices numerados y «P1»…)."""
+    zona = int((celdas or [{}])[0].get("zona") or (pets or [{}])[0].get("zona") or mr.zona)
+    tr = _utm_a_geo(zona)
+    px = lambda e_, n_: mr.geo_px(*tr.transform(e_, n_))  # noqa: E731
+    o, s, e, n = bb
+    fw = Transformer.from_crs("EPSG:4326", f"EPSG:{32700 + zona}", always_xy=True)
+    es, ns = zip(*(fw.transform(x, y) for x, y in ((o, s), (e, s), (e, n), (o, n))))
+    e0, e1, n0, n1 = int(min(es) // 1000), int(max(es) // 1000) + 1, int(min(ns) // 1000), int(max(ns) // 1000) + 1
+    gris = (55, 65, 81)
+    # grilla de 1 km (todas las cuadrículas de 100 ha de la hoja)
+    for k in range(e0, e1 + 1):
+        d.line([px(k * 1000, n0 * 1000), px(k * 1000, n1 * 1000)], fill=gris, width=1)
+    for k in range(n0, n1 + 1):
+        d.line([px(e0 * 1000, k * 1000), px(e1 * 1000, k * 1000)], fill=gris, width=1)
+    lado = abs(px(e0 * 1000 + 1000, n0 * 1000)[0] - px(e0 * 1000, n0 * 1000)[0])
+    f_ha = _fuente(12 if lado < 70 else 14, True)
+    if lado >= 34:
+        for c in celdas:
+            ha = float(c.get("libre", 0)) + float(c.get("libreR", 0))
+            if ha < 1:
+                continue
+            x, y = px(c["e"] * 1000 + 500, c["n"] * 1000 + 500)
+            d.text((x, y), f"{ha:.0f}", font=f_ha, fill=(21, 128, 61), anchor="mm", stroke_width=3, stroke_fill=BLANCO)
+    f_p, f_v = _fuente(26, True), _fuente(11, True)
+    for pt in pets:
+        vs = pt.get("vertices") or []
+        if len(vs) < 3:
+            continue
+        pts = [px(v["este"], v["norte"]) for v in vs]
+        d.line(pts + [pts[0]], fill=(10, 10, 10), width=9, joint="curve")
+        d.line(pts + [pts[0]], fill=COLOR_PETITORIO, width=5, joint="curve")
+        if len(vs) <= 24:
+            for i, (x, y) in enumerate(pts, 1):
+                d.ellipse([x - 10, y - 10, x + 10, y + 10], fill=BLANCO, outline=COLOR_PETITORIO, width=3)
+                d.text((x, y), str(i), font=f_v, fill=NEGRO, anchor="mm")
+        cs = pt.get("cuadriculas") or []
+        if cs:   # «P1» en la cuadrícula con más ha libres (siempre dentro del petitorio)
+            c0 = max(cs, key=lambda c: float(c.get("libre", 0)) + float(c.get("libreR", 0)))
+            x, y = px(c0["e"] * 1000 + 500, c0["n"] * 1000 + 250)
+            d.text((x, y), f"P{pt.get('n', '')}", font=f_p, fill=COLOR_PETITORIO, anchor="mm", stroke_width=4, stroke_fill=BLANCO)
+
+
 def _qr(texto: str, lado: int) -> Image.Image | None:
     """Código QR (para abrir el enlace de Google Maps desde la lámina impresa); None si no está `qrcode`."""
     try:
@@ -777,8 +829,12 @@ def generar(p: dict) -> bytes:
         d.line(pb + [pb[0]], fill=(10, 10, 10), width=6)
         d.line(pb + [pb[0]], fill=(220, 38, 38), width=3)
 
+    # ---- cuadrículas de 100 ha y petitorios propuestos (11/12/2026)
+    if p.get("cuadriculas100") or p.get("petitorios"):
+        _dibujar_petitorios(d, mr, p.get("cuadriculas100") or [], p.get("petitorios") or [], (o, s, e, n))
+
     # ---- concesiones elegidas por el usuario (03/12/2026): SOLO el borde, encima de todo, en todas las láminas
-    con_sel = _dibujar_concesiones(d, mr, p.get("concesiones") or [], box(o, s, e, n) if celda else None)
+    con_sel =_dibujar_concesiones(d, mr, p.get("concesiones") or [], box(o, s, e, n) if celda else None)
 
     # ruta: tramos de colores, origen y destino
     if ruta:
@@ -1308,8 +1364,14 @@ def pagina_texto(p: dict) -> bytes:
                         for i, l in enumerate(_envolver(pie, _fuente(13), w_, d)[:3]):
                             d.text((xx, y + f.height + 6 + 19 * i), l, font=_fuente(13), fill=GRIS)
                     y += h
-    lug = p.get("_lugar") or "—"
-    _cajetin(lam, {**p, "subtitulo": ""}, titulo, lug, p.get("_zona", 17), "—")
+    lug, zona = p.get("_lugar") or "—", p.get("_zona", 17)
+    ce = p.get("celda") or {}
+    if not p.get("_lugar") and ce.get("sur") is not None:   # página con cuadrícula: lugar y zona UTM de su centro
+        la, lo = (ce["sur"] + ce["norte"]) / 2, (ce["oeste"] + ce["este"]) / 2
+        q = lugar(la, lo)
+        lug = f"{q['provincia']}, {q['departamento']}" if q["provincia"] != "—" else q["departamento"]
+        zona = int((lo + 180) // 6) + 1
+    _cajetin(lam, {**p, "subtitulo": ""}, titulo, lug, zona, "—")
     buf = BytesIO()
     lam.save(buf, format="PNG", optimize=True)
     return buf.getvalue()

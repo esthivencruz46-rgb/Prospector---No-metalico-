@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 import "./esriParche"; // evita errores al apagar capas GEOCATMIN mientras cargan
 import { CapaGeoHibrida } from "./geologiaLocal";
 import { api, type Ruta, type Afloramiento, type Formacion, type ResultadoSentinel, type StatSentinel } from "./api";
+import type { ResultadoC100 } from "./cuadriculas100";
 import { celda25, celdasEnVista, distanciaKm, esquinasC100, formatoKm, gms, utm, utmAGeo, type Celda, type Cuadricula100 } from "./geo";
 
 /** Cuadrícula ya analizada (se marca en el mapa). */
@@ -211,6 +212,8 @@ interface Props {
   barrido?: { codigo: string; sur: number; oeste: number; norte: number; este: number; puntaje: number | null; puesto: number | null }[];
   /** petitorio: grilla de cuadrículas de 100 ha (1 km UTM WGS84) y las elegidas */
   petitorio?: { activo: boolean; celdas: Cuadricula100[] };
+  /** cuadrículas de 100 ha medidas sobre lo libre y petitorios propuestos (11/12/2026) */
+  cuadriculas100?: ResultadoC100 | null;
   /** curvas de nivel (Copernicus DEM) de la cuadrícula: imagen + límites */
   curvas?: { png: string; sur: number; oeste: number; norte: number; este: number } | null;
   // sobreResultado: el toque cayó sobre un afloramiento o cantera
@@ -813,6 +816,39 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     c.geo50_si?.setLayerDefs?.({ 7: p.sqlInteres?.sql50 || sqlSilice(["LITOLOGIA", "DESCRIP"]) });
     c.geo100_si?.setLayerDefs?.({ 6: p.sqlInteres?.sql100 || sqlSilice(["DESCRIP"]) });
   }, [p.sqlInteres?.sql50, p.sqlInteres?.sql100]);
+
+  // ---- cuadrículas de 100 ha sobre lo libre + petitorios propuestos (pane «petitorio»)
+  const capaC100 = useRef<L.LayerGroup | null>(null);
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    if (!m.getPane("petitorio")) m.createPane("petitorio").style.zIndex = "397";
+    if (!capaC100.current || !m.hasLayer(capaC100.current)) capaC100.current = L.layerGroup().addTo(m);
+    const g = capaC100.current;
+    g.clearLayers();
+    const r = p.cuadriculas100;
+    if (!r) return;
+    const en = new Map<string, number>();
+    r.propuestas.forEach((x) => x.cuadriculas.forEach((c) => en.set(`${c.e}:${c.n}`, x.n)));
+    for (const c of r.celdas) {
+      const ha = c.libre + c.libreR;
+      if (ha < 1 && !en.has(`${c.e}:${c.n}`)) continue;
+      L.polygon(esquinasC100(c), { pane: "petitorio", color: "#e5e7eb", weight: 1, opacity: 0.8, fillColor: "#16c55e",
+        fillOpacity: Math.min(0.45, 0.06 + ha / 220) })
+        .bindTooltip(`${en.has(`${c.e}:${c.n}`) ? `P${en.get(`${c.e}:${c.n}`)} · ` : ""}E ${c.e * 1000} · N ${c.n * 1000}<br>${Math.round(c.libre)} ha libres${c.libreR >= 1 ? ` + ${Math.round(c.libreR)} con permiso` : ""} · ${Math.round(c.conc)} en concesión · ${Math.round(c.noApto)} no apto`, { sticky: true })
+        .addTo(g);
+      if (ha >= 1) L.marker(utmAGeo(c.e * 1000 + 500, c.n * 1000 + 500, c.zona), { pane: "petitorio", interactive: false,
+        icon: L.divIcon({ className: "etq-c100", html: `${Math.round(ha)}`, iconSize: [30, 14] }) }).addTo(g);
+    }
+    for (const x of r.propuestas) {
+      const anillo = x.vertices.map((v) => utmAGeo(v.este, v.norte, r.zona));
+      L.polygon(anillo, { pane: "petitorio", color: "#111827", weight: 7, opacity: 0.8, fill: false, interactive: false }).addTo(g);
+      L.polygon(anillo, { pane: "petitorio", color: "#d946ef", weight: 3.5, fill: false, interactive: false }).addTo(g);
+      const c0 = [...x.cuadriculas].sort((a, b) => b.libre + b.libreR - a.libre - a.libreR)[0];
+      L.marker(utmAGeo(c0.e * 1000 + 500, c0.n * 1000 + 250, r.zona), { pane: "petitorio", interactive: false,
+        icon: L.divIcon({ className: "etq-pet", html: `P${x.n}`, iconSize: [34, 18] }) }).addTo(g);
+    }
+  }, [p.cuadriculas100]);
 
   // ---- cuadrículas de petitorio (100 ha = 1 km × 1 km, vértices en múltiplos de 1 000 m UTM WGS84)
   const capaPetitorio = useRef<L.LayerGroup | null>(null);

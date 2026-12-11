@@ -15,7 +15,8 @@ import { fechaGeologiaLocal, revisarConexion } from "./geologiaLocal";
 import ExportarSIG from "./ExportarSIG";
 import CortesS2, { type CapaCorte, type FocoCorte } from "./CortesS2";
 import { aplicarCortes, usarMateriaCortes, capasConCorte, conNdviBsi, siliceLimpiaPorUnidad, type ResultadoUnidad, cortesDe, cortesGuardados, guardarCortes, mismosCortes, recalculable, sinCapasViejas } from "./cortes";
-import PanelPetitorio, { usePetitorio } from "./Petitorio";
+import PanelPetitorio, { usePetitorio, type Expediente } from "./Petitorio";
+import { cuadriculas100, type ResultadoC100 } from "./cuadriculas100";
 import Ranking, { type CeldaCalor } from "./Ranking";
 import RankingMateria, { MATERIAS_CON_RANKING, MateriaCelda } from "./RankingMateria";
 import Biblioteca from "./Biblioteca";
@@ -1572,6 +1573,30 @@ export default function App() {
       .catch(() => { /* la lámina queda no disponible */ });
     return () => { vigente = false; };
   }, [claveGeoLibre]); // eslint-disable-line react-hooks/exhaustive-deps
+  // CUADRÍCULAS DE 100 ha SOBRE LO LIBRE (pedido del usuario, 11/12/2026): grilla del catastro de INGEMMET sobre la Prioridad
+  // libre (o la geología elegida libre), ha libres por cuadrado y hasta 3 petitorios propuestos; van al mapa y al informe
+  const [c100On, setC100On] = useState(() => { try { return localStorage.getItem("prospector-rmi:c100") === "si"; } catch { return false; } });
+  const [c100Base, setC100Base] = useState<"prioridad" | "geologia">(() => { try { return localStorage.getItem("prospector-rmi:c100-base") === "geologia" ? "geologia" : "prioridad"; } catch { return "prioridad"; } });
+  const [c100Min, setC100Min] = useState(5);
+  const [c100, setC100] = useState<ResultadoC100 | null>(null);
+  const fuenteC100 = c100Base === "geologia" ? geoLibre : prioLibre;
+  useEffect(() => {
+    try { localStorage.setItem("prospector-rmi:c100", c100On ? "si" : "no"); localStorage.setItem("prospector-rmi:c100-base", c100Base); } catch { /* sin almacenamiento */ }
+    if (!c100On || !fuenteC100) { setC100(null); return; }
+    let vigente = true;
+    cuadriculas100(fuenteC100.url, fuenteC100.bbox, c100Base === "geologia" ? "Geología elegida en zona libre" : "Prioridad libre", c100Min)
+      .then((r) => { if (vigente) setC100(r); }).catch(() => { if (vigente) setC100(null); });
+    return () => { vigente = false; };
+  }, [c100On, c100Base, c100Min, fuenteC100?.url]); // eslint-disable-line react-hooks/exhaustive-deps
+  function llevarAPetitorio(k: number) {
+    const x = c100?.propuestas[k];
+    if (!x || !celdaArea) return;
+    const e: Expediente = { id: Math.random().toString(36).slice(2, 10), nombre: `${celdaArea.codigo} P${x.n}`, creado: new Date().toISOString(),
+      sustancia: "no metálica", regimen: "general", cuadriculas: x.cuadriculas.map((c) => ({ zona: c.zona, e: c.e, n: c.n })), pasos: {}, historial: [] };
+    pet.setExpedientes((xs) => [e, ...xs]);
+    pet.setActivoId(e.id);
+    setVerPetitorio(true);
+  }
   // ---- transparencia de cada capa satelital (la elige el usuario; se recuerda en el dispositivo)
   const [opac, setOpac] = useState<Partial<Record<IdCapa, number>>>(() => {
     try { return JSON.parse(localStorage.getItem("prospector-rmi:opacidad") || "{}"); } catch { return {}; }
@@ -2082,6 +2107,7 @@ export default function App() {
         sinInternet={!enLinea}
         onCursor={(la, lo) => setCursor([la, lo])}
         petitorio={petitorioMapa}
+        cuadriculas100={c100}
         area={area}
         afloramientos={afloramientosMapa}
         sentinel={s2Mapa}
@@ -2595,6 +2621,7 @@ export default function App() {
             const suma = (k: "haLibre" | "haNegociable") => (prioLibre ? zs.reduce((s, a) => s + (prioLibre.porZona[a.id]?.[k] ?? 0), 0) : null);
             return { nombre, libre: suma("haLibre"), negociable: suma("haNegociable"), pasa: prioUnidades[nombre]?.pctPasa ?? null };
           })}
+          petitorio100={c100}
           geologiaLibre={geoLibre ? { url: geoLibre.url, bbox: geoLibre.bbox, libre: geoLibre.haLibre, negociable: geoLibre.haNegociable,
             noApto: geoLibre.haNoApto, extinguido: geoLibre.haExtinguido, libreRestr: geoLibre.haLibreRestr, negRestr: geoLibre.haNegRestr, sinSatelite: true, unidades: [...unidadesPrio] } : null}
           prioridadNdvi={prioNdvi ? { url: prioNdvi.url, bbox: prioNdvi.bbox, libre: prioNdvi.haLibre, negociable: prioNdvi.haNegociable,
@@ -3492,6 +3519,33 @@ export default function App() {
                             {capas.s2_prioridad_ndvi ? "Ocultar" : "Ver en el mapa"}</button>
                         </div>
                       )}
+                      <div className="c100">
+                        <div className="fila-c100">
+                          <span><b className="eti">Cuadrículas de 100 ha</b><small>grilla del catastro de INGEMMET · petitorio propuesto</small></span>
+                          <button className={c100On ? "btn-libres on" : "btn-libres"} onClick={() => setC100On((v) => !v)}>{c100On ? "Quitar" : "Generar"}</button>
+                        </div>
+                        {c100On && (
+                          <>
+                            <div className="opciones-c100">
+                              <label>Base <select value={c100Base} onChange={(e) => setC100Base(e.target.value as "prioridad" | "geologia")}>
+                                <option value="prioridad">Prioridad libre</option><option value="geologia">Geología elegida libre (sin filtros satelitales)</option></select></label>
+                              <label>Mínimo por cuadrado <select value={c100Min} onChange={(e) => setC100Min(Number(e.target.value))}>
+                                {[1, 5, 10, 20, 40].map((v) => <option key={v} value={v}>{v} ha</option>)}</select></label>
+                            </div>
+                            {!fuenteC100 ? <small className="nota">Esperando la {c100Base === "geologia" ? "geología libre" : "Prioridad libre"}…</small>
+                              : !c100 ? <small className="nota">Midiendo cada cuadrado de 100 ha…</small>
+                                : !c100.propuestas.length ? <small className="nota">Ningún cuadrado de 100 ha tiene ≥ {c100Min} ha libres de la base: baja el mínimo o usa «Geología elegida libre».</small>
+                                  : c100.propuestas.map((x, k) => (
+                                    <div key={x.n} className="prop-c100">
+                                      <span><b>P{x.n}</b> {x.cuadriculas.length} cuadrícula{x.cuadriculas.length === 1 ? "" : "s"} · {(x.cuadriculas.length * 100).toLocaleString("es-PE")} ha
+                                        <small>{Math.round(x.libre).toLocaleString("es-PE")} ha libres{x.libreR >= 1 ? ` + ${Math.round(x.libreR)} con permiso` : ""} · {Math.round(x.conc)} en concesión · {x.vertices.length} vértices</small></span>
+                                      <button className="enlace" onClick={() => llevarAPetitorio(k)}>Llevar al petitorio</button>
+                                    </div>
+                                  ))}
+                            {c100 && c100.propuestas.length > 0 && <small className="nota">En el mapa: cifra = ha libres de cada cuadrado; contorno magenta = petitorio. Va en las láminas y el informe PDF («Cuadrículas de 100 ha» y «vértices»). Simulación: confirma en GEOCATMIN el día de presentar.</small>}
+                          </>
+                        )}
+                      </div>
                       {s2?.disponible && (s2.pct_area_valida ?? 100) < 30 && (
                         <small className="nota alerta"><Leaf size={12} /> Sentinel-2 solo ve el <b>{s2.pct_area_valida} %</b> de la cuadrícula (vegetación, nubes o agua):
                           lo que no se ve (vegetación densa, nubes, agua) no entra en la Prioridad libre.</small>

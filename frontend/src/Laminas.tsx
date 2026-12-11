@@ -12,10 +12,11 @@ const leyendaClases = (p0: number, menos: string, mas: string) => CLASES_COLOR.m
 });
 import { api, type Afloramiento, type ResultadoBusqueda, type ResultadoSentinel, type Ruta } from "./api";
 import { gms, type Celda } from "./geo";
+import type { ResultadoC100 } from "./cuadriculas100";
 import { guardarArchivo, pantallaEncendida, recordarInforme, tomarInforme } from "./guardar";
 
 type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "protegidas" | "concesiones" | "libres"
-  | "geologia_completa" | "geologia_desc" | "topografia" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "analisis" | "geologia";
+  | "geologia_completa" | "geologia_desc" | "topografia" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "petitorio" | "petitorio_vertices" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "analisis" | "geologia";
 interface Props {
   celda: Celda;
   /** concesión elegida que toca la cuadrícula (03/12/2026): si el usuario marca la casilla, su borde va en las láminas */
@@ -32,6 +33,8 @@ interface Props {
   /** las unidades elegidas recortadas a las zonas libres, SIN los filtros satelitales (lámina «geologia_libre») */
   geologiaLibre?: { url: string; bbox: number[]; libre: number; negociable: number; noApto: number; extinguido: number; libreRestr?: number; negRestr?: number;
                     sinSatelite: boolean; unidades?: string[] } | null;
+  /** cuadrículas de 100 ha sobre lo libre y petitorios propuestos (láminas «petitorio» y «petitorio_vertices») */
+  petitorio100?: ResultadoC100 | null;
   ruta?: { ruta: Ruta; destino: { lat: number; lon: number; nombre: string } } | null;
   /** si no hay ruta trazada, la lámina de ruta la calcula sola (planta → zona con más ha libres o centro de la cuadrícula) */
   rutaAuto?: () => Promise<{ ruta: Ruta; destino: { lat: number; lon: number; nombre: string } }>;
@@ -70,7 +73,9 @@ const NOMBRES: Record<Tipo, string> = {
   geologia_desc: "Descripción de las unidades geológicas", topografia: "Mapa topográfico",
   geologia_libre: "Geología elegida en zonas libres (sin filtros satelitales)",
   prioridad: "Prioridad libre de la geología elegida (∩ NDVI · ferruginosa · arcilla)",
-  prioridad_ndvi: "Prioridad geología + NDVI (sin filtros de hierro ni arcilla)", ruta: "Ruta desde la planta KEDA",
+  prioridad_ndvi: "Prioridad geología + NDVI (sin filtros de hierro ni arcilla)",
+  petitorio: "Cuadrículas de 100 ha y petitorio propuesto (simulación del catastro de INGEMMET)",
+  petitorio_vertices: "Petitorio propuesto: cuadrículas y vértices UTM", ruta: "Ruta desde la planta KEDA",
   antecedentes: "Antecedentes bibliográficos (boletines de INGEMMET)",
   unidades: "Análisis bibliográfico de las unidades elegidas",
   lugares: "Lugares citados en los boletines y canteras con química",
@@ -79,7 +84,7 @@ const NOMBRES: Record<Tipo, string> = {
   geologia: "Geología de interés (zonas A/B/C)",
 };
 
-export default function Laminas({ celda, concesion, res, s2, materia, prioridadLibre, prioridadNdvi, geologiaLibre, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, onCerrar }: Props) {
+export default function Laminas({ celda, concesion, res, s2, materia, prioridadLibre, prioridadNdvi, geologiaLibre, petitorio100, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, onCerrar }: Props) {
   const porUnidad = !!ambitoUnidades?.length;
   const listaUds = (ambitoUnidades ?? []).map((u) => u.replace(/^Grupo [^-]+ - /, "")).join(", ");
   const [autor, setAutor] = useState(() => { try { return localStorage.getItem(CLAVE_AUTOR) ?? ""; } catch { return ""; } });
@@ -95,6 +100,8 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
     prioridad: prioridadLibre ? null : "necesita zonas A/B y las áreas libres (INGEMMET)",
     geologia_libre: geologiaLibre ? null : "elige unidades y espera las áreas libres (INGEMMET)",
     prioridad_ndvi: prioridadNdvi ? null : "necesita unidades elegidas, áreas libres y un análisis Sentinel-2 con NDVI («Nueva toma» si es antiguo)",
+    petitorio: petitorio100?.propuestas.length ? null : "genera las cuadrículas de 100 ha (tarjeta Prioridad libre)",
+    petitorio_vertices: petitorio100?.propuestas.length ? null : "genera las cuadrículas de 100 ha (tarjeta Prioridad libre)",
     natural: s2?.capas?.natural && bbox ? null : "necesita el análisis Sentinel-2",
     swir: s2?.capas?.swir && bbox ? null : "necesita el análisis Sentinel-2",
     ndvi: s2?.capas?.ndvi && bbox ? null : "necesita un análisis Sentinel-2 nuevo («Nueva toma»)",
@@ -279,6 +286,7 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
           restricciones: (res.restricciones ?? []).map((r) => ({ nombre: r.nombre, tipo: r.tipo, nivel: r.nivel, pct: r.pct_cuadricula })),
           prioridad: prioridadLibre ? { libre: prioridadLibre.libre, negociable: prioridadLibre.negociable, mejor: mejorZona ?? null } : {},
           prioridad_ndvi: prioridadNdvi ? { libre: prioridadNdvi.libre, negociable: prioridadNdvi.negociable, corte: P(c4.p_ndvi) } : {},
+          petitorios: (petitorio100?.propuestas ?? []).map((x) => ({ n: x.n, zona: petitorio100!.zona, cuadriculas: x.cuadriculas.map((c) => ({ e: c.e, n: c.n })), libre: x.libre, libreR: x.libreR, conc: x.conc })),
           pct_valida: s2?.pct_area_valida ?? 0,
           ha_celda: (celda.norte - celda.sur) * 111.32 * (celda.este - celda.oeste) * 111.32 * Math.cos(((celda.norte + celda.sur) / 2) * Math.PI / 180) * 100,
           ...(r_ ? { ruta_km: r_.km_total, ruta_pista: r_.resumen.pista, ruta_trocha: r_.resumen.trocha,
@@ -365,6 +373,41 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
             ["Toma Sentinel-2", toma],
             ["Distancia a la fábrica", `≈ ${kmFab} km en línea recta`]],
           fuente: "INGEMMET · Sentinel-2 L2A (ESA Copernicus) · ESA WorldCover" };
+      }
+      case "petitorio": {
+        const pc = petitorio100!;
+        const fha = (x: number) => `${Math.round(x).toLocaleString("es-PE")} ha`;
+        return { ...base, titulo: "Cuadrículas de 100 ha y petitorio propuesto",
+          capas: [{ png: pc.url, crs: "4326", bbox: pc.bbox, opacidad: 0.9 }], zonas: zonasElegidas(0),
+          cuadriculas100: pc.celdas, petitorios: pc.propuestas.map((x) => ({ ...x, zona: pc.zona })),
+          leyenda: [{ color: "#d946ef", forma: "borde", texto: "Petitorio propuesto (P1, P2…) con sus vértices numerados" },
+            { color: "#374151", forma: "borde", texto: "Cuadrícula de 100 ha (1 km UTM WGS84); cifra = ha libres de la base" },
+            { color: "#16c55e", texto: `${pc.base}: libre` }, { color: "#2563eb", texto: "En concesión titulada o en trámite" },
+            { color: "#14b8a6", texto: "Libre en área restringida (con permiso)" }, { color: "#facc15", texto: "Libre, pero chacra, poblado, vía o río" },
+            { color: "#7dd3fc", texto: "Sobre derecho extinguido" }, ...leyendaElegidas],
+          datos: [...datosBase.slice(0, 1),
+            ["Base", pc.base], ["Datum · zona", `WGS 84 · UTM ${pc.zona} S`],
+            ["Criterio", `Cuadrícula con más ha libres y, una a una, sus vecinas por un lado con ≥ ${pc.minHa} ha libres, hasta 10 (1 000 ha)`],
+            ...pc.propuestas.map((x) => [`P${x.n} · ${x.cuadriculas.length} cuadrícula${x.cuadriculas.length === 1 ? "" : "s"} · ${fha(x.cuadriculas.length * 100)}`,
+              `${fha(x.libre)} libres${x.libreR >= 1 ? ` + ${fha(x.libreR)} con permiso` : ""} · ${fha(x.conc)} en concesión · ${fha(x.noApto)} chacra/poblado/vía · ${x.vertices.length} vértices`, "lista"]),
+            ["Nota", "Simulación: confirma en GEOCATMIN el mismo día de presentar; INGEMMET solo otorga la parte libre."]],
+          fuente: "INGEMMET (catastro, áreas reservadas, geología) · ESA WorldCover · Sentinel-2" };
+      }
+      case "petitorio_vertices": {
+        const pc = petitorio100!;
+        return { tipo: "texto", autor, empresa, proyecto, celda: base.celda, subtitulo: base.subtitulo,
+          titulo: `Petitorio propuesto en la cuadrícula ${celda.codigo}: cuadrículas y vértices`,
+          secciones: [
+            { titulo: "Cómo se armó", parrafos: [
+              `Sobre la base «${pc.base}» se trazó la grilla del catastro minero de INGEMMET: cuadrados de 1 km × 1 km (100 ha) con vértices en múltiplos de 1 000 m, UTM WGS 84 zona ${pc.zona} S. En cada cuadrado se midieron las hectáreas libres (verde), libres en área restringida (turquesa), sobre concesiones, sobre derechos extinguidos y sobre chacras, poblados, vías o ríos.`,
+              `Cada petitorio parte del cuadrado con más hectáreas libres y suma, uno a uno, los vecinos por un lado con al menos ${pc.minHa} ha libres, hasta 10 cuadrados (1 000 ha), como exige el Reglamento de Procedimientos Mineros. Los vértices van en sentido horario desde el noroeste, listos para el formulario.`,
+              "Es una simulación: el catastro cambia a diario. Verifica en GEOCATMIN el mismo día de presentar; INGEMMET otorga solo la parte libre de cada cuadrado."] },
+            ...pc.propuestas.flatMap((x, i) => [
+              { titulo: `P${x.n} · ${x.cuadriculas.length * 100} ha · vértices (UTM WGS 84 zona ${pc.zona} S)`, nueva_columna: i === 1,
+                tabla: { cab: ["Vértice", "Este (m)", "Norte (m)"], anchos: [0.24, 0.38, 0.38],
+                  filas: x.vertices.map((v, k) => [String(k + 1), String(v.este), String(v.norte)]) },
+                parrafos: [`${Math.round(x.libre).toLocaleString("es-PE")} ha libres${x.libreR >= 1 ? ` + ${Math.round(x.libreR)} con permiso` : ""} · ${Math.round(x.conc)} ha en concesión · ${Math.round(x.ext)} ha sobre extinguidos · vigencia US$ ${x.cuadriculas.length * 300}/año (régimen general). Cuadrículas (esquina SO, E-N en km · ha libres): ${x.cuadriculas.map((c) => `${c.e}-${c.n} · ${Math.round(c.libre + c.libreR)}`).join("; ")}.`] }]),
+          ] };
       }
       case "ruta": {
         const r = ruta ?? await rutaAuto!();   // sin ruta trazada: se calcula hasta la mejor zona libre
