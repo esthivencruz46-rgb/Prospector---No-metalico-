@@ -119,6 +119,10 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
   };
   const [conBorde, setConBorde] = useState(() => { try { return localStorage.getItem("prospector-rmi:lamina-concesion") !== "no"; } catch { return true; } });
   const usarConc = !!concesion && conBorde;
+  const petsLamina = (petitorio100?.propuestas ?? []).some((x) => x.propio)
+    ? (petitorio100?.propuestas ?? []).filter((x) => x.propio) : (petitorio100?.propuestas ?? []);
+  const [conPet, setConPet] = useState(() => { try { return localStorage.getItem("prospector-rmi:lamina-petitorio") !== "no"; } catch { return true; } });
+  const usarPet = conPet && petsLamina.length > 0;
   const [formato, setFormato] = useState<"pdf" | "png">(() => { try { return localStorage.getItem("prospector-rmi:formato-lamina") === "png" ? "png" : "pdf"; } catch { return "pdf"; } });
   const [elegidas, setElegidas] = useState<Set<Tipo>>(() => new Set((Object.keys(NOMBRES) as Tipo[])
     .filter((t) => !disponible[t] && !(informe && t === "geologia"))));
@@ -156,7 +160,10 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
   const filtros = `NDVI < ${P(c4.p_ndvi)} · ferruginosa < ${P(c4.p_ferruginosa)} · arcilla < ${P(c4.arcilla)}`;
 
   async function peticion(t: Tipo): Promise<Record<string, unknown>> {
-    const q = await peticionBase(t);
+    const q0 = await peticionBase(t);
+    // el PETITORIO (el del usuario o, si no hay, los propuestos) va en TODAS las láminas, solo el contorno (11/12/2026)
+    const q = usarPet && t !== "petitorio" && q0.tipo !== "texto"
+      ? { ...q0, petitorios: petsLamina.map((x) => ({ ...x, zona: petitorio100!.zona })) } : q0;
     return usarConc
       ? { ...q, concesiones: [{ codigo: concesion!.codigo, nombre: concesion!.nombre, estado: concesion!.estado, geometria: concesion!.geometria }] }
       : q;
@@ -430,7 +437,7 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
   });
 
   async function generar() {
-    try { localStorage.setItem(CLAVE_AUTOR, autor); localStorage.setItem(CLAVE_EMPRESA, empresa); localStorage.setItem(CLAVE_PROYECTO, proyecto); localStorage.setItem("prospector-rmi:formato-lamina", formato); localStorage.setItem("prospector-rmi:lamina-concesion", conBorde ? "si" : "no"); } catch { /* sin almacenamiento */ }
+    try { localStorage.setItem(CLAVE_AUTOR, autor); localStorage.setItem(CLAVE_EMPRESA, empresa); localStorage.setItem(CLAVE_PROYECTO, proyecto); localStorage.setItem("prospector-rmi:formato-lamina", formato); localStorage.setItem("prospector-rmi:lamina-concesion", conBorde ? "si" : "no"); localStorage.setItem("prospector-rmi:lamina-petitorio", conPet ? "si" : "no"); } catch { /* sin almacenamiento */ }
     const paginas: string[] = [];
     const juego = (Object.keys(NOMBRES) as Tipo[]).filter((x) => elegidas.has(x) && !disponible[x]);
     if (informe) {
@@ -537,6 +544,13 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
           <label className="campo-conc">
             <input type="checkbox" checked={conBorde} disabled={ocupado} onChange={(e) => setConBorde(e.target.checked)} />
             <span><b>Mostrar el borde de la concesión {concesion.nombre}</b><small>{concesion.codigo} · {concesion.estado} · en todas las láminas{informe ? " del informe" : ""}</small></span>
+          </label>
+        )}
+        {petsLamina.length > 0 && (
+          <label className="campo-conc">
+            <input type="checkbox" checked={conPet} disabled={ocupado} onChange={(e) => setConPet(e.target.checked)} />
+            <span><b>Mostrar {petsLamina.some((x) => x.propio) ? "mi petitorio" : `los petitorios propuestos (${petsLamina.map((x) => `P${x.n}`).join(", ")})`} en todas las láminas</b>
+              <small>{petsLamina.map((x) => `${etiquetaPet(x)}: ${x.cuadriculas.length * 100} ha`).join(" · ")} · contorno {petsLamina.some((x) => x.propio) ? "naranja" : "magenta"}{informe ? " en todo el informe" : ""}</small></span>
           </label>
         )}
         <ul className="lista-laminas">

@@ -374,7 +374,7 @@ def _utm_a_geo(zona: int) -> Transformer:
     return Transformer.from_crs(f"EPSG:{32700 + int(zona)}", "EPSG:4326", always_xy=True)
 
 
-def _dibujar_petitorios(d: ImageDraw.ImageDraw, mr, celdas: list[dict], pets: list[dict], bb: tuple):
+def _dibujar_petitorios(d: ImageDraw.ImageDraw, mr, celdas: list[dict], pets: list[dict], bb: tuple, rejilla: bool = True):
     """CUADRÍCULAS DE 100 ha (1 km UTM WGS84, como el catastro de INGEMMET) dentro de la cuadrícula 1:25 000, con las
     hectáreas libres de cada una, y los PETITORIOS propuestos (contorno magenta, vértices numerados y «P1»…)."""
     zona = int((celdas or [{}])[0].get("zona") or (pets or [{}])[0].get("zona") or mr.zona)
@@ -386,13 +386,13 @@ def _dibujar_petitorios(d: ImageDraw.ImageDraw, mr, celdas: list[dict], pets: li
     e0, e1, n0, n1 = int(min(es) // 1000), int(max(es) // 1000) + 1, int(min(ns) // 1000), int(max(ns) // 1000) + 1
     gris = (55, 65, 81)
     # grilla de 1 km (todas las cuadrículas de 100 ha de la hoja)
-    for k in range(e0, e1 + 1):
+    for k in (range(e0, e1 + 1) if rejilla else ()):
         d.line([px(k * 1000, n0 * 1000), px(k * 1000, n1 * 1000)], fill=gris, width=1)
-    for k in range(n0, n1 + 1):
+    for k in (range(n0, n1 + 1) if rejilla else ()):
         d.line([px(e0 * 1000, k * 1000), px(e1 * 1000, k * 1000)], fill=gris, width=1)
     lado = abs(px(e0 * 1000 + 1000, n0 * 1000)[0] - px(e0 * 1000, n0 * 1000)[0])
     f_ha = _fuente(12 if lado < 70 else 14, True)
-    if lado >= 34:
+    if lado >= 34 and rejilla:
         for c in celdas:
             ha = float(c.get("libre", 0)) + float(c.get("libreR", 0))
             if ha < 1:
@@ -832,8 +832,11 @@ def generar(p: dict) -> bytes:
         d.line(pb + [pb[0]], fill=(220, 38, 38), width=3)
 
     # ---- cuadrículas de 100 ha y petitorios propuestos (11/12/2026)
-    if p.get("cuadriculas100") or p.get("petitorios"):
-        _dibujar_petitorios(d, mr, p.get("cuadriculas100") or [], p.get("petitorios") or [], (o, s, e, n))
+    # en la lámina «petitorio» con la grilla de 1 km y las ha; en TODAS las demás, solo el contorno del petitorio
+    # (pedido del usuario, 11/12/2026: «que esta área aparezca en todas las láminas, como la concesión»)
+    if celda and (p.get("cuadriculas100") or p.get("petitorios")):
+        _dibujar_petitorios(d, mr, p.get("cuadriculas100") or [], p.get("petitorios") or [], (o, s, e, n),
+                            rejilla=tipo == "petitorio")
 
     # ---- concesiones elegidas por el usuario (03/12/2026): SOLO el borde, encima de todo, en todas las láminas
     con_sel =_dibujar_concesiones(d, mr, p.get("concesiones") or [], box(o, s, e, n) if celda else None)
@@ -1032,6 +1035,11 @@ def generar(p: dict) -> bytes:
     # arriba de todo: en láminas con leyendas largas (geología completa) lo del final se corta
     leyenda[:0] = [{"color": _hexc(COLOR_CONC_SEL), "forma": "borde", "texto": f"Concesión {c_['nombre']} ({c_['codigo']}) · {c_['estado']}"}
                    for c_ in con_sel]
+    if celda and tipo != "petitorio":
+        for pt_ in [x for x in (p.get("petitorios") or []) if len(x.get("vertices") or []) >= 3][::-1]:
+            nc_ = len(pt_.get("cuadriculas") or [])
+            leyenda.insert(0, {"color": _hexc(COLOR_PET_PROPIO if pt_.get("propio") else COLOR_PETITORIO), "forma": "borde",
+                               "texto": f"{'Mi petitorio' if pt_.get('propio') else 'Petitorio propuesto P' + str(pt_.get('n', ''))} · {nc_} cuadrícula{'s' if nc_ != 1 else ''} de 100 ha ({nc_ * 100} ha)"})
     if ruta:
         for t in ("pista", "trocha", "a_pie"):
             if any(b["tipo"] == t for b in ruta.get("bloques", [])):

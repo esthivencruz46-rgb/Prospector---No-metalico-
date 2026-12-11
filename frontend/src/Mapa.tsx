@@ -296,7 +296,9 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
   const clicEnResultado = useRef(false);
   const onClickRef = useRef(p.onClickMapa);
   const verGrillaRef = useRef(p.capas.cuadricula);
+  const eligiendoRef = useRef(false);
   onClickRef.current = p.onClickMapa;
+  eligiendoRef.current = !!p.c100Eligiendo;
   const onEnfocarRef = useRef(p.onEnfocar);
   const onVerTodoRef = useRef(p.onVerTodo);
   onEnfocarRef.current = p.onEnfocar;
@@ -511,6 +513,8 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     m.on("click", (e: L.LeafletMouseEvent) => {
       const sobre = clicEnResultado.current;
       clicEnResultado.current = false;
+      // eligiendo cuadrados de 100 ha: cada toque cuenta al instante (sin esperar el doble toque)
+      if (eligiendoRef.current) { onClickRef.current(e.latlng.lat, e.latlng.lng, false); return; }
       if (!tactil) {
         // tocar una zona A/B/C solo abre su ficha: no cambia el enfoque
         if (!sobre) onVerTodoRef.current();

@@ -2121,7 +2121,7 @@ export default function App() {
         <div className="banner-c100" role="status">
           <Grid3x3 size={16} />
           <span><b>Mi petitorio · {celdaArea.codigo}</b>
-            <small>{!c100 ? "Midiendo los cuadrados…" : misC100.length ? `${misC100.length} cuadrado${misC100.length === 1 ? "" : "s"} · ${misC100.length * 100} ha · ${Math.round(miPet.pet?.libre ?? 0)} ha libres` : "Toca los cuadrados de 1 km que quieres (otra vez = quitar)"}</small>
+            <small>{!c100 ? "Preparando la grilla de 1 km…" : misC100.length ? `${misC100.length} cuadrado${misC100.length === 1 ? "" : "s"} · ${misC100.length * 100} ha · ${Math.round(miPet.pet?.libre ?? 0)} ha libres · toca más o «Listo»` : "Toca los cuadrados que quieres (tocar otra vez = quitar)"}</small>
             {miPet.errores.filter(() => misC100.length > 0).slice(0, 1).map((x) => <small key={x} className="error-mp">{x}</small>)}</span>
           {misC100.length > 0 && <button onClick={() => setMiC100((m) => { const r = { ...m }; delete r[celdaArea.codigo]; return r; })}>Borrar</button>}
           <button className="primario" onClick={() => { setEligiendoC100(false); setHoja("media"); setTimeout(() => document.getElementById("bloque-c100")?.scrollIntoView({ block: "center" }), 250); }}>Listo</button>
@@ -3348,8 +3348,8 @@ export default function App() {
                 {!res.soloSatelite && res.libres && (
                   <button title="Cuadrículas de 100 ha (1 km × 1 km, como el catastro de INGEMMET): elige tú los cuadrados en el mapa o mira los propuestos"
                     className={eligiendoC100 || misC100.length ? "interruptor c100-btn on" : "interruptor c100-btn"}
-                    onClick={() => { setC100On(true); setPestana("afloramientos"); setTimeout(() => document.getElementById("bloque-c100")?.scrollIntoView({ behavior: "smooth", block: "center" }), 150); }}>
-                    <Grid3x3 size={15} /> <span>Cuadrículas 100 ha{misC100.length ? ` (${misC100.length})` : ""}</span></button>
+                    onClick={() => { setC100On(true); setEligiendoC100(true); setHoja("cerrada"); }}>
+                    <Grid3x3 size={15} /> <span>{misC100.length ? `Mi petitorio (${misC100.length * 100} ha)` : "Elegir cuadrículas 100 ha"}</span></button>
                 )}
                 {!res.soloSatelite && (
                   <button title="Láminas para informe (A3): geología, Prioridad libre, áreas libres, imágenes, NDVI, BSI, anomalías ferruginosas, arcillas y ruta"
