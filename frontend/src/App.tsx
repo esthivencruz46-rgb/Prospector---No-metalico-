@@ -1652,8 +1652,14 @@ export default function App() {
   }
   useEffect(() => { setEligiendoC100(false); }, [celdaArea?.codigo]);
   /** lo que va al mapa, las láminas y el informe: mi petitorio (si es válido) + las propuestas automáticas (si están activas) */
-  const c100Final = useMemo(() => (c100 ? { ...c100, propuestas: [...(miPet.pet && miPet.pet.vertices.length ? [miPet.pet] : []), ...(c100Auto ? c100.propuestas : [])] } : null),
-    [c100, miPet, c100Auto]);
+  // 13/12/2026: «Mi petitorio» va a las láminas AUNQUE no estén generadas las cuadrículas de 100 ha (antes se perdía:
+  // solo existía si c100 estaba calculado). Sin c100 no hay ha por cuadrado: va solo el contorno.
+  const c100Final = useMemo(() => {
+    const mio = miPet.pet && miPet.pet.vertices.length ? [miPet.pet] : [];
+    if (c100) return { ...c100, propuestas: [...mio, ...(c100Auto ? c100.propuestas : [])] };
+    if (!mio.length) return null;
+    return { zona: misC100[0].zona, celdas: [], propuestas: mio, minHa: c100Min, base: c100Base, url: "", bbox: [] } as ResultadoC100;
+  }, [c100, miPet, c100Auto, misC100, c100Min, c100Base]);
   function llevarAPetitorio(k: number) {
     const x = c100Final?.propuestas[k];
     if (!x || !celdaArea) return;
