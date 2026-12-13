@@ -1188,6 +1188,8 @@ details.toma.plegable.alerta { border-left-color: #fbbf24; }
 .hoja .pestanas { position: sticky; top: 0; z-index: 6; background: #0d141c; }
 .acciones-hoja { display: flex; gap: 6px; overflow-x: auto; flex-wrap: nowrap; padding: 2px 0 4px; scrollbar-width: none; }
 .acciones-hoja::-webkit-scrollbar { display: none; }
+/* laptop (mouse): sin deslizar con el dedo, los botones pasan a la línea siguiente en vez de quedar ocultos a la derecha */
+@media (hover: hover) and (pointer: fine) { .acciones-hoja { flex-wrap: wrap; overflow-x: visible; } }
 .acciones-hoja button { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 10px; font-size: 12px; white-space: nowrap; color: var(--suave); }
 .acciones-hoja button.on { color: var(--texto); border-color: var(--acento); }
 .acciones-hoja button span { font-size: 12px; font-weight: 600; }

@@ -108,20 +108,35 @@ def health():
     return {"status": "ok", "sentinel": sentinel_silice.disponible(), "geologia_local": geo}
 
 
-_ESTADO: dict = {"t": 0.0, "geocatmin": None}
+_ESTADO: dict = {"t": 0.0, "geocatmin": None, "fallos": 0}
+
+
+def _geocatmin_responde() -> bool:
+    """Dos intentos (desde Render, en EE. UU., GEOCATMIN a veces tarda > 8 s en la primera respuesta)."""
+    for url, espera in ((f"{geocatmin_rmi.BASE}/SERV_GEOLOGIA_100K_INTEGRADA/MapServer", 12),
+                        (f"{geocatmin_rmi.BASE}?", 15)):
+        try:
+            r = geocatmin_rmi._SES.get(url.rstrip("?"), params={"f": "json"}, timeout=espera)
+            if r.status_code == 200:
+                return True
+        except Exception:  # noqa: BLE001
+            pass
+    return False
 
 
 @app.get("/estado")
 def estado_servicios():
-    """¿Responde GEOCATMIN? (para el indicador de la app; se revisa como máximo cada 60 s)."""
+    """¿Responde GEOCATMIN? (para el indicador de la app; se revisa como máximo cada 60 s).
+    Recién a la SEGUNDA revisión fallida seguida se marca «no responde» (una lentitud suelta
+    pintaba el indicador en rojo y mostraba el aviso aunque las búsquedas funcionaban)."""
     import time as _t
     if _t.time() - _ESTADO["t"] > 60:
-        try:
-            r = geocatmin_rmi._SES.get(f"{geocatmin_rmi.BASE}/SERV_GEOLOGIA_100K_INTEGRADA/MapServer",
-                                       params={"f": "json"}, timeout=8)
-            _ESTADO["geocatmin"] = r.status_code == 200
-        except Exception:  # noqa: BLE001
-            _ESTADO["geocatmin"] = False
+        if _geocatmin_responde():
+            _ESTADO["geocatmin"], _ESTADO["fallos"] = True, 0
+        else:
+            _ESTADO["fallos"] += 1
+            if _ESTADO["fallos"] >= 2:
+                _ESTADO["geocatmin"] = False
         _ESTADO["t"] = _t.time()
     return {"geocatmin": _ESTADO["geocatmin"], "sentinel": sentinel_silice.disponible(), **health()}
 
