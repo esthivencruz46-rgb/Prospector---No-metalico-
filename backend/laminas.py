@@ -50,6 +50,18 @@ ROT = 64                             # franja de rótulos de coordenadas alreded
 
 NEGRO, GRIS, GRIS_C, BLANCO = (20, 24, 31), (92, 104, 120), (196, 203, 212), (255, 255, 255)
 COBRE, COBRE_O = (192, 138, 74), (122, 82, 40)
+# ESTÉTICA (13/12/2026, «más elegante y profesional»): azul tinta para marcos y encabezados, banda clara en los
+# títulos de cada recuadro con un filete cobre, líneas finas. Solo diseño: mismos elementos y posiciones.
+TINTA, TINTA_S, BANDA, LINEA = (22, 38, 58), (71, 85, 105), (240, 243, 247), (148, 160, 176)
+
+
+def _panel(d: ImageDraw.ImageDraw, x0, y0, x1, y1, titulo: str, fuente):
+    """Recuadro de la columna derecha: borde fino, banda de título clara con filete cobre a la izquierda."""
+    d.rectangle([x0, y0, x1, y1], fill=None, outline=LINEA, width=1)
+    d.rectangle([x0 + 1, y0 + 1, x1 - 1, y0 + 36], fill=BANDA)
+    d.rectangle([x0 + 1, y0 + 1, x0 + 6, y0 + 36], fill=COBRE)
+    d.line([(x0 + 1, y0 + 37), (x1 - 1, y0 + 37)], fill=LINEA, width=1)
+    d.text((x0 + 18, y0 + 19), titulo, font=fuente, fill=TINTA, anchor="lm")
 COLOR_CLASE = {"A": (220, 38, 38), "B": (245, 158, 11), "C": (250, 204, 21)}
 COLOR_TRAMO = {"pista": (59, 130, 246), "trocha": (180, 83, 9), "a_pie": (236, 72, 153)}
 NOMBRE_TRAMO = {"pista": "Carretera asfaltada", "trocha": "Trocha / afirmado", "a_pie": "A pie"}
@@ -353,11 +365,12 @@ def _cajetin(lam: Image.Image, p: dict, titulo: str, lugar_txt: str, zona: int, 
     by0, by1 = LH - M - MEMBRETE, LH - M
     bx0, bx1 = M, LW - M
     ancho_num = 190
-    d.rectangle([bx0, by0, bx1, by1], outline=NEGRO, width=3)
     fila1 = by0 + 52
-    d.line([(bx0, fila1), (bx1 - ancho_num, fila1)], fill=NEGRO, width=2)
+    d.rectangle([bx0, by0, bx1 - ancho_num, fila1], fill=TINTA)
+    d.rectangle([bx0, fila1 - 4, bx1 - ancho_num, fila1], fill=COBRE)
+    d.rectangle([bx0, by0, bx1, by1], outline=TINTA, width=2)
     sub = p.get("subtitulo") or ""
-    d.text(((bx0 + bx1 - ancho_num) / 2, by0 + 26), (titulo + (f" · {sub.upper()}" if sub else ""))[:150], font=f11b, fill=NEGRO, anchor="mm")
+    d.text(((bx0 + bx1 - ancho_num) / 2, by0 + 24), (titulo + (f" · {sub.upper()}" if sub else ""))[:150], font=f11b, fill=BLANCO, anchor="mm")
     celdas = [("EMPRESA", p.get("empresa") or "—", 0.15), ("PROYECTO", p.get("proyecto") or "—", 0.17),
               ("ELABORADO POR", p.get("autor") or "—", 0.12), ("FUENTE", p.get("fuente") or "INGEMMET · Copernicus", 0.17),
               ("LUGAR", lugar_txt, 0.13), ("DATUM · PROYECCIÓN", f"WGS 84 · UTM {zona} S", 0.10),
@@ -367,18 +380,21 @@ def _cajetin(lam: Image.Image, p: dict, titulo: str, lugar_txt: str, zona: int, 
     xx = bx0
     for cab, val, fr in celdas:
         w = ancho_util * fr
-        d.line([(xx, fila1), (xx, by1)], fill=NEGRO, width=2)
-        d.text((xx + w / 2, fila1 + 24), cab, font=_fuente(14, True), fill=NEGRO, anchor="mm")
-        d.line([(xx, fila1 + 46), (xx + w, fila1 + 46)], fill=GRIS_C, width=1)
+        d.rectangle([xx, fila1, xx + w, fila1 + 46], fill=BANDA)
+        if xx > bx0:
+            d.line([(xx, fila1), (xx, by1)], fill=LINEA, width=1)
+        d.text((xx + w / 2, fila1 + 24), cab, font=_fuente(13, True), fill=TINTA_S, anchor="mm")
+        d.line([(xx, fila1 + 46), (xx + w, fila1 + 46)], fill=LINEA, width=1)
         lin = _envolver(val, _fuente(15), w - 16, d)[:3]
         for i, l in enumerate(lin):
-            d.text((xx + w / 2, fila1 + 80 + (i - (len(lin) - 1) / 2) * 20), l, font=_fuente(15), fill=NEGRO, anchor="mm")
+            d.text((xx + w / 2, fila1 + 80 + (i - (len(lin) - 1) / 2) * 20), l, font=_fuente(15), fill=TINTA, anchor="mm")
         xx += w
-    d.line([(xx, by0), (xx, by1)], fill=NEGRO, width=3)
-    d.text(((xx + bx1) / 2, by0 + 34), "LÁMINA", font=f10b, fill=NEGRO, anchor="mm")
-    d.text(((xx + bx1) / 2, by0 + 92), str(p.get("lamina") or "—"), font=_fuente(44, True), fill=NEGRO, anchor="mm")
+    d.rectangle([xx, by0, bx1, by1], fill=TINTA)
+    d.text(((xx + bx1) / 2, by0 + 30), "LÁMINA", font=f10b, fill=(203, 213, 225), anchor="mm")
+    d.text(((xx + bx1) / 2, by0 + 88), str(p.get("lamina") or "—"), font=_fuente(44, True), fill=BLANCO, anchor="mm")
+    d.rectangle([xx + 40, by0 + 120, bx1 - 40, by0 + 123], fill=COBRE)
     if p.get("total"):
-        d.text(((xx + bx1) / 2, by1 - 22), f"de {p['total']}", font=f8, fill=GRIS, anchor="mm")
+        d.text(((xx + bx1) / 2, by1 - 22), f"de {p['total']}", font=f8, fill=(203, 213, 225), anchor="mm")
 
 
 COLOR_PETITORIO = (217, 70, 239)
@@ -1005,8 +1021,9 @@ def generar(p: dict) -> bytes:
         d.line([(mx0 - 6, my0 + y), (mx0, my0 + y)], fill=NEGRO, width=2)
         d.line([(mx0 + mw, my0 + y), (mx0 + mw + 6, my0 + y)], fill=NEGRO, width=2)
         gy += paso_m
-    d.rectangle([mx0, my0, mx0 + mw, my0 + mh], outline=NEGRO, width=3)
-    d.rectangle([mx0 - ROT + 8, my0 - ROT + 8, mx0 + mw + ROT - 8, my0 + mh + ROT - 8], outline=NEGRO, width=1)
+    d.rectangle([mx0, my0, mx0 + mw, my0 + mh], outline=TINTA, width=3)
+    d.rectangle([mx0 - ROT + 8, my0 - ROT + 8, mx0 + mw + ROT - 8, my0 + mh + ROT - 8], outline=TINTA, width=2)
+    d.rectangle([mx0 - ROT + 13, my0 - ROT + 13, mx0 + mw + ROT - 13, my0 + mh + ROT - 13], outline=LINEA, width=1)
 
     # norte (rosa sobria)
     nx, ny = mx0 + 70, my0 + 78
@@ -1026,10 +1043,11 @@ def generar(p: dict) -> bytes:
     largo = next((k for k in (0.5, 1, 2, 4, 5, 10, 20, 40, 50, 100, 200, 250, 500) if k * km_px >= mw * 0.22), 1000)
     seg = largo * km_px / 4
     ex, ey = mx0 + 40, my0 + mh - 56
-    d.rectangle([ex - 20, ey - 44, ex + 4 * seg + 66, ey + 40], fill=(255, 255, 255), outline=GRIS)
-    d.text((ex, ey - 34), f"Escala 1:{esc_red:,}".replace(",", " ") + " (impresa en A3)", font=f10b, fill=NEGRO)
+    d.rectangle([ex - 20, ey - 44, ex + 4 * seg + 66, ey + 40], fill=(255, 255, 255), outline=LINEA)
+    d.rectangle([ex - 20, ey - 44, ex - 16, ey + 40], fill=COBRE)
+    d.text((ex, ey - 34), f"Escala 1:{esc_red:,}".replace(",", " ") + " (impresa en A3)", font=f10b, fill=TINTA)
     for i in range(4):
-        d.rectangle([ex + i * seg, ey, ex + (i + 1) * seg, ey + 11], fill=NEGRO if i % 2 == 0 else BLANCO, outline=NEGRO)
+        d.rectangle([ex + i * seg, ey, ex + (i + 1) * seg, ey + 11], fill=TINTA if i % 2 == 0 else BLANCO, outline=TINTA)
     for i in range(5):
         v = largo * i / 4
         d.text((ex + i * seg, ey + 16), f"{v:g}".replace(".", ","), font=f8, fill=NEGRO, anchor="mt")
@@ -1039,17 +1057,17 @@ def generar(p: dict) -> bytes:
     cx0, cx1 = LW - M - COL, LW - M
     y = M
     titulo = (p.get("titulo") or "MAPA").upper()
-    d.rectangle([cx0, y, cx1, y + 64], outline=NEGRO, width=3)
+    d.rectangle([cx0, y, cx1, y + 64], fill=TINTA)
+    d.rectangle([cx0, y + 60, cx1, y + 64], fill=COBRE)
     for i, l in enumerate(_envolver(titulo, f13b, COL - 30, d)[:2]):
-        d.text(((cx0 + cx1) / 2, y + (32 if len(_envolver(titulo, f13b, COL - 30, d)) == 1 else 19 + 26 * i)), l,
-               font=f13b, fill=NEGRO, anchor="mm")
+        d.text(((cx0 + cx1) / 2, y + (30 if len(_envolver(titulo, f13b, COL - 30, d)) == 1 else 17 + 26 * i)), l,
+               font=f13b, fill=BLANCO, anchor="mm")
     y += 80
 
     # ubicación: Perú por departamentos
     lug = lugar(lat_c, lon_c)
     alto_ub = 430
-    d.rectangle([cx0, y, cx1, y + alto_ub], outline=NEGRO, width=2)
-    d.text((cx0 + 14, y + 12), "UBICACIÓN", font=f11b, fill=NEGRO)
+    _panel(d, cx0, y, cx1, y + alto_ub, "UBICACIÓN", f10b)
     deps = _adm()["dep"]
     if deps:
         todo = unary_union([g for _, g in deps])
@@ -1059,13 +1077,13 @@ def generar(p: dict) -> bytes:
         ox, oy = ix0 + (iw - (be - bo) * k) / 2, iy0 + (ih - (bn - bs) * k) / 2
         P = lambda lo, la: (ox + (lo - bo) * k, oy + (bn - la) * k)  # noqa: E731
         for nom, g in deps:
-            col = (250, 204, 21) if _nombre_dep(nom) == lug["departamento"] else (226, 230, 235)
+            col = (226, 190, 140) if _nombre_dep(nom) == lug["departamento"] else (234, 237, 241)
             for pol in getattr(g, "geoms", [g]):
                 if pol.geom_type == "Polygon":
-                    d.polygon([P(*c) for c in pol.exterior.coords], fill=col, outline=(120, 128, 140))
+                    d.polygon([P(*c) for c in pol.exterior.coords], fill=col, outline=(160, 170, 184))
         px_, py_ = P(lon_c, lat_c)
-        d.rectangle([px_ - 7, py_ - 7, px_ + 7, py_ + 7], outline=(220, 38, 38), width=3)
-        d.text((cx1 - 14, y + alto_ub - 12), f"Dpto. de {lug['departamento']}", font=f9, fill=GRIS, anchor="rb")
+        d.rectangle([px_ - 7, py_ - 7, px_ + 7, py_ + 7], outline=(185, 28, 28), width=3)
+        d.text((cx1 - 14, y + alto_ub - 12), f"Departamento de {lug['departamento']}", font=f9, fill=TINTA_S, anchor="rb")
     y += alto_ub + 14
 
     # leyenda
@@ -1096,8 +1114,7 @@ def generar(p: dict) -> bytes:
         return 14 + 20 * max(1, min(3, len(_envolver(it.get("texto", ""), f9, COL - 104, d))))
     tope = int((y_fin_col - y) * (0.62 if any(it.get("forma") == "titulo" for it in leyenda) else 0.5))
     alto_ley = min(52 + sum(alto_item(it) for it in leyenda), tope if (datos or tabla) else y_fin_col - y)
-    d.rectangle([cx0, y, cx1, y + alto_ley], outline=NEGRO, width=2)
-    d.text((cx0 + 14, y + 12), "LEYENDA", font=f11b, fill=NEGRO)
+    _panel(d, cx0, y, cx1, y + alto_ley, "LEYENDA", f10b)
     ly = y + 46
     for it in leyenda:
         if ly + alto_item(it) > y + alto_ley:
@@ -1119,7 +1136,7 @@ def generar(p: dict) -> bytes:
                 for k2 in range(0, 44, 14):
                     d.line([(cx0 + 16 + k2, ly + 14), (cx0 + 24 + k2, ly + 14)], fill=col, width=7)
         else:
-            d.rectangle([cx0 + 16, ly + 2, cx0 + 76, ly + 28], fill=col, outline=NEGRO)
+            d.rectangle([cx0 + 16, ly + 2, cx0 + 76, ly + 28], fill=col, outline=TINTA_S)
             if it.get("simbolo"):
                 d.text((cx0 + 46, ly + 15), it["simbolo"][:9], font=f8, fill=NEGRO, anchor="mm")
         lineas = _envolver(it.get("texto", ""), f9, COL - 104, d)[:3]
@@ -1130,7 +1147,7 @@ def generar(p: dict) -> bytes:
 
     # datos o tabla de la ruta
     if tabla is not None or datos:
-        d.rectangle([cx0, y, cx1, y_fin_col], outline=NEGRO, width=2)
+        d.rectangle([cx0, y, cx1, y_fin_col], outline=LINEA, width=1)
         nota = ("Nota: información referencial elaborada con datos públicos (INGEMMET, ESA Copernicus y otros). "
                 "Verificar en campo y en INGEMMET antes de cualquier petitorio o inversión. Los índices satelitales "
                 "describen la superficie; no reemplazan el muestreo ni el análisis de laboratorio.")
@@ -1140,7 +1157,7 @@ def generar(p: dict) -> bytes:
         if tabla is not None:
             alto_acc = 236                       # recuadro «acceso y ubicación» (camión, coordenadas, QR de Google Maps)
             alto_nota += alto_acc
-            d.text((cx0 + 14, y + 12), "TRAMOS DE LA RUTA", font=f11b, fill=NEGRO)
+            _panel(d, cx0, y, cx1, y_fin_col, "TRAMOS DE LA RUTA", f10b)
             ty = y + 48
             cols = [cx0 + 14, cx0 + 60, cx0 + 230, cx1 - 14]
             d.rectangle([cx0 + 8, ty - 6, cx1 - 8, ty + 24], fill=(236, 240, 244))
@@ -1168,7 +1185,7 @@ def generar(p: dict) -> bytes:
                 ty += 32
             _acceso_ruta(lam, d, ruta, cx0, cx1, y_fin_col - alto_nota + 4, alto_acc - 12)
         else:
-            d.text((cx0 + 14, y + 12), "DATOS", font=f11b, fill=NEGRO)
+            _panel(d, cx0, y, cx1, y_fin_col, "DATOS", f10b)
             ty = y + 48
             for fila in datos:
                 k2, v = fila[0], fila[1]
