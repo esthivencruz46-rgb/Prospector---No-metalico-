@@ -6,7 +6,7 @@ import {
   api, MATERIALES_RESPALDO,
   type Afloramiento, type Bibliografia, type Concesion, type Curvas, type FilaBarrido, type Formacion, type Ruta, type TipoTramo, type Tonelaje, type HojaFormacion, type Material,
   type ResultadoBusqueda, type ResultadoSentinel, type StatSentinel, API_URL, cambiarServidor,
-  type ConcesionBreve, type ConcesionElegida, lecturasZonas } from "./api";
+  type ConcesionBreve, type ConcesionElegida, type LugarBuscado, lecturasZonas } from "./api";
 import { AYUDA_CAPAS, GUIA_PASOS } from "./ayudaCapas";
 import EditorMaterias from "./EditorMaterias";
 import Laminas from "./Laminas";
@@ -386,6 +386,7 @@ export default function App() {
   const [concesion, setConcesion] = useState<ConcesionElegida | null>(concesionGuardada);
   const [verConc, setVerConc] = useState(false);
   const [actConc, setActConc] = useState(false);
+  const [lugSug, setLugSug] = useState<{ q: string; lista: LugarBuscado[]; cargando: boolean }>({ q: "", lista: [], cargando: false });
   const [concSug, setConcSug] = useState<{ q: string; lista: ConcesionBreve[]; cargando: boolean; error?: string }>({ q: "", lista: [], cargando: false });   // biblioteca de boletines (lectura automática y búsqueda)
   const [superMapa, setSuperMapa] = useState<CeldaCalor[]>([]);
   const [superUnidad, setSuperUnidad] = useState<string | null>(null);
@@ -1403,6 +1404,32 @@ export default function App() {
     return () => clearTimeout(t);
   }, [texto, sugerir]);
 
+  // LUGARES (13/12/2026, pedido del usuario: «poner ciudad, caserío, etc. en el buscador»)
+  useEffect(() => {
+    const q = texto.trim();
+    if (!sugerir || q.length < 3 || parsearUbicacion(q) || /^[\d\s-]+$/.test(q)) { setLugSug({ q: "", lista: [], cargando: false }); return; }
+    setLugSug((v) => ({ ...v, q, cargando: true }));
+    const t = setTimeout(() => {
+      api.lugares(q, fabrica)
+        .then((r) => setLugSug((v) => (v.q === q ? { q, lista: r.resultados, cargando: false } : v)))
+        .catch(() => setLugSug((v) => (v.q === q ? { q, lista: [], cargando: false } : v)));
+    }, 450);
+    return () => clearTimeout(t);
+  }, [texto, sugerir]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function irALugar(l: LugarBuscado) {
+    setSugerir(false);
+    setTexto(l.nombre);
+    setVerCatalogo(false);
+    const sub = [l.tipo, l.provincia && l.provincia !== "—" ? l.provincia : null, l.departamento && l.departamento !== "—" ? l.departamento : null].filter(Boolean).join(" · ");
+    mapaRef.current?.marcarLugar({ lat: l.lat, lon: l.lon, nombre: l.nombre, sub });
+    mapaRef.current?.irAPunto(l.lat, l.lon, 13);
+    const c = celdaEn(l.lat, l.lon, "25K");
+    setResaltado(null);
+    if (c && tieneTierra(c)) setCeldaSel(c);
+    setAviso(`${l.nombre} (${sub}) cae en la cuadrícula ${c.codigo}${l.km_planta != null ? ` · ${formatoKm(l.km_planta)} en línea recta de la planta` : ""}.`);
+  }
+
   const sugerencias: Sugerencia[] = useMemo(() => {
     const q = texto.trim();
     if (!q) return [];
@@ -1431,6 +1458,15 @@ export default function App() {
       }
     }
 
+    for (const l of (lugSug.q === q ? lugSug.lista : []).slice(0, 8)) {
+      out.push({ clave: `l:${l.nombre}|${l.lat}|${l.lon}`, icono: "📌", titulo: l.nombre,
+        sub: [l.tipo, l.provincia && l.provincia !== "—" ? l.provincia : null, l.departamento && l.departamento !== "—" ? l.departamento : null,
+          l.km_planta != null ? `${formatoKm(l.km_planta)} de la planta` : null].filter(Boolean).join(" · "),
+        accion: () => irALugar(l) });
+    }
+    if (lugSug.q === q && lugSug.cargando && q.length >= 3) {
+      out.push({ clave: "l:cargando", icono: "📌", titulo: "Buscando ciudades, pueblos y caseríos…", sub: "centros poblados del INEI, capitales, lagunas, nevados", accion: () => undefined });
+    }
     for (const c of (concSug.q === q ? concSug.lista : []).slice(0, 6)) {
       out.push({ clave: `c:${c.codigo}`, icono: "⛏", titulo: `${c.nombre} (${c.codigo})${concesion?.codigo === c.codigo ? " · elegida" : ""}`,
         sub: `Concesión ${c.estado} · ${c.sustancia || "—"} · ${c.ha_total ?? "—"} ha${c.ubicacion ? ` · ${c.ubicacion}` : ""}`,
@@ -1441,9 +1477,13 @@ export default function App() {
     }
     // el filtro de texto libre al final: con un código o nombre de concesión, Enter elige la concesión
     const i = out.findIndex((x) => x.clave === "t");
-    if (i >= 0 && out.some((x) => x.clave.startsWith("c:") && x.clave !== "c:cargando")) out.push(...out.splice(i, 1));
+    if (i >= 0 && out.some((x) => (x.clave.startsWith("c:") && x.clave !== "c:cargando") || (x.clave.startsWith("l:") && x.clave !== "l:cargando")))
+      out.push(...out.splice(i, 1));
+    // con un lugar hallado, Enter va al lugar (las formaciones del catálogo siguen arriba solo si coinciden)
+    const il = out.findIndex((x) => x.clave.startsWith("l:") && x.clave !== "l:cargando");
+    if (il > 0 && !out.slice(0, il).some((x) => x.clave.startsWith("u:") || x.clave.startsWith("f:"))) out.unshift(...out.splice(il, 1));
     return out;
-  }, [texto, hojas100, formaciones, concSug, concesion]);
+  }, [texto, hojas100, formaciones, concSug, concesion, lugSug]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- PRIORIDAD LIBRE (definición del usuario, 24/11/2026): geología silícea de interés (zonas A y B; la C es
   // «verificar») ∩ NDVI bajo ∩ ferruginosa baja ∩ arcilla baja (con SUS cortes, cortes.ts) − áreas
@@ -2789,7 +2829,7 @@ export default function App() {
           <span className="lupa" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg></span>
           <input
             value={texto}
-            placeholder="Formación, roca, cuadrícula o concesión (Chimú, 25i1-NO, 010126607)"
+            placeholder="Lugar, formación, cuadrícula o concesión (Huaral, Chimú, 25i1-NO, 010126607)"
             onFocus={() => setSugerir(true)}
             onChange={(e) => { setTexto(e.target.value); setSugerir(true); }}
             onKeyDown={(e) => {
@@ -2799,7 +2839,7 @@ export default function App() {
           />
           {(texto || formacionSel || resaltado) && (
             <button className="limpiar" title="Limpiar búsqueda y filtro" onClick={() => {
-              setTexto(""); setSugerir(true); setResaltado(null);
+              setTexto(""); setSugerir(true); setResaltado(null); mapaRef.current?.marcarLugar(null);
               if (formacionSel) elegirFormacion(null);
             }}>×</button>
           )}

@@ -16,7 +16,7 @@ import { etiquetaPet, type ResultadoC100 } from "./cuadriculas100";
 import { guardarArchivo, pantallaEncendida, recordarInforme, tomarInforme } from "./guardar";
 
 type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "protegidas" | "concesiones" | "libres"
-  | "geologia_completa" | "geologia_desc" | "topografia" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "petitorio" | "petitorio_vertices" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "analisis" | "geologia";
+  | "geologia_completa" | "geologia_desc" | "topografia" | "carta_nacional" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "petitorio" | "petitorio_vertices" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "analisis" | "geologia";
 interface Props {
   celda: Celda;
   /** concesión elegida que toca la cuadrícula (03/12/2026): si el usuario marca la casilla, su borde va en las láminas */
@@ -64,6 +64,7 @@ const FABRICA_NOMBRE = "Planta KEDA Perú · San Vicente de Cañete";
 // ORDEN del informe (pedido del usuario, 24/11/2026)
 // ORDEN del informe (pedido del usuario, 24/11/2026); «geologia» (zonas A/B/C) queda fuera del informe
 const NOMBRES: Record<Tipo, string> = {
+  carta_nacional: "Carta Nacional 1:100 000 del IGN (GEOCATMIN)",
   natural: "Imagen real · Sentinel-2 (4-3-2): fecha, hora y nubosidad",
   swir: "Imagen geológica · Sentinel-2 (12-11-2): bandas y motivo",
   ndvi: "NDVI · vegetación", bsi: "BSI · suelo y roca desnuda",
@@ -114,7 +115,7 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
     protegidas: null, concesiones: null,          // los consulta el servidor en GEOCATMIN
     geologia_completa: res.soloSatelite ? "necesita la geología" : null,
     geologia_desc: res.soloSatelite ? "necesita la geología" : null,
-    topografia: null,
+    topografia: null, carta_nacional: null,     // la Carta Nacional la baja el servidor de GEOCATMIN
     antecedentes: res.soloSatelite ? "necesita la geología" : null,
     unidades: res.soloSatelite ? "necesita la geología" : !unidadesPrio?.length ? "elige unidades para la Prioridad libre" : null,
     lugares: null, estratigrafia: res.soloSatelite ? "necesita la geología" : null,   // los arma el servidor (boletines)
@@ -255,6 +256,12 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
             ["Excluido", "Solo nubes y sombras de nube"]],
           fuente: "Sentinel-2 L2A (ESA Copernicus) · INGEMMET" };
       }
+      case "carta_nacional":
+        // CARTA NACIONAL del IGN (13/12/2026): base oficial del catastro minero; la concesión elegida y el petitorio
+        // se dibujan encima como en las demás láminas
+        return { ...base, titulo: "Carta Nacional de la cuadrícula", subtitulo: "IGN 1:100 000 · escaneada y georreferenciada por INGEMMET",
+          fuente: "IGN · INGEMMET-GEOCATMIN (SERV_CARTA_IGN)", leyenda: [],
+          datos: [...datosBase.slice(0, 2), ["Base", "Carta Nacional 1:100 000 del IGN (actualizada al 2011), referencia oficial del catastro minero"]] };
       case "topografia":
         return { ...base, titulo: "Mapa topográfico de la cuadrícula", fuente: "Copernicus DEM GLO-30 (ESA) · INGEMMET",
           datos: datosBase.slice(0, 2) };

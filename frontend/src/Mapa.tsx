@@ -103,6 +103,8 @@ export function urlSatelite(capas: Record<string, string> | undefined, id: IdCap
 export interface MapaHandle {
   irA: (afl: Afloramiento) => void;
   irAPunto: (lat: number, lon: number, zoom?: number) => void;
+  /** Marca un lugar buscado (ciudad, caserío…) con su nombre; null = quitar la marca. */
+  marcarLugar: (l: { lat: number; lon: number; nombre: string; sub?: string } | null) => void;
   vistaComoPoligono: () => number[][];
   encuadrar: (poligono: number[][]) => void;
   cerrarFichas: () => void;
@@ -874,9 +876,13 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
       const col = x.propio ? "#f97316" : "#d946ef";
       L.polygon(anillo, { pane: "petitorio", color: "#111827", weight: 7, opacity: 0.8, fill: false, interactive: false }).addTo(g);
       L.polygon(anillo, { pane: "petitorio", color: col, weight: 3.5, fill: false, interactive: false }).addTo(g);
-      const c0 = [...x.cuadriculas].sort((a, b) => b.libre + b.libreR - a.libre - a.libreR)[0];
-      L.marker(utmAGeo(c0.e * 1000 + 500, c0.n * 1000 + 250, r.zona), { pane: "petitorio", interactive: false,
-        icon: L.divIcon({ className: x.propio ? "etq-pet propio" : "etq-pet", html: x.propio ? "Mío" : `P${x.n}`, iconSize: [40, 18] }) }).addTo(g);
+      // rótulo FUERA del petitorio, sobre su borde norte (13/12/2026: «Mío» tapaba la parte de interés)
+      const nMax = Math.max(...x.cuadriculas.map((c) => c.n)) + 1;
+      const enNorte = x.cuadriculas.filter((c) => c.n + 1 === nMax).map((c) => c.e);
+      const eMed = (Math.min(...enNorte) + Math.max(...enNorte) + 1) / 2;
+      const txt = `${x.propio ? "Mi petitorio" : `P${x.n}`} · ${x.cuadriculas.length * 100} ha`;
+      L.marker(utmAGeo(eMed * 1000, nMax * 1000, r.zona), { pane: "petitorio", interactive: false,
+        icon: L.divIcon({ className: x.propio ? "etq-pet propio" : "etq-pet", html: `<span>${txt}</span>`, iconSize: [0, 0] }) }).addTo(g);
     }
     return () => { m.off("popupopen", sinFichas); };
   }, [p.cuadriculas100, p.c100Eligiendo, p.c100Mios]);
@@ -1019,6 +1025,7 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     }
   }, [p.ubicacion]);
 
+  const lugarCapa = useRef<L.LayerGroup | null>(null);
   useImperativeHandle(ref, () => ({
     irA(a) {
       const m = mapa.current;
@@ -1041,6 +1048,21 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     },
     cerrarFichas() {
       mapa.current?.closePopup();
+    },
+    marcarLugar(l) {
+      const m = mapa.current;
+      if (!m) return;
+      lugarCapa.current?.remove();
+      lugarCapa.current = null;
+      if (!l) return;
+      const g = L.layerGroup();
+      L.circleMarker([l.lat, l.lon], { radius: 9, color: "#0b1118", weight: 3, fillColor: "#fbbf24", fillOpacity: 1, pane: "markerPane" }).addTo(g);
+      L.marker([l.lat, l.lon], { opacity: 0, interactive: false })
+        .bindTooltip(`<b>${l.nombre.replace(/</g, "&lt;")}</b>${l.sub ? `<br><small>${l.sub.replace(/</g, "&lt;")}</small>` : ""}`,
+          { permanent: true, direction: "top", offset: [0, -8], className: "etq-lugar" })
+        .addTo(g);
+      g.addTo(m);
+      lugarCapa.current = g;
     },
   }), []);
 

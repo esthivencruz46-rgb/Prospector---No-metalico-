@@ -23,6 +23,12 @@ export function cambiarServidor() {
 
 export type Clase = "A" | "B" | "C";
 
+/** Lugar del buscador (GET /lugares): ciudad, caserío, capital, laguna, nevado, cerro… */
+export interface LugarBuscado {
+  nombre: string; tipo: string; lat: number; lon: number;
+  departamento?: string; provincia?: string; km_planta?: number;
+}
+
 export interface Material {
   id: string;
   nombre: string;
@@ -466,6 +472,17 @@ export const api = {
   concesionesBuscar: (q: string) =>
     pedir<{ resultados: ConcesionBreve[] }>(`/concesiones/buscar?q=${encodeURIComponent(q)}`, undefined, 40000),
   concesion: (codigo: string) => pedir<ConcesionElegida>(`/concesiones/${encodeURIComponent(codigo)}`, undefined, 60000),
+  lugares: (q: string, cerca?: [number, number]) =>
+    pedir<{ resultados: LugarBuscado[] }>(`/lugares?q=${encodeURIComponent(q)}${cerca ? `&lat=${cerca[0]}&lon=${cerca[1]}` : ""}`, undefined, 40000),
+  /** ZIP con la Carta Nacional del IGN recortada a la cuadrícula (JPG + .jgw + .prj, UTM WGS84) para QGIS/ArcGIS. */
+  async cartaNacional(c: { codigo: string; sur: number; oeste: number; norte: number; este: number }): Promise<Blob> {
+    const r = await pedirCrudo(`${API_URL}/carta_nacional?sur=${c.sur}&oeste=${c.oeste}&norte=${c.norte}&este=${c.este}&nombre=${encodeURIComponent(`Carta_Nacional_${c.codigo}`)}`, {}, 120000);
+    if (!r.ok) {
+      const det = (await r.json().catch(() => ({}))) as { detail?: string };
+      throw new Error(det.detail ?? `Error ${r.status} del servidor`);
+    }
+    return r.blob();
+  },
   hojas100: () => pedir<{ codigo: string; nombre: string }[]>("/hojas100", undefined, 60000),
   restricciones: (poligono: number[][]) => pedir<Restriccion[]>("/restricciones", { poligono }, 90000),
   barridoIniciar: (celdas: { codigo: string; sur: number; oeste: number; norte: number; este: number }[], material = "arena_silicea") =>

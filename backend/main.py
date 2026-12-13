@@ -13,6 +13,7 @@ esquema que MineLINK: frontend en Vercel, backend en Render).
 """
 
 import os
+import re
 import time
 from urllib.parse import quote
 
@@ -863,6 +864,52 @@ def ruta(lat1: float, lon1: float, lat2: float, lon2: float):
         return rutas.ruta(lat1, lon1, lat2, lon2)
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"El servicio de rutas no respondió ({type(e).__name__}).") from e
+
+
+@app.get("/lugares")
+def lugares_buscar(q: str, lat: float | None = None, lon: float | None = None):
+    """Ciudades, pueblos, caseríos, capitales, lagunas, nevados (y en la laptop cerros, quebradas…) por nombre."""
+    import lugares
+    return {"resultados": lugares.buscar(q, lat, lon)}
+
+
+@app.get("/carta_nacional")
+def carta_nacional(sur: float, oeste: float, norte: float, este: float, nombre: str = "carta_nacional"):
+    """CARTA NACIONAL del IGN (GEOCATMIN SERV_CARTA_IGN) recortada a la cuadrícula, para SIG: ZIP con la imagen JPG,
+    su archivo de mundo (.jgw) y la proyección (.prj) en UTM WGS84 — se abre georreferenciada en QGIS/ArcGIS."""
+    import zipfile
+    from io import BytesIO
+    from pyproj import CRS, Transformer
+    import laminas
+    if not (-19 < sur < norte < 1 and -82 < oeste < este < -68) or (norte - sur) > 1 or (este - oeste) > 1:
+        raise HTTPException(status_code=422, detail="Recuadro fuera del Perú o demasiado grande.")
+    zona = int((((oeste + este) / 2) + 180) // 6) + 1
+    epsg = 32700 + zona
+    tr = Transformer.from_crs(4326, epsg, always_xy=True)
+    xs, ys = tr.transform([oeste, este, este, oeste], [sur, sur, norte, norte])
+    x0, x1, y0, y1 = min(xs) - 300, max(xs) + 300, min(ys) - 300, max(ys) + 300
+    px = 5.0                                           # 5 m por píxel (la carta escaneada no da más detalle)
+    w, h = min(4000, int((x1 - x0) / px)), min(4000, int((y1 - y0) / px))
+    img = laminas.carta_ign((x0, y0, x1, y1), epsg, (w, h))
+    if img is None:
+        raise HTTPException(status_code=502, detail="GEOCATMIN no entregó la Carta Nacional.")
+    jpg = BytesIO()
+    img.convert("RGB").save(jpg, "JPEG", quality=88)
+    rx, ry = (x1 - x0) / w, (y1 - y0) / h
+    jgw = f"{rx:.6f}\n0\n0\n{-ry:.6f}\n{x0 + rx / 2:.3f}\n{y1 - ry / 2:.3f}\n"
+    base = re.sub(r"[^\w\-]+", "_", nombre)[:60] or "carta_nacional"
+    hojas = laminas.hojas_carta_ign(oeste, sur, este, norte)
+    leeme = (f"Carta Nacional 1:100 000 del IGN (hojas {', '.join(hojas) or '—'}), servida por INGEMMET-GEOCATMIN "
+             f"(SERV_CARTA_IGN), recortada a {base}.\nProyección: WGS 84 / UTM zona {zona} S (EPSG:{epsg}); {rx:.1f} m por píxel.\n"
+             "Abrir el .jpg en QGIS o ArcGIS: se ubica solo con el .jgw y el .prj.\n")
+    z = BytesIO()
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(f"{base}.jpg", jpg.getvalue())
+        zf.writestr(f"{base}.jgw", jgw)
+        zf.writestr(f"{base}.prj", CRS.from_epsg(epsg).to_wkt("WKT1_ESRI"))
+        zf.writestr("LEEME.txt", leeme)
+    return Response(content=z.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{base}.zip"'})
 
 
 @app.get("/hojas100")

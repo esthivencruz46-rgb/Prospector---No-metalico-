@@ -209,6 +209,28 @@ class Marco:
         return Image.fromarray(out, "RGBA")
 
 
+CARTA_IGN = "SERV_CARTA_IGN/MapServer"     # 501 hojas 1:100 000 del IGN escaneadas (GEOCATMIN, capa 0 = catálogo)
+
+
+def carta_ign(bbox: tuple, epsg: int, tam: tuple[int, int]) -> Image.Image | None:
+    """Recorte de la Carta Nacional del IGN (GEOCATMIN SERV_CARTA_IGN) en `bbox` (coordenadas de `epsg`)."""
+    import geocatmin_rmi as _g
+    return _exportar(f"{_g.BASE}/{CARTA_IGN}/export", bbox, epsg, tam, format="jpg", transparent="false")
+
+
+def hojas_carta_ign(o: float, s: float, e: float, n: float) -> list[str]:
+    """Códigos de las hojas IGN 1:100 000 que tocan el recuadro (p. ej. «27-k, 28-k»)."""
+    import geocatmin_rmi as _g
+    try:
+        r = _g._SES.get(f"{_g.BASE}/{CARTA_IGN}/0/query", params={
+            "geometry": f"{o + 1e-4},{s + 1e-4},{e - 1e-4},{n - 1e-4}", "geometryType": "esriGeometryEnvelope", "inSR": 4326,
+            "spatialRel": "esriSpatialRelIntersects", "outFields": "NAME", "returnGeometry": "false", "f": "json"}, timeout=40)
+        nombres = sorted({str(f["attributes"].get("NAME") or "").split(".")[0] for f in r.json().get("features", [])})
+        return [re.sub(r"^(\d+)([a-zñ]+)$", r"\1-\2", x) for x in nombres if x]
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def _fondo(mr: Marco, tipo: str) -> Image.Image:
     """Relieve sombreado (o imagen satelital para la ruta) + límites y poblados de Esri."""
     base = Image.new("RGBA", (mr.W, mr.H), (246, 246, 243, 255))
@@ -399,24 +421,37 @@ def _dibujar_petitorios(d: ImageDraw.ImageDraw, mr, celdas: list[dict], pets: li
                 continue
             x, y = px(c["e"] * 1000 + 500, c["n"] * 1000 + 500)
             d.text((x, y), f"{ha:.0f}", font=f_ha, fill=(21, 128, 61), anchor="mm", stroke_width=3, stroke_fill=BLANCO)
-    f_p, f_v = _fuente(26, True), _fuente(11, True)
+    # 13/12/2026 (pedido del usuario: «dice Mío y tapa la parte de interés»): contorno fino, vértices pequeños y el
+    # rótulo FUERA del petitorio (encima del borde norte o, si no cabe, debajo del borde sur), nunca encima del área
+    f_p, f_v = _fuente(15, True), _fuente(9, True)
+    x0m, y0m, x1m, y1m = 0, 0, mr.W, mr.H
     for pt in pets:
         vs = pt.get("vertices") or []
         if len(vs) < 3:
             continue
         pts = [px(v["este"], v["norte"]) for v in vs]
-        d.line(pts + [pts[0]], fill=(10, 10, 10), width=9, joint="curve")
+        d.line(pts + [pts[0]], fill=(10, 10, 10), width=5, joint="curve")
         col = COLOR_PET_PROPIO if pt.get("propio") else COLOR_PETITORIO
-        d.line(pts + [pts[0]], fill=col, width=5, joint="curve")
+        d.line(pts + [pts[0]], fill=col, width=3, joint="curve")
         if len(vs) <= 24:
             for i, (x, y) in enumerate(pts, 1):
-                d.ellipse([x - 10, y - 10, x + 10, y + 10], fill=BLANCO, outline=col, width=3)
+                d.ellipse([x - 7, y - 7, x + 7, y + 7], fill=BLANCO, outline=col, width=2)
                 d.text((x, y), str(i), font=f_v, fill=NEGRO, anchor="mm")
-        cs = pt.get("cuadriculas") or []
-        if cs:   # «P1» en la cuadrícula con más ha libres (siempre dentro del petitorio)
-            c0 = max(cs, key=lambda c: float(c.get("libre", 0)) + float(c.get("libreR", 0)))
-            x, y = px(c0["e"] * 1000 + 500, c0["n"] * 1000 + 250)
-            d.text((x, y), "Mío" if pt.get("propio") else f"P{pt.get('n', '')}", font=f_p, fill=col, anchor="mm", stroke_width=4, stroke_fill=BLANCO)
+        txt = "Mi petitorio" if pt.get("propio") else f"Petitorio P{pt.get('n', '')}"
+        ha = len(pt.get("cuadriculas") or []) * 100
+        if ha:
+            txt += f" · {ha} ha"
+        xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+        cx = (min(xs) + max(xs)) / 2
+        tw = d.textlength(txt, font=f_p)
+        cx = min(max(cx, x0m + tw / 2 + 6), x1m - tw / 2 - 6)
+        arriba = min(ys) - 14 - 12 > y0m
+        cy = min(ys) - 16 if arriba else max(ys) + 16
+        if not arriba and cy + 12 > y1m:
+            cy = min(ys) + 16                      # sin espacio afuera: pegado al borde, por dentro
+        caja = [cx - tw / 2 - 6, cy - 11, cx + tw / 2 + 6, cy + 11]
+        d.rectangle(caja, fill=BLANCO, outline=col, width=2)
+        d.text((cx, cy), txt, font=f_p, fill=col, anchor="mm")
 
 
 def _qr(texto: str, lado: int) -> Image.Image | None:
@@ -550,6 +585,16 @@ def generar(p: dict) -> bytes:
                 grupo = g_txt
             nom = u["unidad"] or "—"
             srv_ley.append({"color": _hexc(u["color"]), "simbolo": u["etiqueta"], "texto": f"{nom}: {u['lito'] or '—'}"})
+    if tipo == "carta_nacional" and celda:
+        # CARTA NACIONAL 1:100 000 del IGN (13/12/2026): las 501 hojas escaneadas que GEOCATMIN sirve en SERV_CARTA_IGN
+        # (base oficial del catastro minero); el servidor las reproyecta a la UTM de la lámina
+        img = carta_ign(mr.bbox, mr.epsg, (mr.W, mr.H))
+        if img is None:
+            raise RuntimeError("GEOCATMIN no entregó la Carta Nacional (SERV_CARTA_IGN).")
+        mapa = Image.alpha_composite(mapa, img.convert("RGBA"))
+        hojas = hojas_carta_ign(o, s, e, n)
+        if hojas:
+            srv_datos.append(["Hojas IGN", ", ".join(hojas)])
     areas_libres = None
     etq_pre: list = []
     if tipo == "topografia" and celda:

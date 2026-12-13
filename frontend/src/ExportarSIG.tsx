@@ -46,7 +46,21 @@ export default function ExportarSIG({ celda, zonas, prioridad, onCerrar, guardar
     }
   }
 
-  const ocupado = estado === "trabajando";
+  // CARTA NACIONAL del IGN recortada a la cuadrícula (13/12/2026): JPG + .jgw + .prj, se abre georreferenciada en QGIS/ArcGIS
+  const [carta, setCarta] = useState<"" | "trabajando" | "listo" | string>("");
+  async function bajarCarta() {
+    setCarta("trabajando");
+    try {
+      const blob = await api.cartaNacional(celda);
+      const nombre = `Carta_Nacional_${celda.codigo}.zip`;
+      await (guardar ? guardar(blob, nombre) : guardarArchivo(blob, nombre));
+      setCarta("listo");
+    } catch (e) {
+      setCarta((e as Error).message);
+    }
+  }
+
+  const ocupado = estado === "trabajando" || carta === "trabajando";
   return (
     <div className="fondo-modal" onClick={() => !ocupado && onCerrar()}>
       <div className="modal laminas" onClick={(e) => e.stopPropagation()}>
@@ -73,6 +87,14 @@ export default function ExportarSIG({ celda, zonas, prioridad, onCerrar, guardar
         <button className="primario" disabled={ocupado} onClick={bajar}>
           {ocupado ? <><Loader2 size={16} className="gira" /> Preparando las capas…</> : <><Download size={16} /> Descargar {formato === "shp" ? "shapefile (ZIP)" : "KMZ"}</>}
         </button>
+        <div className="carta-sig">
+          <span><b>Carta Nacional del IGN</b><small>hoja 1:100 000 escaneada (GEOCATMIN) recortada a la cuadrícula · JPG georreferenciado en UTM (.jgw + .prj) para QGIS o ArcGIS</small></span>
+          <button disabled={ocupado} onClick={bajarCarta}>
+            {carta === "trabajando" ? <><Loader2 size={15} className="gira" /> Bajando…</> : <><Download size={15} /> Carta Nacional (ZIP)</>}
+          </button>
+        </div>
+        {carta === "listo" && <small className="ok-pet">✓ Carta Nacional descargada</small>}
+        {carta && carta !== "trabajando" && carta !== "listo" && <p className="error-mp">{carta}</p>}
       </div>
     </div>
   );

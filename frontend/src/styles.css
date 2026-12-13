@@ -1391,7 +1391,10 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .prop-c100 > span { display: flex; flex-direction: column; }
 .prop-c100 b { color: #e879f9; font-family: var(--mono, monospace); margin-right: 4px; }
 .etq-c100 { color: #bbf7d0; font: 600 11px/14px var(--mono, monospace); text-align: center; text-shadow: 0 0 3px #000, 0 0 3px #000; }
-.etq-pet { color: #f5d0fe; font: 700 15px/18px var(--mono, monospace); text-align: center; text-shadow: 0 0 3px #000, 0 0 4px #000; }
+.etq-pet { overflow: visible; }
+.etq-pet > span { position: absolute; left: 0; bottom: 6px; transform: translateX(-50%); white-space: nowrap;
+  padding: 1px 6px; border-radius: 4px; background: rgba(11, 17, 24, 0.85); border: 1.5px solid #d946ef;
+  color: #f5d0fe; font: 700 11px/15px var(--mono, monospace); }
 .mio-c100 { margin: 8px 0; padding: 8px; border: 1px solid #f97316; border-radius: 8px; background: rgba(249, 115, 22, 0.08); }
 .prop-c100.propio b { color: #fb923c; }
 .acc-c100 { display: flex; gap: 10px; }
@@ -1405,7 +1408,8 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .banner-c100 small { color: var(--tenue, #94a3b8); font-size: 12px; }
 .banner-c100 button { white-space: nowrap; }
 .c100-mio-etq { color: #ffedd5; font: 700 11px/14px var(--mono, monospace); text-align: center; text-shadow: 0 0 3px #000, 0 0 3px #000; }
-.etq-pet.propio { color: #fed7aa; }
+.etq-pet.propio > span { color: #fed7aa; border-color: #f97316; }
+.etq-lugar { font-size: 12px; padding: 3px 7px; border: 1.5px solid #fbbf24; }
 .eligiendo-c100 .leaflet-interactive { pointer-events: none !important; }
 .eligiendo-c100, .eligiendo-c100 .leaflet-grab { cursor: crosshair !important; }
 
@@ -1424,3 +1428,10 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .falla-app pre { white-space: pre-wrap; font-size: 11px; color: #94a3b8; max-height: 120px; overflow: auto; text-align: left; }
 .falla-app button { margin: 6px; padding: 10px 16px; border-radius: 8px; border: 1px solid #5aa9e6; background: #5aa9e6; color: #0b1118; font-weight: 600; }
 .falla-app button.sec { background: transparent; color: #5aa9e6; }
+
+/* Exportar SIG: Carta Nacional del IGN (13/12/2026) */
+.carta-sig { display: flex; gap: 10px; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--linea, #1f2a37); }
+.carta-sig > span { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.carta-sig small { color: var(--tenue, #94a3b8); font-size: 11.5px; }
+.carta-sig button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 8px; border: 1px solid #5aa9e6;
+  background: transparent; color: #93c5fd; font-weight: 600; white-space: nowrap; cursor: pointer; }
