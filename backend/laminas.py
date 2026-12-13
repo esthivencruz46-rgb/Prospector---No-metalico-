@@ -278,7 +278,6 @@ COLOR_CONC_SEL = (0, 229, 255)        # cian: no lo usa ninguna otra capa de las
 def _dibujar_concesiones(d: ImageDraw.ImageDraw, mr, cons: list[dict], caja) -> list[dict]:
     """Borde (halo negro + cian) y rótulo de cada concesión elegida que se ve en la lámina; devuelve las dibujadas."""
     puestas = []
-    f = _fuente(16, True)
     for c in cons:
         try:
             gm = shape(c["geometria"])
@@ -291,12 +290,7 @@ def _dibujar_concesiones(d: ImageDraw.ImageDraw, mr, cons: list[dict], caja) -> 
                 pts = [mr.geo_px(x, y) for x, y in anillo.coords]
                 d.line(pts + [pts[0]], fill=(10, 10, 10), width=9, joint="curve")
                 d.line(pts + [pts[0]], fill=COLOR_CONC_SEL, width=4, joint="curve")
-        vis = gm.intersection(caja) if caja is not None else gm
-        if not vis.is_empty:
-            rp = vis.representative_point()
-            x, y = mr.geo_px(rp.x, rp.y)
-            d.text((x, y), str(c.get("nombre") or c.get("codigo"))[:28], font=f, fill=(10, 10, 10), anchor="mm",
-                   stroke_width=4, stroke_fill=COLOR_CONC_SEL)
+        # 13/12/2026 (pedido del usuario): SIN rótulo sobre el mapa, solo el borde resaltado (el nombre va en la leyenda)
         puestas.append({"codigo": c.get("codigo", ""), "nombre": c.get("nombre", ""), "estado": c.get("estado", "")})
     return puestas
 
@@ -430,9 +424,13 @@ def _dibujar_petitorios(d: ImageDraw.ImageDraw, mr, celdas: list[dict], pets: li
         if len(vs) < 3:
             continue
         pts = [px(v["este"], v["norte"]) for v in vs]
-        d.line(pts + [pts[0]], fill=(10, 10, 10), width=5, joint="curve")
+        d.line(pts + [pts[0]], fill=(10, 10, 10), width=7, joint="curve")
         col = COLOR_PET_PROPIO if pt.get("propio") else COLOR_PETITORIO
-        d.line(pts + [pts[0]], fill=col, width=3, joint="curve")
+        d.line(pts + [pts[0]], fill=col, width=4, joint="curve")
+        # 13/12/2026 (pedido del usuario: «no pongas letra, solo que resalte el borde»): en las demás láminas solo el
+        # contorno; los vértices numerados y el rótulo quedan SOLO en la lámina «petitorio» (va con la tabla de vértices)
+        if not rejilla:
+            continue
         if len(vs) <= 24:
             for i, (x, y) in enumerate(pts, 1):
                 d.ellipse([x - 7, y - 7, x + 7, y + 7], fill=BLANCO, outline=col, width=2)
