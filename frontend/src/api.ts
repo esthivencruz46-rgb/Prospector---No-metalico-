@@ -6,6 +6,18 @@
 // asigna otro nombre al servicio, se cambia sin volver a compilar). Clave `prospector-rmi:api`.
 const API_DEFECTO = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const CLAVE_API = "prospector-rmi:api";
+
+/** Mensaje legible del error del servidor; en un 422 (datos rechazados) dice QUÉ campo y por qué. */
+export function textoDetalle(det: unknown, status: number): string {
+  if (typeof det === "string") return det;
+  if (Array.isArray(det) && det.length) {
+    const d = det[0] as { loc?: unknown[]; msg?: string };
+    const campo = (d.loc ?? []).filter((x) => x !== "body").join(" › ");
+    return `El servidor rechazó los datos (${status})${campo ? ` en «${campo}»` : ""}: ${d.msg ?? "dato no válido"}`;
+  }
+  return `Error ${status} del servidor`;
+}
+
 export const API_URL: string = (() => {
   try { return (localStorage.getItem(CLAVE_API) || API_DEFECTO).replace(/\/$/, ""); } catch { return API_DEFECTO; }
 })();
@@ -431,7 +443,7 @@ async function pedir<T>(ruta: string, cuerpo?: unknown, ms = 120000): Promise<T>
     const datos = await r.json().catch(() => ({}));
     if (!r.ok) {
       const det = (datos as { detail?: unknown }).detail;
-      throw new Error(typeof det === "string" ? det : `Error ${r.status} del servidor`);
+      throw new Error(textoDetalle(det, r.status));
     }
     return datos as T;
   } catch (e) {
@@ -478,8 +490,8 @@ export const api = {
   async cartaNacional(c: { codigo: string; sur: number; oeste: number; norte: number; este: number }): Promise<Blob> {
     const r = await pedirCrudo(`${API_URL}/carta_nacional?sur=${c.sur}&oeste=${c.oeste}&norte=${c.norte}&este=${c.este}&nombre=${encodeURIComponent(`Carta_Nacional_${c.codigo}`)}`, {}, 120000);
     if (!r.ok) {
-      const det = (await r.json().catch(() => ({}))) as { detail?: string };
-      throw new Error(det.detail ?? `Error ${r.status} del servidor`);
+      const det = (await r.json().catch(() => ({}))) as { detail?: unknown };
+      throw new Error(textoDetalle(det.detail, r.status));
     }
     return r.blob();
   },
@@ -517,8 +529,8 @@ export const api = {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p),
       }, 240000, cancelar);
       if (!r.ok) {
-        const det = (await r.json().catch(() => ({}))) as { detail?: string };
-        throw new Error(det.detail ?? `Error ${r.status} del servidor`);
+        const det = (await r.json().catch(() => ({}))) as { detail?: unknown };
+        throw new Error(textoDetalle(det.detail, r.status));
       }
       return await r.blob();
     } catch (e) {
@@ -542,8 +554,8 @@ export const api = {
   async exportar(cuerpo: Record<string, unknown>): Promise<Blob> {
     const r = await pedirCrudo(`${API_URL}/exportar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) }, 300000);
     if (!r.ok) {
-      const det = (await r.json().catch(() => ({}))) as { detail?: string };
-      throw new Error(det.detail ?? `Error ${r.status} del servidor`);
+      const det = (await r.json().catch(() => ({}))) as { detail?: unknown };
+      throw new Error(textoDetalle(det.detail, r.status));
     }
     return r.blob();
   },
@@ -551,8 +563,8 @@ export const api = {
   async pdf(paginas: string[], titulo: string): Promise<Blob> {
     const r = await pedirCrudo(`${API_URL}/pdf`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paginas, titulo }) }, 300000);
     if (!r.ok) {
-      const det = (await r.json().catch(() => ({}))) as { detail?: string };
-      throw new Error(det.detail ?? `Error ${r.status} del servidor`);
+      const det = (await r.json().catch(() => ({}))) as { detail?: unknown };
+      throw new Error(textoDetalle(det.detail, r.status));
     }
     return r.blob();
   },
@@ -563,8 +575,8 @@ export const api = {
       const r = await pedirCrudo(`${API_URL}/mapa_geologico?sur=${b.sur}&oeste=${b.oeste}&norte=${b.norte}&este=${b.este}`
         + `&escala=${escala}&titulo=${encodeURIComponent(titulo)}`, { signal: ctrl.signal });
       if (!r.ok) {
-        const det = (await r.json().catch(() => ({}))) as { detail?: string };
-        throw new Error(det.detail ?? `Error ${r.status} del servidor`);
+        const det = (await r.json().catch(() => ({}))) as { detail?: unknown };
+        throw new Error(textoDetalle(det.detail, r.status));
       }
       return await r.blob();
     } catch (e) {

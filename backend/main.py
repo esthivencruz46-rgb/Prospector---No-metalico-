@@ -587,7 +587,7 @@ _INFORMES: dict[str, dict] = {}
 class PeticionInforme(BaseModel):
     titulo: str = "Informe"
     nombre: str = "informe.pdf"
-    paginas: list[PeticionLamina] = Field(..., min_length=1, max_length=24)
+    paginas: list[PeticionLamina] = Field(..., min_length=1, max_length=40)
 
 
 @app.post("/informe")
