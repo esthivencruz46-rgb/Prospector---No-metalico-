@@ -22,6 +22,7 @@ AQUI = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(AQUI))
 import biblioteca as b  # noqa: E402
 import evidencia_bib as ev  # noqa: E402
+import lectura_materias  # noqa: E402
 import vidrio_desc  # noqa: E402
 from pyproj import Transformer  # noqa: E402
 from shapely.geometry import Point  # noqa: E402
@@ -53,6 +54,26 @@ NO_NOMBRE = {"formacion", "grupo", "miembro", "complejo", "tabla", "figura", "fo
 RE_UTM = re.compile(r"\b([2-8]\d{2}\s?\d{3})(?:[.,]\d+)?\s*(?:m\s*)?(?:E\b|Este\b|mE\b)?[\s,;/:\-–()]{1,8}(?:N\s*[:=]?\s*)?"
                     r"([7-9]\s?\d{3}\s?\d{3})(?:[.,]\d+)?\s*(?:m\s*)?(?:N\b|Norte\b|mN\b)?")
 RE_TEMA = re.compile(r"silice|silicea|sio2|cuarcit|areniscas? cuarzos|arenas? (?:cuarzos|silice|blanc|eolic)|vidrio")       # materia silícea (no arcillas, calizas…)
+# 14/12/2026 (pedido del usuario: «qué lugares y qué hay de interés de la materia prima requerida»): cada materia prima
+# con su tema (cantera/ocurrencia de ESA roca) y su lectura del párrafo (vidrio_desc para la sílice, lectura_materias
+# para dolomita y feldespatos)
+SILICE = "arena_silicea"
+TEMAS = {
+    SILICE: RE_TEMA,
+    # solo nombres de roca: los óxidos (MgO, K2O…) salen en los encabezados de cualquier tabla de análisis y el
+    # «ortosa 5 %» de una diorita no es un yacimiento de feldespato
+    "dolomita": re.compile(r"dolom|marmol"),
+    "feldespato_k": re.compile(r"feldespat\w* potas\w* (?:para|en|de calidad|explota)|pegmatit|sienit"),
+    "feldespato_na": re.compile(r"albitit|sienita nefelin|feldespat\w* sodic|plagiogranit|trondhjem"),
+}
+# cantera/ocurrencia/muestra como SUSTANTIVO («muestra una variación» es un verbo); sin tablas (OCR con pocas letras)
+RE_SITIO = re.compile(r"cantera|ocurrencia|explota|yacimiento|prospecto|"
+                      r"\bmuestras?\s+(?:n\W|no\.|de\s+(?:roca|mano|canal|arena|dolom|marmol|pegmat|sienit)|[a-z]{0,5}-?\d)")
+
+
+def es_tabla(t: str) -> bool:
+    s = t.replace(" ", "")
+    return sum(ch.isalpha() for ch in s) < 0.72 * max(1, len(s))
 RE_CANTERA = re.compile(r"cantera|ocurrencia|explota|muestra|deposito|yacimiento|prospecto")
 RE_METAL = re.compile(r"\b(Au|Cu|Ag|Pb|Zn|Mo|Sb|As|W)\b(?:\s*[,;]\s*\b(Au|Cu|Ag|Pb|Zn|Mo|Sb|As|W)\b)|[Ff][il1]+[Oo]?n[il1]+[ao]no|tonalita|granodiorita|filones|vetas|\bAu\b")
 RE_ACCESO =re.compile(r"(desde|acceso|carretera|trocha|ruta|camino|hacia|llega|via|km|kilometros|partiendo)[^.]{0,45}$")
@@ -82,7 +103,9 @@ def parrafo(texto: str, a: int, z: int) -> str:
     i = i + 2 if i >= 0 else max(0, a - 200)
     f = texto.find(". ", z, z + 320)
     f = f + 1 if f >= 0 else min(len(texto), z + 260)
-    t = re.sub(r"\s+", " ", texto[i:f]).strip()
+    t = re.sub(r"</?(?:table|thead|tbody|tr|td|th)[^>]*>", " · ", texto[i:f])      # tablas leídas por OCRia (HTML)
+    t = re.sub(r"(?:\s*·\s*){2,}", " · ", t)
+    t = re.sub(r"\s+", " ", t).strip(" ·")
     if t[:1].islower() and " " in t:
         t = "… " + t.split(" ", 1)[1]
     return t[:560]
@@ -95,6 +118,35 @@ def unidades_en(tp: str) -> list[str]:
         if u not in ev.GENERICOS and u not in out and len(u) > 3:
             out.append(u)
     return out[:4]
+
+
+def lectura(materia: str, cita: str) -> dict:
+    if materia == SILICE:
+        return vidrio_desc.aptitud(cita)
+    return lectura_materias.aptitud_boletin(materia, cita)
+
+
+def quimica(materia: str, pc: str) -> list[dict]:
+    if materia == SILICE:
+        return ev.quimica(pc)
+    return lectura_materias.quimica_texto(materia, pc)
+
+
+def interes(materia: str, r: dict, q: list[dict], cantera: bool) -> str:
+    """Una línea con lo que interesa del lugar para la materia prima: roca, a favor, en contra y química citada."""
+    partes = []
+    if r.get("roca"):
+        partes.append(str(r["roca"]))
+    if r.get("a_favor"):
+        partes.append("a favor: " + ", ".join(r["a_favor"][:3]))
+    if r.get("en_contra"):
+        partes.append("en contra: " + ", ".join(r["en_contra"][:2]))
+    if q:
+        g = q[0]
+        partes.append("química citada: " + " · ".join(f"{k} {v:g} %" for k, v in g.items() if isinstance(v, (int, float))))
+    if cantera and not partes:
+        partes.append("cantera, muestra u ocurrencia citada")
+    return "; ".join(partes)
 
 
 def main() -> None:
@@ -111,9 +163,10 @@ def main() -> None:
     area = {k: v.buffer(0.1) for k, v in cob.items()}
     zona = {k: int((v.centroid.x + 180) // 6) + 1 for k, v in cob.items()}
     utm = {z: Transformer.from_crs(f"EPSG:327{z}", "EPSG:4326", always_xy=True) for z in set(zona.values())}
-    out: dict[str, list] = defaultdict(list)
+    out: dict[str, dict[str, list]] = {m: defaultdict(list) for m in TEMAS}
     vistos = set()
-    n_men = n_ok = 0
+    n_men = 0
+    n_ok = defaultdict(int)
     for archivo, pag, texto, origen in c.execute("SELECT archivo, pagina, texto, origen FROM paginas"):
         cod = bols.get(archivo)
         if cod not in area:
@@ -152,29 +205,41 @@ def main() -> None:
                 continue
             cita = parrafo(texto, a, z)
             pc = plano(cita)
-            r = vidrio_desc.aptitud(cita)
-            # interesa: el párrafo describe roca silícea apta o media para vidrio, o una cantera/ocurrencia/muestra de
-            # materia silícea; fuera las tablas de ocurrencias metálicas (Au, Cu, Ag…, «filoniano»)
+            # fuera las tablas de ocurrencias metálicas (Au, Cu, Ag…, «filoniano»)
             if RE_METAL.search(cita):
                 continue
-            buena = bool(r["roca"]) and r["nivel"] in ("alta", "media")
-            if not buena and not (RE_CANTERA.search(pc) and RE_TEMA.search(pc)):
-                continue
-            k = (cel, plano(nombre), cod, pag)
-            if k in vistos:
-                continue
-            vistos.add(k)
-            n_ok += 1
-            out[cel].append({"nombre": nombre, "tipo": tipo, "fuente": fuente, "como": como, "lat": round(la, 5), "lon": round(lo, 5),
-                             "codigo": cod, "archivo": archivo, "pagina": pag, "ocr": ini_ocr is not None and a >= ini_ocr,
-                             "cita": cita, "unidades": unidades_en(pc), "roca": r["roca"],
-                             "nivel": r["nivel"] if r["roca"] else None, "puntaje": r["puntaje"] if r["roca"] else None,
-                             "cantera": bool(re.search(r"cantera|ocurrencia|explota|muestra", pc))})
-    for cel in out:
-        out[cel].sort(key=lambda x: (vidrio_desc.ORDEN_NIVEL[x["nivel"]] if x["nivel"] else 4, -(x["puntaje"] or 0)))
-    SALIDA.write_text(json.dumps({"actualizado": time.strftime("%Y-%m-%d %H:%M"), "celdas": out}, ensure_ascii=False), encoding="utf-8")
-    print(f"{n_men} menciones ubicadas · {n_ok} con roca silícea/cantera/química · {len(out)} cuadrículas · "
-          f"{time.time() - t0:.0f} s → {SALIDA.name}")
+            es_cantera = bool(RE_SITIO.search(pc)) and not es_tabla(pc)
+            for materia, tema in TEMAS.items():
+                # interesa: el párrafo describe la roca de la materia prima con lectura apta o media, o una
+                # cantera/ocurrencia/muestra de ESA materia prima
+                r = lectura(materia, cita)
+                buena = bool(r["roca"]) and r["nivel"] in ("alta", "media")
+                sitio = (RE_CANTERA.search(pc) if materia == SILICE else es_cantera) and tema.search(pc)
+                if not buena and not sitio:
+                    continue
+                k = (materia, cel, plano(nombre), cod, pag)
+                if k in vistos:
+                    continue
+                vistos.add(k)
+                n_ok[materia] += 1
+                q = quimica(materia, pc)
+                out[materia][cel].append({
+                    "nombre": nombre, "tipo": tipo, "fuente": fuente, "como": como, "lat": round(la, 5), "lon": round(lo, 5),
+                    "codigo": cod, "archivo": archivo, "pagina": pag, "ocr": ini_ocr is not None and a >= ini_ocr,
+                    "cita": cita, "unidades": unidades_en(pc), "roca": r["roca"],
+                    "nivel": r["nivel"] if r["roca"] else None, "puntaje": r["puntaje"] if r["roca"] else None,
+                    "a_favor": (r.get("a_favor") or [])[:4], "en_contra": (r.get("en_contra") or [])[:3],
+                    "quimica": q[:2], "interes": interes(materia, r, q, es_cantera), "cantera": es_cantera})
+    orden = {"alta": 0, "media": 1, "baja": 2, "no": 3}
+    for materia in out:
+        for cel in out[materia]:
+            out[materia][cel].sort(key=lambda x: (orden.get(x["nivel"], 4), -(x["puntaje"] or 0)))
+    # «celdas» = la sílice (compatibilidad con lo anterior); «materias» = todas
+    SALIDA.write_text(json.dumps({"actualizado": time.strftime("%Y-%m-%d %H:%M"), "celdas": out[SILICE],
+                                  "materias": out}, ensure_ascii=False), encoding="utf-8")
+    for materia in out:
+        print(f"{materia}: {n_ok[materia]} lugares en {len(out[materia])} cuadrículas")
+    print(f"{n_men} menciones ubicadas, {time.time() - t0:.0f} s, {SALIDA.name}")
 
 
 if __name__ == "__main__":

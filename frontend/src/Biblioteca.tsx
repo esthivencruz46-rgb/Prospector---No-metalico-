@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BookText, Download, ExternalLink, RefreshCw, Search, X } from "lucide-react";
 import { API_URL, pedirCrudo } from "./api";
 import Paginador, { usePaginas } from "./Paginador";
+import LugaresBoletines, { type LugarCitado } from "./LugaresBoletines";
 
 interface BoletinLocal { archivo: string; codigo: string | null; titulo: string; paginas: number; sin_texto: number; indexado: string; segundos: number; ocr: number }
 interface EstadoBib {
@@ -44,8 +45,11 @@ function Fragmento({ t }: { t: string }) {
   return <>{partes.map((p, i) => (p.startsWith("«") && p.endsWith("»") ? <mark key={i}>{p.slice(1, -1)}</mark> : <span key={i}>{p}</span>))}</>;
 }
 
-export default function Biblioteca({ onCerrar }: { onCerrar: () => void }) {
-  const [pestana, setPestana] = useState<"buscar" | "mios" | "faltan">("buscar");
+export default function Biblioteca({ onCerrar, materia, nombreMateria, onIrLugar, inicial = "buscar" }: {
+  onCerrar: () => void; materia: string; nombreMateria: string; onIrLugar: (l: LugarCitado) => void;
+  inicial?: "buscar" | "lugares" | "mios" | "faltan";
+}) {
+  const [pestana, setPestana] = useState<"buscar" | "lugares" | "mios" | "faltan">(inicial);
   const [est, setEst] = useState<EstadoBib | null>(null);
   const [errEst, setErrEst] = useState<string | null>(null);
   const [q, setQ] = useState(() => { try { return localStorage.getItem("prospector-rmi:biblio-q") || ""; } catch { return ""; } });
@@ -126,7 +130,11 @@ export default function Biblioteca({ onCerrar }: { onCerrar: () => void }) {
           {indexando && est.total > 0 && <> · <b className="leyendo">leyendo {est.hechos}/{est.total}{est.actual ? ` (${est.actual.slice(0, 28)}…)` : ""}</b></>}
         </small>
       )}
-      {seg(pestana, setPestana, [["buscar", "Buscar"], ["mios", `Mis boletines (${est?.n_boletines ?? "…"})`], ["faltan", "Por descargar"]])}
+      {seg(pestana, setPestana, [["buscar", "Buscar"], ["lugares", "Lugares citados"], ["mios", `Mis boletines (${est?.n_boletines ?? "…"})`], ["faltan", "Por descargar"]])}
+
+      {pestana === "lugares" && (
+        <LugaresBoletines materia={materia} nombreMateria={nombreMateria} enLaptop={!!est?.disponible} onIr={onIrLugar} />
+      )}
 
       {pestana === "buscar" && (
         <>

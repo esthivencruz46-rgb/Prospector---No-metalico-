@@ -315,7 +315,7 @@ def estratigrafia(p: dict) -> bytes:
                  "parrafos": ["Oraciones de los boletines de INGEMMET que cubren la cuadrícula sobre el espesor, las relaciones de "
                               "contacto y la edad de cada unidad (lectura automática del texto; confirmar en el PDF)."],
                  "vinetas": vin_u or ["Los boletines de la biblioteca no dan espesor, contactos ni edad de estas unidades."]})
-    pts = ev.puntos(c["codigo"])
+    pts = ev.puntos(c["codigo"], p.get("material") or "arena_silicea")
     if pts:
         niv = {"alta": "apta", "media": "media", "baja": "baja", "no": "no apta"}
         secc.append({"titulo": "Canteras y lugares citados en la cuadrícula",

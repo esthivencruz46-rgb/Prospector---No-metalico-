@@ -9,6 +9,7 @@ import { API_URL, pedirCrudo } from "./api";
 export interface PuntoBoletin {
   n: number; clase: "cantera" | "lugar"; nombre: string; lat: number; lon: number; unidad: string; detalle: string;
   ref: string; nivel: "alta" | "media" | "baja" | "no" | null; cita: string; archivo?: string; pagina?: number; ocr?: boolean;
+  interes?: string;
 }
 interface Frase { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean }
 interface DatosCelda {
@@ -22,8 +23,10 @@ const corto = (u: string) => u.split(" - ").pop()!.replace("Formación ", "Fm. "
 const enlace = (f: { archivo?: string; pagina?: number }) =>
   f.archivo ? `${API_URL}/biblioteca/pdf/${encodeURIComponent(f.archivo)}#page=${f.pagina}` : undefined;
 
-export default function BoletinesCelda({ codigo, unidades, onPuntos, onIr }: {
+export default function BoletinesCelda({ codigo, unidades, onPuntos, onIr, materia = "arena_silicea" }: {
   codigo: string; unidades: string[];
+  /** materia prima activa: los lugares citados son los de ESA roca (14/12/2026) */
+  materia?: string;
   /** puntos numerados para dibujarlos en el mapa */
   onPuntos: (p: PuntoBoletin[]) => void;
   onIr: (p: PuntoBoletin) => void;
@@ -33,12 +36,12 @@ export default function BoletinesCelda({ codigo, unidades, onPuntos, onIr }: {
   useEffect(() => {
     let vivo = true;
     setD(null); onPuntos([]);
-    pedirCrudo(`${API_URL}/biblioteca/celda/${encodeURIComponent(codigo)}?unidades=${encodeURIComponent(clave)}`)
+    pedirCrudo(`${API_URL}/biblioteca/celda/${encodeURIComponent(codigo)}?unidades=${encodeURIComponent(clave)}&materia=${encodeURIComponent(materia)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((x: DatosCelda | null) => { if (vivo && x) { setD(x); onPuntos(x.puntos); } })
       .catch(() => { /* sin servidor: no se muestra */ });
     return () => { vivo = false; onPuntos([]); };
-  }, [codigo, clave]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [codigo, clave, materia]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!d) return null;
   const uds = Object.entries(d.unidades).filter(([, e]) => Object.values(e.estratigrafia || {}).some((v) => v?.length));
@@ -60,10 +63,11 @@ export default function BoletinesCelda({ codigo, unidades, onPuntos, onIr }: {
               <span className={`num-bol ${p.clase === "cantera" ? "cantera" : `nv-${p.nivel ?? "x"}`}`}>{p.n}</span>
               <span className="nom-bol"><b>{p.nombre}</b>{p.unidad ? ` · ${p.unidad}` : ""}</span>
               <small>
-                {p.clase === "cantera" ? p.detalle : `${p.nivel ? `para vidrio: ${NIVEL[p.nivel]}` : "cantera u ocurrencia silícea"}`}
+                {p.clase === "cantera" ? p.detalle : `${p.nivel ? `${materia === "arena_silicea" ? "para vidrio" : "lectura"}: ${NIVEL[p.nivel]}` : "cantera u ocurrencia citada"}`}
                 {" · "}{enlace(p) ? <a href={enlace(p)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>{p.ref}</a> : p.ref}
                 {p.ocr ? " · OCR" : ""}
               </small>
+              {p.clase === "lugar" && p.interes && <small className="interes-bol">{p.interes}</small>}
             </li>
           ))}
         </ol>

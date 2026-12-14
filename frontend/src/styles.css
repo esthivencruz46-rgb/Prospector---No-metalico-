@@ -1437,3 +1437,16 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .carta-sig small { color: var(--tenue, #94a3b8); font-size: 11.5px; }
 .carta-sig button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 8px; border: 1px solid #5aa9e6;
   background: transparent; color: #93c5fd; font-weight: 600; white-space: nowrap; cursor: pointer; }
+
+/* Lugares citados por los boletines (Biblioteca, 14/12/2026) */
+.lugares-bol .fila-bib { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.lugares-bol .filtro-lug { flex: 1; min-width: 160px; background: var(--sup-2, #111a24); color: inherit; border: 1px solid var(--linea, #26323f); border-radius: 6px; padding: 6px 8px; font-size: 13px; }
+.lista-lug li { border-bottom: 1px solid var(--linea, #26323f); padding: 6px 2px 8px; }
+.lista-lug .nom-bol .mono { font-family: var(--mono, monospace); font-size: 11.5px; color: var(--tenue, #94a3b8); margin-left: 4px; }
+.lista-lug .eti { font-size: 10.5px; margin-left: 6px; }
+.lista-lug .nv-txt-alta { color: #22c55e; } .lista-lug .nv-txt-media { color: #f59e0b; }
+.lista-lug .nv-txt-baja, .lista-lug .nv-txt-no { color: #9ca3af; }
+.lista-lug small .enlace { font-size: 11.5px; padding: 0; text-decoration: none; }
+.lista-lug .cita-lug { grid-column: 2; font-style: italic; color: var(--texto, #cbd5e1); line-height: 1.4; }
+.lista-lug .num-bol svg { color: #fff; }
+.puntos-bol .interes-bol { color: var(--texto, #cbd5e1); }

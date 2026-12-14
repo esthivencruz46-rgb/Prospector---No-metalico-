@@ -354,14 +354,66 @@ def _leer(ruta: Path, clave: str):
         m = os.path.getmtime(ruta)
     except OSError:
         return {} if clave == "celdas" else []
-    if _cache2.get(ruta, (None,))[0] != m:
-        _cache2[ruta] = (m, json.loads(ruta.read_text(encoding="utf-8")).get(clave))
-    return _cache2[ruta][1]
+    k = (ruta, clave)                     # un mismo archivo se lee con varias claves («celdas», «materias»…)
+    if _cache2.get(k, (None,))[0] != m:
+        _cache2[k] = (m, json.loads(ruta.read_text(encoding="utf-8")).get(clave))
+    return _cache2[k][1]
 
 
-def lugares(codigo: str) -> list[dict]:
-    """Lugares que los boletines citan DENTRO de la cuadrícula al hablar de roca silícea o de una cantera silícea."""
-    return (_leer(LUGARES, "celdas") or {}).get(codigo, [])
+SILICE = "arena_silicea"
+QUIMICA_MATERIAS = AQUI / "datos" / "quimica_materias.json"
+
+
+def _por_materia(materia: str) -> dict:
+    """{cuadrícula: [lugar…]} de una materia prima (datos/lugares_biblioteca.json «materias»; la sílice también en
+    «celdas», el formato anterior)."""
+    todas = _leer(LUGARES, "materias") or {}
+    if materia in todas:
+        return todas[materia]
+    return (_leer(LUGARES, "celdas") or {}) if materia in (SILICE, "", None) else {}
+
+
+def lugares(codigo: str, materia: str = SILICE) -> list[dict]:
+    """Lugares que los boletines citan DENTRO de la cuadrícula al hablar de la roca de la materia prima o de una
+    cantera/ocurrencia de ella (14/12/2026: por materia prima; antes solo sílice)."""
+    return _por_materia(materia or SILICE).get(codigo, [])
+
+
+def todos_lugares(materia: str = SILICE) -> list[dict]:
+    """Todos los lugares citados de una materia prima en el Perú, cada uno con su cuadrícula («celda»): mejor lectura
+    primero (apta → media → cantera citada → baja)."""
+    orden = {"alta": 0, "media": 1, None: 2, "baja": 3, "no": 4}
+    out = [{**x, "celda": cel} for cel, xs in _por_materia(materia or SILICE).items() for x in xs]
+    out.sort(key=lambda x: (orden.get(x.get("nivel"), 2), -(x.get("puntaje") or 0), x["celda"]))
+    vistos, unicos = set(), []
+    for x in out:                          # el mismo lugar en varias páginas del mismo boletín: la mejor lectura
+        k = (x["celda"], x["nombre"].lower(), x["codigo"])
+        if k not in vistos:
+            vistos.add(k)
+            unicos.append(x)
+    return unicos
+
+
+def _muestras_materia(codigo: str, materia: str) -> list[dict]:
+    """Muestras con química (INGEMMET + tablas de boletines, datos/quimica_materias.json) dentro de la cuadrícula."""
+    capa = {"dolomita": "dolomita", "feldespato_k": "feldespato", "feldespato_na": "feldespato"}.get(materia)
+    if not capa:
+        return []
+    datos = _leer(QUIMICA_MATERIAS, capa) or []
+    tipo = {"feldespato_k": "pot", "feldespato_na": "sod"}.get(materia)
+    out = []
+    for q in datos:
+        if q.get("celda") != codigo or q.get("lat") is None:
+            continue
+        if tipo and not str(q.get("tipo", "")).lower().startswith(tipo):
+            continue
+        claves = ("MgO", "CaO", "Fe2O3", "SiO2") if materia == "dolomita" else ("K2O", "Na2O", "Fe2O3", "Al2O3")
+        ox = [f"{k} {q[k]:g} %" for k in claves if isinstance(q.get(k), (int, float))]
+        out.append({"nombre": q.get("sitio") or q.get("codigo") or "—", "lat": q["lat"], "lon": q["lon"],
+                    "unidad": (q.get("geologia") or {}).get("unidad", ""), "detalle": " · ".join(ox[:4]),
+                    "ref": str(q.get("estudio") or q.get("proyecto") or q.get("fuente") or "").split(":")[0].strip(),
+                    "grado": q.get("grado")})
+    return out
 
 
 def columnas(codigo: str, unidades: list[str] | None = None, maximo: int = 3) -> list[dict]:
@@ -387,21 +439,29 @@ def columnas(codigo: str, unidades: list[str] | None = None, maximo: int = 3) ->
     return out[:maximo]
 
 
-def puntos(codigo: str) -> list[dict]:
-    """Puntos numerados para el mapa y el informe: canteras/ocurrencias con química (informe de supermaduras, con su
-    ubicación) + lugares citados por los boletines dentro de la cuadrícula."""
+def puntos(codigo: str, materia: str = SILICE) -> list[dict]:
+    """Puntos numerados para el mapa y el informe: canteras/ocurrencias con química (sílice: informe de supermaduras;
+    otras materias primas: muestras de quimica_materias.json) + lugares citados por los boletines dentro de la
+    cuadrícula para esa materia prima."""
+    materia = materia or SILICE
     out: list[dict] = []
     try:
-        import supermaduras as sm
-        for q in (sm.en_celda(codigo) or {}).get("quimica", []):
-            if q.get("lat") is not None:
-                out.append({"clase": "cantera", "nombre": q.get("nombre", "—"), "lat": q["lat"], "lon": q["lon"],
-                            "unidad": q.get("unidad", ""), "detalle": f"SiO₂ {q.get('sio2_txt', '—')} % · Fe₂O₃ {q.get('fe2o3_txt', '—')} %",
-                            "ref": str(q.get("fuente", "")).split("·")[0].strip(), "nivel": None, "cita": q.get("descripcion", "")})
+        if materia == SILICE:
+            import supermaduras as sm
+            for q in (sm.en_celda(codigo) or {}).get("quimica", []):
+                if q.get("lat") is not None:
+                    out.append({"clase": "cantera", "nombre": q.get("nombre", "—"), "lat": q["lat"], "lon": q["lon"],
+                                "unidad": q.get("unidad", ""), "detalle": f"SiO₂ {q.get('sio2_txt', '—')} % · Fe₂O₃ {q.get('fe2o3_txt', '—')} %",
+                                "ref": str(q.get("fuente", "")).split("·")[0].strip(), "nivel": None, "cita": q.get("descripcion", "")})
+        else:
+            for q in _muestras_materia(codigo, materia):
+                out.append({"clase": "cantera", "nombre": q["nombre"], "lat": q["lat"], "lon": q["lon"], "unidad": q["unidad"],
+                            "detalle": q["detalle"] + (f" · grado {q['grado']}" if q.get("grado") else ""),
+                            "ref": q["ref"], "nivel": None, "cita": ""})
     except Exception:  # noqa: BLE001
         pass
     vistos = {(round(p["lat"], 3), round(p["lon"], 3)) for p in out}
-    for l in lugares(codigo):
+    for l in lugares(codigo, materia):
         k = (round(l["lat"], 3), round(l["lon"], 3))
         if k in vistos:
             continue
@@ -409,7 +469,8 @@ def puntos(codigo: str) -> list[dict]:
         out.append({"clase": "lugar", "nombre": l["nombre"], "lat": l["lat"], "lon": l["lon"],
                     "unidad": ", ".join(u.capitalize() for u in l.get("unidades", [])), "detalle": l.get("roca") or "",
                     "ref": f"Bol. {l['codigo']}, p. {l['pagina']}", "nivel": l.get("nivel"), "cita": l["cita"],
-                    "archivo": l["archivo"], "pagina": l["pagina"], "ocr": l.get("ocr", False), "como": l.get("como")})
+                    "archivo": l["archivo"], "pagina": l["pagina"], "ocr": l.get("ocr", False), "como": l.get("como"),
+                    "interes": l.get("interes", ""), "quimica": l.get("quimica", [])})
     for i, p in enumerate(out, 1):
         p["n"] = i
     return out

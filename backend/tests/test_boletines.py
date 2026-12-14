@@ -121,3 +121,31 @@ def test_informe_estratigrafia_es_png():
     celda = {"codigo": "15f2-SE", "sur": -7.5, "oeste": -78.625, "norte": -7.375, "este": -78.5}
     png = informe.estratigrafia({"celda": celda, "unidades": [{"nombre": "Grupo Goyllarisquizga - Formación Farrat"}]})
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 50_000
+
+
+def test_lugares_citados_por_materia_prima():
+    """14/12/2026: lugares que citan los boletines por materia prima, con lo que interesa de cada uno."""
+    from fastapi.testclient import TestClient
+    from main import app
+    c = TestClient(app)
+    for materia in ("arena_silicea", "dolomita"):
+        r = c.get("/biblioteca/lugares", params={"materia": materia})
+        assert r.status_code == 200
+        xs = r.json()["lugares"]
+        if not xs:
+            continue                        # sin datos precalculados en este equipo
+        x = xs[0]
+        assert {"celda", "nombre", "lat", "lon", "cita", "codigo", "pagina"} <= set(x)
+        assert len({(y["celda"], y["nombre"].lower(), y["codigo"]) for y in xs}) == len(xs)   # sin repetidos
+    assert c.get("/biblioteca/lugares", params={"materia": "no_existe"}).json()["lugares"] == []
+    # la cuadrícula usa la materia pedida: la dolomita no trae las canteras de sílice
+    pts = c.get("/biblioteca/celda/23k2-NE", params={"materia": "dolomita"}).json()["puntos"]
+    assert all("SiO₂" not in p.get("detalle", "") for p in pts)
+
+
+def test_web_en_la_raiz_no_tapa_el_api():
+    from fastapi.testclient import TestClient
+    from main import app
+    c = TestClient(app)
+    assert c.get("/health").json()["status"] == "ok"
+    assert c.get("/main.py").status_code == 404

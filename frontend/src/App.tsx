@@ -2694,7 +2694,7 @@ export default function App() {
       )}
 
       {verLaminas && celdaArea && res && (
-        <Laminas key={verLaminas} informe={verLaminas === "informe"} celda={celdaArea} concesion={tocaCelda(concesion, celdaArea.codigo) ? concesion : null} res={res} s2={s2Laminas} materia={materiaSel.nombre}
+        <Laminas key={verLaminas} informe={verLaminas === "informe"} celda={celdaArea} concesion={tocaCelda(concesion, celdaArea.codigo) ? concesion : null} res={res} s2={s2Laminas} materia={materiaSel.nombre} materiaId={materiaSel.id}
           ambitoUnidades={indicesPorUnidad && capasUnidad ? [...unidadesPrio] : null} fabrica={fabrica} opacidades={opac}
           mejorZona={(() => {
             if (!prioLibre) return null;
@@ -2776,7 +2776,12 @@ export default function App() {
           : <Ranking onCerrar={() => setVerRanking(false)} onMapa={setRankingMapa} onIr={irRanking} />;
       })()}
 
-      {verBiblio && <Biblioteca onCerrar={() => setVerBiblio(false)} />}
+      {verBiblio && <Biblioteca onCerrar={() => setVerBiblio(false)} materia={materiaId} nombreMateria={materiaSel?.nombre ?? "la materia prima"}
+        onIrLugar={(l) => {
+          // 14/12/2026: lugar citado por un boletín → marca, vuela al punto y elige su cuadrícula
+          irALugar({ nombre: l.nombre, tipo: `Bol. ${l.codigo}, p. ${l.pagina}`, lat: l.lat, lon: l.lon });
+          if (window.matchMedia("(max-width: 899px)").matches) setVerBiblio(false);
+        }} />}
       {verConc && (
         <PanelConcesion concesion={concesion} actualizando={actConc}
           onQuitar={() => setConcesion(null)}
@@ -3670,7 +3675,7 @@ export default function App() {
                   <p className="nota">Ninguna unidad elegida: marca arriba la formación o el depósito que quieres en la Prioridad libre.</p>
                 ) : null}
                 {celdaArea && !res.soloSatelite && (
-                  <BoletinesCelda codigo={celdaArea.codigo} unidades={[...new Set(res.afloramientos.map((a) => a.unidad))]}
+                  <BoletinesCelda codigo={celdaArea.codigo} materia={materiaId} unidades={[...new Set(res.afloramientos.map((a) => a.unidad))]}
                     onPuntos={setPuntosBol} onIr={(q) => mapaRef.current?.irAPunto(q.lat, q.lon, 15)} />
                 )}
                 {res.libres ? (() => {

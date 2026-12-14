@@ -423,8 +423,18 @@ def concesion_detalle(codigo: str):
     return r
 
 
+@app.get("/biblioteca/lugares")
+def biblioteca_lugares(materia: str = "arena_silicea"):
+    """Lugares que los boletines citan para una materia prima en todo el Perú (14/12/2026, pedido del usuario: «qué
+    lugares y qué hay de interés de la materia prima»): nombre, cuadrícula, punto, lectura (apta/media/baja), qué
+    interesa (roca, a favor, en contra, química citada), cita, boletín y página. Precalculado: funciona en Render."""
+    import evidencia_bib as ev
+    xs = ev.todos_lugares(materia)
+    return {"materia": materia, "total": len(xs), "lugares": xs}
+
+
 @app.get("/biblioteca/celda/{codigo}")
-def biblioteca_celda(codigo: str, unidades: str = ""):
+def biblioteca_celda(codigo: str, unidades: str = "", materia: str = "arena_silicea"):
     """Lo que la biblioteca de boletines aporta a UNA cuadrícula (29/11/2026): lugares citados con roca silícea o
     canteras silíceas (con coordenadas), figuras de columnas estratigráficas de los boletines que la cubren y, por
     unidad («unidades» separadas por «|»), la estratigrafía (espesor, contactos, edad) y la mejor cita para vidrio.
@@ -437,7 +447,7 @@ def biblioteca_celda(codigo: str, unidades: str = ""):
         if e:
             por_unidad[u] = {"n_paginas": e["n_paginas"], "cita": e.get("cita"), "estratigrafia": e.get("estratigrafia") or {},
                              "boletines": e.get("boletines", [])}
-    return {"codigo": codigo, "puntos": ev.puntos(codigo), "columnas": ev.columnas(codigo, uds), "unidades": por_unidad}
+    return {"codigo": codigo, "puntos": ev.puntos(codigo, materia), "columnas": ev.columnas(codigo, uds), "unidades": por_unidad}
 
 
 @app.get("/biblioteca/columna/{imagen}")
@@ -501,6 +511,7 @@ class PeticionLamina(BaseModel):
     # cuadrículas de 100 ha (1 km UTM, como el catastro) con sus ha y petitorios propuestos (lámina «petitorio»)
     cuadriculas100: list[dict] = []    # [{zona, e, n (km, esquina SO), libre, libreR, conc, ext, noApto}]
     petitorios: list[dict] = []        # [{n, zona, cuadriculas[…], vertices[{este, norte}], libre, conc…}]
+    material: str = ""                 # id de la materia prima activa (lugares citados por los boletines); vacío = sílice
 
 
 def _lamina_png(q: dict) -> bytes:
@@ -973,3 +984,28 @@ def sentinel(a: AnalisisSentinel):
         raise HTTPException(
             status_code=502,
             detail=f"Copernicus no respondió ({type(e).__name__}). Intenta de nuevo.") from e
+
+
+# ---------------------------------------------------------------- APP WEB en el mismo servidor (14/12/2026)
+# Pedido del usuario: «un enlace para abrir la app en otra computadora». La compilación web (scripts/web.sh →
+# backend/web/, sin la geología sin conexión de 141 MB) se sirve en la raíz: https://prospector-rmi-api.onrender.com/
+# Sin service worker (cachearía las respuestas del API). Las rutas del API no cambian.
+from pathlib import Path as _Path
+_WEB = _Path(__file__).resolve().parent / "web"
+if (_WEB / "index.html").exists():
+    from fastapi.responses import FileResponse
+    from fastapi.staticfiles import StaticFiles
+
+    app.mount("/assets", StaticFiles(directory=_WEB / "assets"), name="web_assets")
+
+    @app.get("/", include_in_schema=False)
+    def web_inicio():
+        return FileResponse(_WEB / "index.html", media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/{archivo}", include_in_schema=False)
+    def web_publico(archivo: str):
+        """Íconos y manifiesto de la app web (solo archivos que existen en web/, nunca rutas del API)."""
+        f = _WEB / archivo
+        if archivo in {"manifest.webmanifest", "icon-192.png", "icon-512.png", "prospector.ico"} and f.is_file():
+            return FileResponse(f, headers={"Cache-Control": "public, max-age=86400"})
+        raise HTTPException(404, "No existe")

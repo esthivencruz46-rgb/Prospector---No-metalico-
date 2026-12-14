@@ -24,6 +24,8 @@ interface Props {
   res: ResultadoBusqueda;
   s2: ResultadoSentinel | null;
   materia: string;                          // nombre de la materia prima
+  /** id de la materia prima activa: los lugares citados por los boletines son los de esa roca (14/12/2026) */
+  materiaId?: string;
   /** Prioridad libre ya compuesta (PNG en la grilla de `bbox`) y sus hectáreas por color. */
   prioridadLibre?: { url: string; bbox: number[]; libre: number; negociable: number; noApto: number; extinguido: number; libreRestr?: number; negRestr?: number;
                      sinSatelite: boolean; unidades?: string[] } | null;
@@ -85,7 +87,7 @@ const NOMBRES: Record<Tipo, string> = {
   geologia: "Geología de interés (zonas A/B/C)",
 };
 
-export default function Laminas({ celda, concesion, res, s2, materia, prioridadLibre, prioridadNdvi, geologiaLibre, petitorio100, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, onCerrar }: Props) {
+export default function Laminas({ celda, concesion, res, s2, materia, materiaId, prioridadLibre, prioridadNdvi, geologiaLibre, petitorio100, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, onCerrar }: Props) {
   const porUnidad = !!ambitoUnidades?.length;
   const listaUds = (ambitoUnidades ?? []).map((u) => u.replace(/^Grupo [^-]+ - /, "")).join(", ");
   const [autor, setAutor] = useState(() => { try { return localStorage.getItem(CLAVE_AUTOR) ?? ""; } catch { return ""; } });
@@ -164,7 +166,7 @@ export default function Laminas({ celda, concesion, res, s2, materia, prioridadL
   const filtros = `NDVI < ${P(c4.p_ndvi)} · ferruginosa < ${P(c4.p_ferruginosa)} · arcilla < ${P(c4.arcilla)}`;
 
   async function peticion(t: Tipo): Promise<Record<string, unknown>> {
-    const q0 = await peticionBase(t);
+    const q0: Record<string, unknown> = { ...(await peticionBase(t)), material: materiaId ?? "" };
     // el PETITORIO (el del usuario o, si no hay, los propuestos) va en TODAS las láminas, solo el contorno (11/12/2026)
     const q = usarPet && t !== "petitorio" && q0.tipo !== "texto"
       ? { ...q0, petitorios: petsLamina.map((x) => ({ ...x, zona: petitorio100!.zona })) } : q0;

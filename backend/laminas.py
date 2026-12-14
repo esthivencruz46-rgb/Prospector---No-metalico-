@@ -933,7 +933,7 @@ def generar(p: dict) -> bytes:
     # ---- lugares citados por los boletines y canteras con química (evidencia_bib.puntos, 29/11/2026)
     if tipo == "lugares" and celda:
         import evidencia_bib as ev
-        pts = ev.puntos(celda.get("codigo", ""))
+        pts = ev.puntos(celda.get("codigo", ""), p.get("material") or "arena_silicea")
         col_niv = {"alta": (22, 163, 74), "media": (217, 119, 6), "baja": (120, 120, 120), None: (37, 99, 235)}
         f_n = _fuente(15, True)
         for q in pts:

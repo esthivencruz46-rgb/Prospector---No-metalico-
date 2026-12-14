@@ -23,7 +23,12 @@ window.addEventListener("unhandledrejection", (ev) => {
 
 // PWA: solo en la web publicada (no en desarrollo ni dentro del APK de Capacitor)
 const esCapacitor = (window as unknown as { Capacitor?: unknown }).Capacitor !== undefined;
-if (import.meta.env.PROD && "serviceWorker" in navigator && !esCapacitor) {
+// 14/12/2026: la web publicada en el servidor de Render (VITE_SIN_SW) va sin service worker: comparte origen con el
+// API y el service worker guardaría sus respuestas
+if (import.meta.env.VITE_SIN_SW && "serviceWorker" in navigator) {
+  navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => void r.unregister())).catch(() => undefined);
+}
+if (import.meta.env.PROD && !import.meta.env.VITE_SIN_SW && "serviceWorker" in navigator && !esCapacitor) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => { /* sin PWA, la app igual funciona */ });
   });
