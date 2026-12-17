@@ -303,3 +303,91 @@ export function verticesPetitorio(cs: Cuadricula100[]): { este: number; norte: n
   });
   return lim.map(([e, n]) => ({ este: e * 1000, norte: n * 1000 }));
 }
+
+// ---------------------------------------------------------------- COORDENADAS ESCRITAS (16/12/2026)
+// Pedido del usuario: «agregar coordenadas de latitud y longitud para ubicar el punto que yo deseo». La caja de
+// búsqueda acepta:
+//   · grados decimales: «-13.0808, -76.3877» · «-13.0808 -76.3877» · «13.0808 S 76.3877 O» (también W) · en el Perú,
+//     dos números sin signo ni letra se leen como S y O; si vienen al revés (longitud primero) se corrigen;
+//   · grados, minutos y segundos: «13°04'51" S 76°23'16" O» · «13 04 51 S 76 23 16 W» · «13°04.85' S 76°23.27' O»;
+//   · UTM WGS84: «18 349551 8553516» · «18L 349551 8553516» · «E 349551 N 8553516 zona 18»; sin zona se usa la de la
+//     cuadrícula que resulte (se prueban 17, 18 y 19 y se queda la que cae en su propia franja).
+export interface PuntoEscrito { lat: number; lon: number; como: "grados" | "gms" | "utm"; zona?: number; supuesto?: string }
+
+const enPeru = (lat: number, lon: number) => lat >= -18.6 && lat <= 0.2 && lon >= -81.5 && lon <= -68.5;
+const num = (s: string) => Number(s.replace(",", "."));
+
+export function parsearCoordenadas(texto: string): PuntoEscrito | null {
+  const t = texto.trim().toUpperCase().replace(/[′’]/g, "'").replace(/[″”“]/g, '"').replace(/º/g, "°");
+  if (!t || /^\d{1,2}\s*[A-ZÑ]\s*\d?/.test(t) && !/\d{3}/.test(t)) return null;        // 27k4, 25i-NO: cuadrículas
+
+  // --- UTM: zona (17–19, letra opcional) + este (6 cifras) + norte (7 cifras), en cualquier orden con E/N
+  const mE = /\bE(?:STE)?\s*[:=]?\s*(\d{6}(?:[.,]\d+)?)/.exec(t), mN = /\bN(?:ORTE)?\s*[:=]?\s*(\d{7}(?:[.,]\d+)?)/.exec(t);
+  const mZ = /\b(?:ZONA\s*)?(1[789])\s*[A-Z]?\b/.exec(t.replace(/\d{6,}/g, " "));
+  let e: number | null = null, n: number | null = null;
+  if (mE && mN) { e = num(mE[1]); n = num(mN[1]); } else {
+    const m = /^(?:(1[789])\s*[A-Z]?\s+)?(\d{6}(?:[.,]\d+)?)\s*[,;\s]\s*(\d{7}(?:[.,]\d+)?)$/.exec(t.replace(/\s*(M|MTS|METROS)\b/g, ""));
+    if (m) { e = num(m[2]); n = num(m[3]); }
+  }
+  if (e != null && n != null) {
+    const zonas = mZ ? [Number(mZ[1])] : [18, 17, 19];
+    for (const z of zonas) {
+      const [lat, lon] = utmAGeo(e, n, z, true);
+      const zonaReal = Math.floor((lon + 180) / 6) + 1;
+      if (enPeru(lat, lon) && (mZ || zonaReal === z))
+        return { lat, lon, como: "utm", zona: z, supuesto: mZ ? undefined : `sin zona: se usó la zona ${z} S` };
+    }
+    return null;
+  }
+
+  // --- grados, minutos, segundos (o minutos decimales)
+  const reGms = /(\d{1,2})\s*[°D:\s]\s*(\d{1,2}(?:[.,]\d+)?)(?:(?:\s*['M:]\s*|\s+)(\d{1,2}(?:[.,]\d+)?)\s*(?:"|S(?=EG)|SEG)?)?\s*([NSEOW])?/g;
+  const partes = [...t.matchAll(reGms)].filter((m) => m[0].trim().length > 3);
+  if (partes.length === 2 && /[°'"]|\d\s+\d{1,2}\s+\d/.test(t)) {
+    const val = (m: RegExpMatchArray) => num(m[1]) + num(m[2]) / 60 + (m[3] ? num(m[3]) / 3600 : 0);
+    const ha = partes[0][4], hb = partes[1][4];
+    if (ha === "N" && val(partes[0]) > 1) return null;
+    const a = ha === "N" ? val(partes[0]) : -val(partes[0]);        // el Perú: S y O salvo que diga N o E
+    const b = hb === "E" ? val(partes[1]) : -val(partes[1]);
+    let lat = a, lon = b;
+    if (!enPeru(lat, lon) && enPeru(lon, lat)) [lat, lon] = [lon, lat];
+    return enPeru(lat, lon) ? { lat, lon, como: "gms" } : null;
+  }
+
+  // --- grados decimales
+  const md = /^([+-]?\d{1,2}(?:[.,]\d+)?)\s*°?\s*([NS])?\s*[,;\s]\s*([+-]?\d{2}(?:[.,]\d+)?)\s*°?\s*([EOW])?$/.exec(t.replace(/,\s+/g, " ").replace(/(\d),(\d)/g, "$1.$2"));
+  if (md) {
+    let a = num(md[1]), b = num(md[3]);
+    if (md[2] === "S" || (!md[2] && a > 0)) a = -Math.abs(a);
+    if (md[4] === "O" || md[4] === "W" || (!md[4] && b > 0)) b = -Math.abs(b);
+    let lat = a, lon = b;
+    if (!enPeru(lat, lon) && enPeru(lon, lat)) [lat, lon] = [lon, lat];
+    if (enPeru(lat, lon) && (Math.abs(a) <= 90)) return { lat, lon, como: "grados", supuesto: !md[2] && num(md[1]) > 0 ? "sin signo: se leyó como Sur y Oeste" : undefined };
+  }
+  return null;
+}
+
+/** ¿El punto cae dentro del polígono GeoJSON (Polygon/MultiPolygon, [lon, lat])? y distancia en km a su borde. */
+export function puntoYPoligono(lat: number, lon: number, geom: { type: string; coordinates: unknown }): { dentro: boolean; km: number } {
+  const polis = (geom.type === "Polygon" ? [geom.coordinates] : geom.type === "MultiPolygon" ? geom.coordinates : []) as number[][][][];
+  const kx = 111.32 * Math.cos(lat * Math.PI / 180), ky = 111.32;
+  let dentro = false, min = Infinity;
+  for (const pol of polis) {
+    let enEste = false;
+    pol.forEach((anillo, ia) => {
+      let c = false;
+      for (let i = 0, j = anillo.length - 1; i < anillo.length; j = i++) {
+        const [xi, yi] = anillo[i], [xj, yj] = anillo[j];
+        if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) c = !c;
+        // distancia al segmento (en km, plano local)
+        const ax = (xj - lon) * kx, ay = (yj - lat) * ky, bx = (xi - lon) * kx, by = (yi - lat) * ky;
+        const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+        const t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+        min = Math.min(min, Math.hypot(ax + t * dx, ay + t * dy));
+      }
+      if (ia === 0) enEste = c; else if (c) enEste = false;       // huecos
+    });
+    if (enEste) dentro = true;
+  }
+  return { dentro, km: dentro ? 0 : min };
+}

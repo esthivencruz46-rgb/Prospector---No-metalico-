@@ -369,6 +369,11 @@ export interface ConcesionBreve {
   codigo: string; nombre: string; titular: string; estado: string; vigente: boolean; sustancia: string;
   ha_total: number | null; ubicacion: string; fecha_petitorio: string | null;
 }
+/** derecho minero donde cae un punto o cerca de él (GET /concesiones/cerca, 16/12/2026) */
+export interface ConcesionCerca {
+  codigo: string; nombre: string; titular: string; estado: string; vigente: boolean; sustancia: string;
+  ha_total: number | null; fecha_petitorio: string | null; dentro: boolean; km: number;
+}
 export interface ConcesionElegida extends ConcesionBreve {
   ha_poligono: number;
   geometria: { type: string; coordinates: unknown };
@@ -483,6 +488,8 @@ export const api = {
     pedir<HojaFormacion[]>(`/geologia/hojas?texto=${encodeURIComponent(texto)}`),
   concesionesBuscar: (q: string) =>
     pedir<{ resultados: ConcesionBreve[] }>(`/concesiones/buscar?q=${encodeURIComponent(q)}`, undefined, 40000),
+  concesionesCerca: (lat: number, lon: number, km = 2) =>
+    pedir<{ celda: string | null; km: number; total: number; concesiones: ConcesionCerca[] }>(`/concesiones/cerca?lat=${lat}&lon=${lon}&km=${km}`, undefined, 60000),
   concesion: (codigo: string) => pedir<ConcesionElegida>(`/concesiones/${encodeURIComponent(codigo)}`, undefined, 60000),
   lugares: (q: string, cerca?: [number, number]) =>
     pedir<{ resultados: LugarBuscado[] }>(`/lugares?q=${encodeURIComponent(q)}${cerca ? `&lat=${cerca[0]}&lon=${cerca[1]}` : ""}`, undefined, 40000),

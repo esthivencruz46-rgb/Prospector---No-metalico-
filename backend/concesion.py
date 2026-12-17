@@ -187,3 +187,58 @@ def obtener(codigo: str) -> dict | None:
         if copia:
             return {**copia, "fuente": f"copia guardada del {copia.get('consultado', '—')} (GEOCATMIN no respondió)"}
         raise RuntimeError(f"No se pudo consultar el catastro minero de INGEMMET: {type(ex).__name__}") from ex
+
+
+def cerca(lat: float, lon: float, km: float = 2.0, maximo: int = 12) -> dict:
+    """Derechos mineros en un punto o a ≤ km de él (16/12/2026, pedido del usuario: «coordenadas para ubicar el punto
+    que yo deseo, o que esté cercano al punto de concesión»), EN VIVO de las capas 0/1 del catastro: cada uno con
+    `dentro` (el punto cae en el derecho) y `km` (distancia del punto al borde; 0 si está dentro), los más cercanos
+    primero."""
+    from shapely.geometry import Point
+    from shapely.ops import unary_union
+    if not (-20 <= lat <= 1 and -82 <= lon <= -68):
+        raise ValueError("El punto está fuera del Perú.")
+    km = max(0.1, min(float(km), 10.0))
+    dlat = km / 111.32
+    dlon = km / (111.32 * max(0.2, math.cos(math.radians(lat))))
+    caja = f"{lon - dlon},{lat - dlat},{lon + dlon},{lat + dlat}"
+    pt = Point(lon, lat)
+    kx = 111.32 * math.cos(math.radians(lat))            # grados → km cerca del punto
+    por_codigo: dict[str, dict] = {}
+    for lid in CAPAS:
+        url = f"{g.BASE}/{CATASTRO}/MapServer/{lid}/query"
+        try:
+            j = g._post(url, {"geometry": caja, "geometryType": "esriGeometryEnvelope", "inSR": 4326,
+                              "spatialRel": "esriSpatialRelIntersects", "outFields": "*", "returnGeometry": "true",
+                              "outSR": 4326, "f": "json"}, 40)
+        except Exception:  # noqa: BLE001
+            if lid == 0:
+                raise
+            continue
+        for f in j.get("features") or []:
+            gm = g.esri_a_shapely(f.get("geometry"))
+            if gm is None or gm.is_empty:
+                continue
+            fi = ci.ficha(f.get("attributes") or {})
+            cod = fi.get("codigo")
+            if not cod:
+                continue
+            if cod in por_codigo:
+                por_codigo[cod]["_g"] = unary_union([por_codigo[cod]["_g"], gm])
+                continue
+            por_codigo[cod] = {**{k: fi.get(k) for k in ("codigo", "nombre", "titular", "estado", "vigente", "sustancia",
+                                                        "ha_total", "fecha_petitorio")}, "_g": gm}
+    out = []
+    for c in por_codigo.values():
+        gm = c.pop("_g")
+        dentro = gm.contains(pt)
+        if dentro:
+            dist = 0.0
+        else:
+            from shapely.ops import nearest_points
+            q = nearest_points(gm.boundary, pt)[0]
+            dist = math.hypot((q.x - lon) * kx, (q.y - lat) * 111.32)
+        if dist <= km:
+            out.append({**c, "dentro": dentro, "km": round(dist, 2)})
+    out.sort(key=lambda c: (not c["dentro"], c["km"]))
+    return {"lat": lat, "lon": lon, "km": km, "celda": celda(lat, lon), "total": len(out), "concesiones": out[:maximo]}

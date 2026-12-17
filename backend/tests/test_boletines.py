@@ -149,3 +149,10 @@ def test_web_en_la_raiz_no_tapa_el_api():
     c = TestClient(app)
     assert c.get("/health").json()["status"] == "ok"
     assert c.get("/main.py").status_code == 404
+
+
+def test_concesiones_cerca_fuera_del_peru():
+    from fastapi.testclient import TestClient
+    from main import app
+    r = TestClient(app).get("/concesiones/cerca", params={"lat": 40.4, "lon": -3.7})
+    assert r.status_code == 422

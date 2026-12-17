@@ -410,6 +410,18 @@ def concesiones_buscar(q: str = ""):
         raise HTTPException(502, f"El catastro de INGEMMET no respondió: {type(e).__name__}") from e
 
 
+@app.get("/concesiones/cerca")
+def concesiones_cerca(lat: float, lon: float, km: float = 2.0):
+    """Derechos mineros donde cae un punto o a ≤ km de él (en vivo del catastro de INGEMMET), los más cercanos primero."""
+    import concesion
+    try:
+        return concesion.cerca(lat, lon, km)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"El catastro de INGEMMET no respondió: {type(e).__name__}") from e
+
+
 @app.get("/concesiones/{codigo}")
 def concesion_detalle(codigo: str):
     """Polígono completo, ficha y cuadrículas 1:25 000 de un derecho minero (en vivo; copia guardada si GEOCATMIN cae)."""

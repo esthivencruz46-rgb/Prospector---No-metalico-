@@ -6,7 +6,7 @@ import {
   api, MATERIALES_RESPALDO,
   type Afloramiento, type Bibliografia, type Concesion, type Curvas, type FilaBarrido, type Formacion, type Ruta, type TipoTramo, type Tonelaje, type HojaFormacion, type Material,
   type ResultadoBusqueda, type ResultadoSentinel, type StatSentinel, API_URL, cambiarServidor,
-  type ConcesionBreve, type ConcesionElegida, type LugarBuscado, lecturasZonas } from "./api";
+  type ConcesionBreve, type ConcesionCerca, type ConcesionElegida, type LugarBuscado, lecturasZonas } from "./api";
 import { AYUDA_CAPAS, GUIA_PASOS } from "./ayudaCapas";
 import EditorMaterias from "./EditorMaterias";
 import Laminas from "./Laminas";
@@ -52,7 +52,7 @@ const migracionClases: Promise<void> = (() => {
   });
 })();
 import {
-  FABRICA_INICIAL, celda25, celdaComoPoligono, celdaEn, celdasEnVista, distanciaKm, formatoKm, gms, hoja50, parsearUbicacion, utm, cuadricula100En, claveC100, type Cuadricula100,
+  FABRICA_INICIAL, celda25, celdaComoPoligono, celdaEn, celdasEnVista, distanciaKm, formatoKm, gms, hoja50, parsearUbicacion, utm, parsearCoordenadas, puntoYPoligono, type PuntoEscrito, cuadricula100En, claveC100, type Cuadricula100,
   tieneTierra, vecina, type Celda, type Rumbo, type Ubicacion,
 } from "./geo";
 import { guardarArchivo, informePendiente, recordarInforme, tomarInforme } from "./guardar";
@@ -1372,14 +1372,14 @@ export default function App() {
   }
   useEffect(() => { actualizarConcesion(true); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function elegirConcesion(codigo: string) {
+  async function elegirConcesion(codigo: string, abrirFicha = true) {
     setSugerir(false);
     setTexto("");
     setAviso(`Consultando la concesión ${codigo} en el catastro de INGEMMET…`);
     try {
       const c = await api.concesion(codigo);
       setConcesion(c);
-      setVerConc(true);
+      if (abrirFicha) setVerConc(true);   // desde el panel del Punto no: taparía el panel
       encuadrarConcesion(c);
       setAviso(`${c.nombre}: ${c.celdas.length === 1 ? `cae en ${c.celdas[0].codigo}` : `toca ${c.celdas.map((x) => x.codigo).join(", ")}`}.`);
     } catch (e) {
@@ -1394,7 +1394,7 @@ export default function App() {
 
   useEffect(() => {
     const q = texto.trim();
-    if (!sugerir || q.length < 3 || parsearUbicacion(q)) { setConcSug({ q: "", lista: [], cargando: false }); return; }
+    if (!sugerir || q.length < 3 || parsearUbicacion(q) || parsearCoordenadas(q)) { setConcSug({ q: "", lista: [], cargando: false }); return; }
     setConcSug((v) => ({ ...v, q, cargando: true }));
     const t = setTimeout(() => {
       api.concesionesBuscar(q)
@@ -1407,7 +1407,7 @@ export default function App() {
   // LUGARES (13/12/2026, pedido del usuario: «poner ciudad, caserío, etc. en el buscador»)
   useEffect(() => {
     const q = texto.trim();
-    if (!sugerir || q.length < 3 || parsearUbicacion(q) || /^[\d\s-]+$/.test(q)) { setLugSug({ q: "", lista: [], cargando: false }); return; }
+    if (!sugerir || q.length < 3 || parsearUbicacion(q) || parsearCoordenadas(q) || /^[\d\s-]+$/.test(q)) { setLugSug({ q: "", lista: [], cargando: false }); return; }
     setLugSug((v) => ({ ...v, q, cargando: true }));
     const t = setTimeout(() => {
       api.lugares(q, fabrica)
@@ -1416,6 +1416,35 @@ export default function App() {
     }, 450);
     return () => clearTimeout(t);
   }, [texto, sugerir]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- PUNTO POR COORDENADAS (16/12/2026, pedido del usuario: «coordenadas de latitud y longitud para ubicar el
+  // punto que yo deseo, o que esté cercano al punto de concesión»): la caja acepta grados decimales, GMS y UTM; el
+  // punto se marca, se elige su cuadrícula y el panel dice en qué derecho minero cae o cuáles hay a ≤ 2 km (en vivo).
+  const [punto, setPunto] = useState<(PuntoEscrito & { texto: string }) | null>(null);
+  const [puntoConc, setPuntoConc] = useState<{ clave: string; estado: "cargando" | "ok" | "error"; lista: ConcesionCerca[]; error?: string } | null>(null);
+  const [puntoKm, setPuntoKm] = useState(2);
+  function irACoordenada(p: PuntoEscrito, texto: string) {
+    setSugerir(false);
+    setTexto(texto);
+    setVerCatalogo(false);
+    setPunto({ ...p, texto });
+    const u = utm(p.lat, p.lon);
+    mapaRef.current?.marcarLugar({ lat: p.lat, lon: p.lon, nombre: "Punto", sub: `${gms(p.lat, true)} · ${gms(p.lon, false)} · UTM ${u.zona} S` });
+    mapaRef.current?.irAPunto(p.lat, p.lon, 15);
+    const c = celdaEn(p.lat, p.lon, "25K");
+    setResaltado(null);
+    if (c && tieneTierra(c)) setCeldaSel(c);
+  }
+  useEffect(() => {
+    if (!punto) { setPuntoConc(null); return; }
+    const clave = `${punto.lat.toFixed(6)},${punto.lon.toFixed(6)},${puntoKm}`;
+    setPuntoConc({ clave, estado: "cargando", lista: [] });
+    let vivo = true;
+    api.concesionesCerca(punto.lat, punto.lon, puntoKm)
+      .then((r) => { if (vivo) setPuntoConc({ clave, estado: "ok", lista: r.concesiones }); })
+      .catch((e) => { if (vivo) setPuntoConc({ clave, estado: "error", lista: [], error: (e as Error).message }); });
+    return () => { vivo = false; };
+  }, [punto, puntoKm]);
 
   function irALugar(l: LugarBuscado) {
     setSugerir(false);
@@ -1434,6 +1463,15 @@ export default function App() {
     const q = texto.trim();
     if (!q) return [];
     const out: Sugerencia[] = [];
+    const pc = parsearCoordenadas(q);
+    if (pc) {
+      const uu = utm(pc.lat, pc.lon);
+      const cc = celdaEn(pc.lat, pc.lon, "25K");
+      out.push({ clave: "p:coord", icono: "📍", titulo: `Ir al punto ${pc.lat.toFixed(5)}, ${pc.lon.toFixed(5)}`,
+        sub: `${gms(pc.lat, true)} · ${gms(pc.lon, false)} · UTM ${uu.zona} S E ${Math.round(uu.este)} N ${Math.round(uu.norte)} · cuadrícula ${cc.codigo}${pc.supuesto ? ` · ${pc.supuesto}` : ""}`,
+        accion: () => irACoordenada(pc, q) });
+      return out;
+    }
     const u = parsearUbicacion(q);
     if (u) {
       const nombre100 = hojas100.find((h) => h.codigo === (u.nivel === "100K" ? u.codigo : `${u.codigo.match(/^\d+/)?.[0]}-${u.codigo.match(/^\d+([a-zñ])/)?.[1]}`))?.nombre;
@@ -3039,6 +3077,59 @@ export default function App() {
           <button onClick={() => setModoRuta(false)}>Cancelar</button>
         </div>
       )}
+
+      {/* ---------- punto escrito por coordenadas (16/12/2026) ---------- */}
+      {punto && !(verRuta && destino) && (() => {
+        const u = utm(punto.lat, punto.lon);
+        const c = celdaEn(punto.lat, punto.lon, "25K");
+        const kmPlanta = distanciaKm(fabrica[0], fabrica[1], punto.lat, punto.lon);
+        const rel = concesion ? puntoYPoligono(punto.lat, punto.lon, concesion.geometria) : null;
+        const txt = `${punto.lat.toFixed(6)}, ${punto.lon.toFixed(6)} · ${gms(punto.lat, true)} ${gms(punto.lon, false)} · UTM ${u.zona} S E ${Math.round(u.este)} N ${Math.round(u.norte)}`;
+        return (
+          <div className="panel-ruta panel-punto">
+            <button className="cerrar" onClick={() => { setPunto(null); mapaRef.current?.marcarLugar(null); }} aria-label="Quitar el punto">×</button>
+            <b className="tit"><MapPin size={15} /> Punto</b>
+            <div className="coord-punto">
+              <span><span className="eti">Grados</span> <span className="mono">{punto.lat.toFixed(6)}, {punto.lon.toFixed(6)}</span></span>
+              <span><span className="eti">GMS</span> <span className="mono">{gms(punto.lat, true)} · {gms(punto.lon, false)}</span></span>
+              <span><span className="eti">UTM WGS84</span> <span className="mono">{u.zona} S · E {Math.round(u.este)} · N {Math.round(u.norte)}</span></span>
+              <span><span className="eti">Cuadrícula</span> <button className="enlace mono" onClick={() => { if (tieneTierra(c)) setCeldaSel(c); mapaRef.current?.irAPunto(punto.lat, punto.lon, 14); }}>{c.codigo}</button>
+                <span className="tenue"> · {formatoKm(kmPlanta)} en línea recta de la planta</span></span>
+              {punto.supuesto && <small className="nota alerta">{punto.supuesto}</small>}
+            </div>
+            {concesion && rel && (
+              <p className={`rel-conc ${rel.dentro ? "dentro" : ""}`}>
+                {rel.dentro ? <>El punto está <b>dentro</b> de <b>{concesion.nombre}</b> ({concesion.codigo}).</>
+                  : <>A <b>{rel.km < 1 ? `${Math.round(rel.km * 1000)} m` : formatoKm(rel.km)}</b> del borde de <b>{concesion.nombre}</b> ({concesion.codigo}).</>}
+              </p>
+            )}
+            <div className="acciones-punto">
+              <button onClick={() => void calcularRuta(punto.lat, punto.lon)}><Truck size={14} /> Ruta desde la planta</button>
+              <a href={`https://www.google.com/maps/search/?api=1&query=${punto.lat.toFixed(6)},${punto.lon.toFixed(6)}`} target="_blank" rel="noreferrer">Google Maps</a>
+              <button onClick={() => { void navigator.clipboard?.writeText(txt).then(() => setAviso("Coordenadas copiadas.")).catch(() => undefined); }}>Copiar</button>
+            </div>
+            <div className="cab-conc-punto">
+              <b>Derechos mineros en el punto o cerca</b>
+              <div className="seg-rk seg-sm">{[1, 2, 5].map((k) => <button key={k} className={puntoKm === k ? "on" : ""} onClick={() => setPuntoKm(k)}>{k} km</button>)}</div>
+            </div>
+            {!puntoConc || puntoConc.estado === "cargando" ? <small className="nota">Consultando el catastro de INGEMMET…</small>
+              : puntoConc.estado === "error" ? <small className="nota alerta">El catastro no respondió: {puntoConc.error}</small>
+              : !puntoConc.lista.length ? <small className="nota">Ningún derecho minero a {puntoKm} km o menos: el punto está libre de concesiones.</small>
+              : (
+                <ul className="conc-punto">
+                  {puntoConc.lista.map((k) => (
+                    <li key={k.codigo} className={k.dentro ? "dentro" : ""}>
+                      <span><b>{k.nombre}</b> <span className="mono tenue">{k.codigo}</span></span>
+                      <small>{k.dentro ? "el punto cae DENTRO" : `a ${k.km < 1 ? `${Math.round(k.km * 1000)} m` : formatoKm(k.km)} del borde`} · {k.estado}{k.sustancia ? ` · ${k.sustancia}` : ""}{k.ha_total != null ? ` · ${k.ha_total} ha` : ""}</small>
+                      <button className="enlace" onClick={() => void elegirConcesion(k.codigo, false)}>{concesion?.codigo === k.codigo ? "elegida" : "ver su borde"}</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            <small className="nota">Distancias en línea recta. Catastro en vivo de INGEMMET.</small>
+          </div>
+        );
+      })()}
 
       {/* ---------- panel de la ruta: tramos por tipo de vía ---------- */}
       {verRuta && destino && rutaEstado && (
