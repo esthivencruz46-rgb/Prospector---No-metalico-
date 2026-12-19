@@ -422,6 +422,19 @@ def concesiones_cerca(lat: float, lon: float, km: float = 2.0):
         raise HTTPException(502, f"El catastro de INGEMMET no respondió: {type(e).__name__}") from e
 
 
+@app.get("/concesiones/{codigo}/geologia")
+def concesion_geologia(codigo: str, material: str = "arena_silicea"):
+    """Geología de un derecho minero: cada unidad de la carta (1:50 000; 1:100 000 solo donde no hay 50K) con ha, km²
+    y % del derecho, y su clase para la materia prima (18/12/2026)."""
+    import concesion_geologia as cg
+    try:
+        return cg.composicion(codigo, material)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"No se pudo consultar la geología o el catastro de INGEMMET: {type(e).__name__}") from e
+
+
 @app.get("/concesiones/{codigo}")
 def concesion_detalle(codigo: str):
     """Polígono completo, ficha y cuadrículas 1:25 000 de un derecho minero (en vivo; copia guardada si GEOCATMIN cae)."""

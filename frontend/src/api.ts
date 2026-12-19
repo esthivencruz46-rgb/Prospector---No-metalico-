@@ -369,6 +369,16 @@ export interface ConcesionBreve {
   codigo: string; nombre: string; titular: string; estado: string; vigente: boolean; sustancia: string;
   ha_total: number | null; ubicacion: string; fecha_petitorio: string | null;
 }
+/** geología de un derecho minero: cada unidad de la carta con ha, km² y % (GET /concesiones/{código}/geologia) */
+export interface UnidadConcesion {
+  escala: "50K" | "100K"; unidad: string; simbolo: string; litologia: string; descripcion: string;
+  clase: "A" | "B" | "C" | null; ha: number; km2: number; pct: number; geometria: { type: string; coordinates: unknown };
+}
+export interface GeologiaConcesion {
+  codigo: string; nombre: string; estado: string; ha_total: number; km2_total: number; ha_titulo: number | null;
+  material: string; unidades: UnidadConcesion[]; sin_carta_ha: number; sin_carta_pct: number; escalas: string[];
+  fuentes: string[]; nota: string;
+}
 /** derecho minero donde cae un punto o cerca de él (GET /concesiones/cerca, 16/12/2026) */
 export interface ConcesionCerca {
   codigo: string; nombre: string; titular: string; estado: string; vigente: boolean; sustancia: string;
@@ -490,6 +500,8 @@ export const api = {
     pedir<{ resultados: ConcesionBreve[] }>(`/concesiones/buscar?q=${encodeURIComponent(q)}`, undefined, 40000),
   concesionesCerca: (lat: number, lon: number, km = 2) =>
     pedir<{ celda: string | null; km: number; total: number; concesiones: ConcesionCerca[] }>(`/concesiones/cerca?lat=${lat}&lon=${lon}&km=${km}`, undefined, 60000),
+  concesionGeologia: (codigo: string, material: string) =>
+    pedir<GeologiaConcesion>(`/concesiones/${encodeURIComponent(codigo)}/geologia?material=${encodeURIComponent(material)}`, undefined, 120000),
   concesion: (codigo: string) => pedir<ConcesionElegida>(`/concesiones/${encodeURIComponent(codigo)}`, undefined, 60000),
   lugares: (q: string, cerca?: [number, number]) =>
     pedir<{ resultados: LugarBuscado[] }>(`/lugares?q=${encodeURIComponent(q)}${cerca ? `&lat=${cerca[0]}&lon=${cerca[1]}` : ""}`, undefined, 40000),

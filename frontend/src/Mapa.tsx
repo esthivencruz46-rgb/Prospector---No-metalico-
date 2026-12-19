@@ -209,6 +209,8 @@ interface Props {
   puntosBoletin?: { n: number; clase: string; nombre: string; lat: number; lon: number; nivel: string | null; unidad: string;
     detalle: string; ref: string; cita: string }[];
   /** concesiones elegidas por el usuario (03/12/2026): solo el borde, cian, con su nombre */
+  /** geología dentro de la concesión elegida (18/12/2026): un color por unidad, debajo de su borde */
+  geoConcesion?: { color: string; unidad: string; simbolo: string; ha: number; pct: number; geometria: { type: string; coordinates: unknown } }[] | null;
   concesionesSel?: { codigo: string; nombre: string; estado: string; titular: string; ha_poligono: number; geometria: { type: string; coordinates: unknown } }[];
   /** barrido de región: cuadrículas pintadas por puntaje (1 = la mejor) */
   barrido?: { codigo: string; sur: number; oeste: number; norte: number; este: number; puntaje: number | null; puesto: number | null }[];
@@ -707,6 +709,28 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     g.addTo(m);
     capaConc.current = g;
   }, [p.concesionesSel]);
+
+  // ---- geología de la concesión elegida (18/12/2026): un color por unidad, en el pane «geoConc» (z 644)
+  const capaGeoConc = useRef<L.LayerGroup | null>(null);
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    if (!m.getPane("geoConc")) m.createPane("geoConc").style.zIndex = "644";
+    capaGeoConc.current?.remove();
+    capaGeoConc.current = null;
+    const us = p.geoConcesion ?? [];
+    if (!us.length) return;
+    const g = L.layerGroup();
+    const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+    for (const u of us) {
+      const gj = { type: "Feature", properties: {}, geometry: u.geometria } as unknown as GeoJSON.Feature;
+      L.geoJSON(gj, { pane: "geoConc", style: { color: u.color, weight: 1, opacity: 0.9, fillColor: u.color, fillOpacity: 0.5 } })
+        .bindTooltip(`${esc(u.simbolo ? `${u.simbolo} · ` : "")}${esc(u.unidad)}<br/>${u.ha.toLocaleString("es-PE")} ha · ${u.pct.toLocaleString("es-PE")} %`, { sticky: true })
+        .addTo(g);
+    }
+    g.addTo(m);
+    capaGeoConc.current = g;
+  }, [p.geoConcesion]);
 
   // ---- barrido de región: rectángulos coloreados por puntaje (violeta claro → oscuro) y puesto 1–10
   const capaBarrido = useRef<L.LayerGroup | null>(null);

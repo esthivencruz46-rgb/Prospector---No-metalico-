@@ -6,7 +6,7 @@ import {
   api, MATERIALES_RESPALDO,
   type Afloramiento, type Bibliografia, type Concesion, type Curvas, type FilaBarrido, type Formacion, type Ruta, type TipoTramo, type Tonelaje, type HojaFormacion, type Material,
   type ResultadoBusqueda, type ResultadoSentinel, type StatSentinel, API_URL, cambiarServidor,
-  type ConcesionBreve, type ConcesionCerca, type ConcesionElegida, type LugarBuscado, lecturasZonas } from "./api";
+  type ConcesionBreve, type ConcesionCerca, type ConcesionElegida, type GeologiaConcesion, type LugarBuscado, lecturasZonas } from "./api";
 import { AYUDA_CAPAS, GUIA_PASOS } from "./ayudaCapas";
 import EditorMaterias from "./EditorMaterias";
 import Laminas from "./Laminas";
@@ -22,7 +22,7 @@ import RankingMateria, { MATERIAS_CON_RANKING, MateriaCelda } from "./RankingMat
 import Biblioteca from "./Biblioteca";
 import Supermaduras, { SupermadurasCelda } from "./Supermaduras";
 import BoletinesCelda, { type PuntoBoletin } from "./BoletinesCelda";
-import PanelConcesion, { CLAVE_CONCESION, concesionGuardada, tocaCelda } from "./Concesiones";
+import PanelConcesion, { CLAVE_CONCESION, colorUnidad, concesionGuardada, csvGeologia, tocaCelda } from "./Concesiones";
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
@@ -1372,6 +1372,27 @@ export default function App() {
   }
   useEffect(() => { actualizarConcesion(true); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ---- GEOLOGÍA DE LA CONCESIÓN (18/12/2026, pedido del usuario: «% de cada geología y cuánto abarca en km² o
+  // ha»): GET /concesiones/{código}/geologia con la materia prima activa; se calcula al abrir el panel de la
+  // concesión y se pinta en el mapa (un color por unidad) mientras el panel está abierto.
+  const [geoConc, setGeoConc] = useState<{ clave: string; estado: "cargando" | "ok" | "error"; datos?: GeologiaConcesion; error?: string } | null>(null);
+  const claveGeoConc = concesion ? `${concesion.codigo}|${materiaId}|${concesion.consultado}` : "";
+  function calcularGeoConc() {
+    if (!concesion) return;
+    const clave = claveGeoConc;
+    setGeoConc({ clave, estado: "cargando" });
+    api.concesionGeologia(concesion.codigo, materiaId)
+      .then((d) => setGeoConc((v) => (v?.clave === clave ? { clave, estado: "ok", datos: d } : v)))
+      .catch((e) => setGeoConc((v) => (v?.clave === clave ? { clave, estado: "error", error: (e as Error).message } : v)));
+  }
+  useEffect(() => {
+    if (verConc && concesion && geoConc?.clave !== claveGeoConc) calcularGeoConc();
+  }, [verConc, claveGeoConc]); // eslint-disable-line react-hooks/exhaustive-deps
+  const geoConcVigente = geoConc && geoConc.clave === claveGeoConc ? geoConc : null;
+  const geoConcMapa = useMemo(() => (verConc && geoConcVigente?.datos
+    ? geoConcVigente.datos.unidades.map((u, i) => ({ color: colorUnidad(i), unidad: u.unidad, simbolo: u.simbolo, ha: u.ha, pct: u.pct, geometria: u.geometria }))
+    : null), [verConc, geoConcVigente]);
+
   async function elegirConcesion(codigo: string, abrirFicha = true) {
     setSugerir(false);
     setTexto("");
@@ -2253,6 +2274,7 @@ export default function App() {
         ruta={rutaDestino}
         puntosBoletin={puntosBol}
         concesionesSel={concesion ? [concesion] : undefined}
+        geoConcesion={geoConcMapa}
         barrido={verRanking ? rankingMapa : verSuper ? superMapa : verBarrido ? barridoMapa : undefined}
         curvas={curvas && curvas !== "cargando" && curvasDe === celdaArea?.codigo ? curvas : null}
         onClickMapa={clicMapa}
@@ -2822,6 +2844,8 @@ export default function App() {
         }} />}
       {verConc && (
         <PanelConcesion concesion={concesion} actualizando={actConc}
+          geo={geoConcVigente} materiaNombre={materiaSel.nombre} onGeologia={calcularGeoConc}
+          onCsvGeologia={(d) => void guardarArchivo(new Blob([csvGeologia(d)], { type: "text/csv;charset=utf-8" }), `Geologia_${d.codigo}_${d.nombre.replace(/[^\w-]+/g, "_")}.csv`)}
           onQuitar={() => setConcesion(null)}
           onActualizar={() => actualizarConcesion(false)}
           onEncuadrar={() => { if (concesion) encuadrarConcesion(concesion); if (tactil) setVerConc(false); }}

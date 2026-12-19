@@ -156,3 +156,21 @@ def test_concesiones_cerca_fuera_del_peru():
     from main import app
     r = TestClient(app).get("/concesiones/cerca", params={"lat": 40.4, "lon": -3.7})
     assert r.status_code == 422
+
+
+def test_geologia_de_concesion_suma_100(monkeypatch):
+    """18/12/2026: la geología de una concesión reparte su área entre las unidades de la carta (suma ≈ 100 %)."""
+    import concesion
+    import concesion_geologia as cg
+    from shapely.geometry import box, mapping
+    pol = box(-76.10, -13.80, -76.09, -13.79)
+    monkeypatch.setattr(concesion, "obtener", lambda cod: {"codigo": cod, "nombre": "PRUEBA", "estado": "titulado", "ha_total": 120,
+                                                            "geometria": mapping(pol), "fuente": "prueba"})
+    mitad = [box(-76.10, -13.80, -76.095, -13.79), box(-76.095, -13.80, -76.09, -13.79)]
+    monkeypatch.setattr(cg, "_poligonos", lambda escala, p: ([{"a": {"UNIDAD": "Formación A", "LITOLOGIA": "Arenisca cuarzosa", "ETIQUETA": "Ki-a"}, "g": mitad[0]},
+                                                               {"a": {"UNIDAD": "Depósito eólico", "LITOLOGIA": "Arena", "ETIQUETA": "Q-eo"}, "g": mitad[1]}], "prueba"))
+    d = cg.composicion("X1")
+    assert len(d["unidades"]) == 2
+    assert abs(sum(u["pct"] for u in d["unidades"]) - 100) < 0.1
+    assert abs(d["km2_total"] * 100 - d["ha_total"]) < 0.01
+    assert d["escalas"] == ["50K"]
