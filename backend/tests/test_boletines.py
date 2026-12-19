@@ -212,3 +212,11 @@ def test_distancia_fuera_del_peru():
     from fastapi.testclient import TestClient
     import main
     assert TestClient(main.app).get("/distancia?lat1=40&lon1=-3&lat2=-13&lon2=-76").status_code == 422
+
+
+def test_visor3d_valida_area():
+    """POST /visor3d: un polígono más grande que el visor (> ~38 km) da 422 sin pedir el DEM."""
+    from fastapi.testclient import TestClient
+    import main
+    g = {"type": "Polygon", "coordinates": [[[-77, -12], [-76, -12], [-76, -11], [-77, -11], [-77, -12]]]}
+    assert TestClient(main.app).post("/visor3d", json={"geometria": g}).status_code == 422

@@ -459,6 +459,22 @@ class PeticionGeoConc(BaseModel):
     material: str = "arena_silicea"
 
 
+class PeticionVisor3D(BaseModel):
+    geometria: dict
+
+
+@app.post("/visor3d")
+def visor_3d(p: PeticionVisor3D):
+    """Relieve (DEM 30 m) + texturas (satélite, geología, estructuras, curvas) del recuadro de UNA concesión."""
+    import visor3d
+    try:
+        return visor3d.datos(p.geometria)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"No se pudo armar el visor 3D: {type(e).__name__}") from e
+
+
 @app.post("/concesiones/geologia")
 def concesion_geologia_poligono(p: PeticionGeoConc):
     """Geología de una concesión dada por su polígono (la ingresada por coordenadas): mismo cálculo que el GET."""

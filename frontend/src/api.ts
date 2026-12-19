@@ -503,6 +503,7 @@ export const api = {
   estructuras: (sur: number, oeste: number, norte: number, este: number) =>
     pedir<{ puntos: PuntoEstructural[]; total: number; incompleto: boolean; fuente: string }>(
       `/estructuras?sur=${sur.toFixed(4)}&oeste=${oeste.toFixed(4)}&norte=${norte.toFixed(4)}&este=${este.toFixed(4)}`, undefined, 60000),
+  visor3d: (geometria: unknown) => pedir<DatosVisor3D>("/visor3d", { geometria }, 180000),
   distancia: (lat1: number, lon1: number, lat2: number, lon2: number) =>
     pedir<DistanciaCarretera>(`/distancia?lat1=${lat1.toFixed(6)}&lon1=${lon1.toFixed(6)}&lat2=${lat2.toFixed(6)}&lon2=${lon2.toFixed(6)}`, undefined, 60000),
   concesionesCerca: (lat: number, lon: number, km = 2) =>
@@ -631,3 +632,12 @@ export interface PuntoEstructural {
 
 /** GET /distancia: km por carretera y minutos aproximados en auto (Valhalla / OSRM). */
 export interface DistanciaCarretera { km: number; min: number; km_recta: number; km_falta: number; motor: string }
+
+/** POST /visor3d: relieve (DEM 30 m, filas × cols, norte → sur) y texturas en la misma grilla lat/lon. */
+export interface DatosVisor3D {
+  bbox: [number, number, number, number];
+  filas: number; cols: number; z: number[]; zmin: number; zmax: number;
+  ancho_m: number; alto_m: number; intervalo: number; escala_geologia: string; rumbos: number;
+  texturas: { satelite?: string; geologia?: string; estructuras?: string; curvas?: string };
+  avisos: string[]; fuente: string;
+}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, lazy, Suspense } from "react";
 import Mapa, {
   CAPAS, CAPAS_SATELITE, COLOR_CLASE, GEO_OPACIDAD, urlSatelite, type IdCapa, type MapaHandle, type MarcaCelda,
 } from "./Mapa";
@@ -56,6 +56,9 @@ import {
   tieneTierra, vecina, type Celda, type Rumbo, type Ubicacion,
 } from "./geo";
 import { guardarArchivo, informePendiente, recordarInforme, tomarInforme } from "./guardar";
+
+// visor 3D de la concesión (three.js): se carga solo al abrirlo
+const Visor3D = lazy(() => import("./Visor3D"));
 
 type Fase = "inicio" | "area" | "buscando" | "resultado";
 type Pestana = "afloramientos" | "sentinel" | "biblio";
@@ -1476,6 +1479,7 @@ export default function App() {
   // MARCAR PUNTO (18/12/2026, pedido del usuario: «un botón para señalar el punto y que genere un enlace de Maps
   // para ir directo desde donde estoy, para copiarlo y pegarlo»): el próximo toque/clic en el mapa = el punto.
   const [modoPunto, setModoPunto] = useState(false);
+  const [ver3d, setVer3d] = useState(false);
   // km por carretera y tiempo (18/12/2026, pedido del usuario): de MI ubicación (GPS) al punto y del punto a la planta
   type EstDist = { estado: "cargando" } | { estado: "ok"; d: DistanciaCarretera } | { estado: "error"; texto: string };
   const [distPunto, setDistPunto] = useState<{ clave: string; yo: EstDist; planta: EstDist } | null>(null);
@@ -2908,6 +2912,12 @@ export default function App() {
           irALugar({ nombre: l.nombre, tipo: `Bol. ${l.codigo}, p. ${l.pagina}`, lat: l.lat, lon: l.lon });
           if (window.matchMedia("(max-width: 899px)").matches) setVerBiblio(false);
         }} />}
+      {ver3d && concesion && (
+        <Suspense fallback={<div className="visor3d"><div className="visor3d-msg">Cargando el visor 3D…</div></div>}>
+          <Visor3D concesion={concesion} analisis={obtenerAnalisis} onCerrar={() => setVer3d(false)}
+            geologia={geoConcVigente?.estado === "ok" ? geoConcVigente.datos : undefined} />
+        </Suspense>
+      )}
       {verConc && (
         <PanelConcesion concesion={concesion} actualizando={actConc}
           geo={geoConcVigente} materiaNombre={materiaSel.nombre} onGeologia={calcularGeoConc}
@@ -2919,6 +2929,7 @@ export default function App() {
           }}
           onCsvGeologia={(d) => void guardarArchivo(new Blob([csvGeologia(d)], { type: "text/csv;charset=utf-8" }), `Geologia_${d.codigo}_${d.nombre.replace(/[^\w-]+/g, "_")}.csv`)}
           onQuitar={() => setConcesion(null)}
+          onVer3D={() => { setVer3d(true); if (tactil) setVerConc(false); }}
           onActualizar={() => actualizarConcesion(false)}
           onEncuadrar={() => { if (concesion) encuadrarConcesion(concesion); if (tactil) setVerConc(false); }}
           onIrCelda={(codigo) => {
