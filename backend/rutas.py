@@ -382,3 +382,43 @@ def ruta(lat1: float, lon1: float, lat2: float, lon2: float) -> dict:
             for k in sorted(_cache, key=lambda k: _cache[k][0])[:500]:
                 _cache.pop(k, None)
     return res
+
+
+# ------------------------------------------------------------------ distancia y tiempo (panel del punto)
+_cache_dist: dict[tuple, tuple[float, dict]] = {}
+
+
+def distancia(lat1: float, lon1: float, lat2: float, lon2: float) -> dict:
+    """Km por carretera y tiempo aproximado en auto de (lat1, lon1) a (lat2, lon2) (18/12/2026, pedido del usuario:
+    «de mi ubicación al punto y del punto a la planta, cuántos km por carretera y un tiempo aproximado»).
+    Valhalla (auto) y respaldo OSRM. `km_falta` = tramo en línea recta desde donde termina la vía hasta el punto
+    (no entra en el tiempo). Caché 7 días."""
+    clave = (round(lat1, 4), round(lon1, 4), round(lat2, 4), round(lon2, 4))
+    v = _cache_dist.get(clave)
+    if v and time.time() - v[0] < 7 * 86400:
+        return v[1]
+    recta = km_linea_recta(lat1, lon1, lat2, lon2)
+    try:
+        t = _valhalla_ruta(lat1, lon1, lat2, lon2, "auto")
+        km, seg = float(t["summary"]["length"]), float(t["summary"]["time"])
+        fin = decodificar_polyline(t["legs"][-1]["shape"])[-1]
+        motor = "Valhalla · OpenStreetMap"
+    except Exception:  # noqa: BLE001
+        _pausa()
+        r = _SES.get(f"{OSRM_URL}/route/v1/driving/{lon1:.6f},{lat1:.6f};{lon2:.6f},{lat2:.6f}",
+                     params={"overview": "full", "geometries": "geojson", "steps": "false"}, timeout=30)
+        r.raise_for_status()
+        j = r.json()
+        if j.get("code") != "Ok" or not j.get("routes"):
+            raise RuntimeError(f"No hay ruta por carretera ({j.get('code')}).")
+        rt = j["routes"][0]
+        km, seg = rt["distance"] / 1000, float(rt["duration"])
+        fin = rt["geometry"]["coordinates"][-1]
+        motor = "OSRM · OpenStreetMap"
+    falta = km_linea_recta(fin[1], fin[0], lat2, lon2)
+    res = {"km": round(km, 1), "min": round(seg / 60), "km_recta": round(recta, 1),
+           "km_falta": round(falta, 2) if falta > 0.05 else 0.0, "motor": motor}
+    _cache_dist[clave] = (time.time(), res)
+    if len(_cache_dist) > 3000:
+        _cache_dist.clear()
+    return res

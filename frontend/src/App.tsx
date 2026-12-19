@@ -6,7 +6,7 @@ import {
   api, MATERIALES_RESPALDO,
   type Afloramiento, type Bibliografia, type Concesion, type Curvas, type FilaBarrido, type Formacion, type Ruta, type TipoTramo, type Tonelaje, type HojaFormacion, type Material,
   type ResultadoBusqueda, type ResultadoSentinel, type StatSentinel, API_URL, cambiarServidor,
-  type ConcesionBreve, type ConcesionCerca, type ConcesionElegida, type GeologiaConcesion, type LugarBuscado, lecturasZonas } from "./api";
+  type ConcesionBreve, type ConcesionCerca, type DistanciaCarretera, type ConcesionElegida, type GeologiaConcesion, type LugarBuscado, lecturasZonas } from "./api";
 import { AYUDA_CAPAS, GUIA_PASOS } from "./ayudaCapas";
 import EditorMaterias from "./EditorMaterias";
 import Laminas from "./Laminas";
@@ -364,6 +364,13 @@ function enlaceIr(lat: number, lon: number): string {
 /** Enlace de Google Maps «cómo llegar» de un punto a otro (p. ej. del punto marcado a la planta). */
 function enlaceRuta(lat1: number, lon1: number, lat2: number, lon2: number): string {
   return `https://www.google.com/maps/dir/?api=1&origin=${lat1.toFixed(6)},${lon1.toFixed(6)}&destination=${lat2.toFixed(6)},${lon2.toFixed(6)}&travelmode=driving`;
+}
+
+/** 36 → «36 min» · 153 → «2 h 33 min» */
+function duracion(min: number): string {
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
 }
 
 /** Copia al portapapeles; si la API no está (WebView antiguo), con un textarea temporal. */
@@ -1469,6 +1476,9 @@ export default function App() {
   // MARCAR PUNTO (18/12/2026, pedido del usuario: «un botón para señalar el punto y que genere un enlace de Maps
   // para ir directo desde donde estoy, para copiarlo y pegarlo»): el próximo toque/clic en el mapa = el punto.
   const [modoPunto, setModoPunto] = useState(false);
+  // km por carretera y tiempo (18/12/2026, pedido del usuario): de MI ubicación (GPS) al punto y del punto a la planta
+  type EstDist = { estado: "cargando" } | { estado: "ok"; d: DistanciaCarretera } | { estado: "error"; texto: string };
+  const [distPunto, setDistPunto] = useState<{ clave: string; yo: EstDist; planta: EstDist } | null>(null);
   function marcarPuntoMapa(lat: number, lon: number) {
     setModoPunto(false);
     setVerRuta(false);
@@ -1498,6 +1508,27 @@ export default function App() {
       .catch((e) => { if (vivo) setPuntoConc({ clave, estado: "error", lista: [], error: (e as Error).message }); });
     return () => { vivo = false; };
   }, [punto, puntoKm]);
+  useEffect(() => {
+    if (!punto) { setDistPunto(null); return; }
+    const clave = `${punto.lat.toFixed(6)},${punto.lon.toFixed(6)}`;
+    let vivo = true;
+    const poner = (k: "yo" | "planta", v: EstDist) => { if (vivo) setDistPunto((d) => (d && d.clave === clave ? { ...d, [k]: v } : d)); };
+    setDistPunto({ clave, yo: { estado: "cargando" }, planta: { estado: "cargando" } });
+    api.distancia(punto.lat, punto.lon, fabrica[0], fabrica[1])
+      .then((d) => poner("planta", { estado: "ok", d }))
+      .catch((e) => poner("planta", { estado: "error", texto: (e as Error).message }));
+    const desde = (la: number, lo: number) => api.distancia(la, lo, punto.lat, punto.lon)
+      .then((d) => poner("yo", { estado: "ok", d }))
+      .catch((e) => poner("yo", { estado: "error", texto: (e as Error).message }));
+    if (!navigator.geolocation) poner("yo", { estado: "error", texto: "el dispositivo no da la ubicación" });
+    else navigator.geolocation.getCurrentPosition(
+      (p) => { setUbicacion([p.coords.latitude, p.coords.longitude]); void desde(p.coords.latitude, p.coords.longitude); },
+      () => { if (ubicacion) void desde(ubicacion[0], ubicacion[1]); else poner("yo", { estado: "error", texto: "activa el GPS / permite la ubicación" }); },
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 120000 },
+    );
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [punto]);
 
   function irALugar(l: LugarBuscado) {
     setSugerir(false);
@@ -3164,9 +3195,13 @@ export default function App() {
         const irAqui = enlaceIr(punto.lat, punto.lon);
         const aPlanta = enlaceRuta(punto.lat, punto.lon, fabrica[0], fabrica[1]);
         const copiar = (t: string, que: string) => void copiarTexto(t).then((ok) => setAviso(ok ? `${que} copiado.` : "No se pudo copiar: mantén presionado el texto y cópialo."));
-        const fila = (eti: string, valor: string, que: string, abrir?: string) => (
+        const textoDist = (e?: EstDist) => !e || e.estado === "cargando" ? "calculando km por carretera…"
+          : e.estado === "error" ? `sin dato (${e.texto})`
+          : `${e.d.km.toLocaleString("es-PE")} km por carretera · ≈ ${duracion(e.d.min)}${e.d.km_falta >= 0.2 ? ` + ${e.d.km_falta.toLocaleString("es-PE")} km sin vía` : ""}`;
+        const fila = (eti: string, valor: string, que: string, abrir?: string, dist?: EstDist) => (
           <div className="fila-copia">
             <span className="eti">{eti}</span>
+            {abrir && <span className={`dist-punto ${dist?.estado === "ok" ? "ok" : ""}`}>{textoDist(dist)}</span>}
             <input readOnly value={valor} onFocus={(e) => e.currentTarget.select()} aria-label={eti} />
             {abrir && <a href={abrir} target="_blank" rel="noopener noreferrer" title="Abrir en Google Maps"><MapPin size={14} /></a>}
             <button onClick={() => copiar(valor, que)}>Copiar</button>
@@ -3177,11 +3212,11 @@ export default function App() {
             <button className="cerrar" onClick={() => { setPunto(null); mapaRef.current?.marcarLugar(null); }} aria-label="Quitar el punto">×</button>
             <b className="tit"><MapPin size={15} /> Punto</b>
             <div className="copias-punto">
-              {fila("Mi ubicación → punto", irAqui, "Enlace", irAqui)}
-              {fila("Punto → planta", aPlanta, "Enlace", aPlanta)}
+              {fila("Mi ubicación → punto", irAqui, "Enlace", irAqui, distPunto?.yo)}
+              {fila("Punto → planta", aPlanta, "Enlace", aPlanta, distPunto?.planta)}
               {fila("Latitud, longitud", latlon, "Coordenada")}
               {fila(`UTM WGS84 (zona ${u.zona} S)`, utmTxt, "UTM")}
-              <button className="copiar-todo" onClick={() => copiar(`Ir al punto: ${irAqui}\nDel punto a la planta: ${aPlanta}\nLat, lon: ${latlon}\nUTM WGS84: ${utmTxt}`, "Todo")}>Copiar todo</button>
+              <button className="copiar-todo" onClick={() => copiar(`Ir al punto: ${irAqui}${distPunto?.yo.estado === "ok" ? ` (${textoDist(distPunto.yo)})` : ""}\nDel punto a la planta: ${aPlanta}${distPunto?.planta.estado === "ok" ? ` (${textoDist(distPunto.planta)})` : ""}\nLat, lon: ${latlon}\nUTM WGS84: ${utmTxt}`, "Todo")}>Copiar todo</button>
             </div>
             <div className="coord-punto">
               <span><span className="eti">Cuadrícula</span> <button className="enlace mono" onClick={() => { if (tieneTierra(c)) setCeldaSel(c); mapaRef.current?.irAPunto(punto.lat, punto.lon, 14); }}>{c.codigo}</button>

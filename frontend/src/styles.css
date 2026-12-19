@@ -1526,3 +1526,5 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .simbolo-estructural svg { display: block; overflow: visible; }
 .simbolo-estructural .buz { position: absolute; transform: translate(-50%, -50%); font: 700 13px var(--mono, monospace);
   color: #111; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff; pointer-events: none; white-space: nowrap; }
+.dist-punto { grid-column: 1 / -1; font: 600 12px var(--mono, monospace); color: var(--suave, #94a3b8); margin-top: -2px; }
+.dist-punto.ok { color: #86efac; }

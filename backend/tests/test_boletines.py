@@ -205,3 +205,10 @@ def test_estructuras_rumbo_buzamiento():
     import main
     r = TestClient(main.app).get("/estructuras?sur=-8&oeste=-79&norte=-6&este=-77")
     assert r.status_code == 422
+
+
+def test_distancia_fuera_del_peru():
+    """GET /distancia (km por carretera y minutos del panel del punto): fuera del Perú → 422 sin llamar al ruteador."""
+    from fastapi.testclient import TestClient
+    import main
+    assert TestClient(main.app).get("/distancia?lat1=40&lon1=-3&lat2=-13&lon2=-76").status_code == 422

@@ -967,6 +967,18 @@ def ruta(lat1: float, lon1: float, lat2: float, lon2: float):
         raise HTTPException(status_code=502, detail=f"El servicio de rutas no respondió ({type(e).__name__}).") from e
 
 
+@app.get("/distancia")
+def distancia_carretera(lat1: float, lon1: float, lat2: float, lon2: float):
+    """Km por carretera y minutos aproximados en auto entre dos puntos del Perú (panel del punto)."""
+    for lat, lon in ((lat1, lon1), (lat2, lon2)):
+        if not (-19 < lat < 1 and -82 < lon < -68):
+            raise HTTPException(status_code=422, detail="Punto fuera del Perú.")
+    try:
+        return rutas.distancia(lat1, lon1, lat2, lon2)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"El servicio de rutas no respondió ({type(e).__name__}).") from e
+
+
 @app.get("/lugares")
 def lugares_buscar(q: str, lat: float | None = None, lon: float | None = None):
     """Ciudades, pueblos, caseríos, capitales, lagunas, nevados (y en la laptop cerros, quebradas…) por nombre."""

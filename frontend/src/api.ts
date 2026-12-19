@@ -503,6 +503,8 @@ export const api = {
   estructuras: (sur: number, oeste: number, norte: number, este: number) =>
     pedir<{ puntos: PuntoEstructural[]; total: number; incompleto: boolean; fuente: string }>(
       `/estructuras?sur=${sur.toFixed(4)}&oeste=${oeste.toFixed(4)}&norte=${norte.toFixed(4)}&este=${este.toFixed(4)}`, undefined, 60000),
+  distancia: (lat1: number, lon1: number, lat2: number, lon2: number) =>
+    pedir<DistanciaCarretera>(`/distancia?lat1=${lat1.toFixed(6)}&lon1=${lon1.toFixed(6)}&lat2=${lat2.toFixed(6)}&lon2=${lon2.toFixed(6)}`, undefined, 60000),
   concesionesCerca: (lat: number, lon: number, km = 2) =>
     pedir<{ celda: string | null; km: number; total: number; concesiones: ConcesionCerca[] }>(`/concesiones/cerca?lat=${lat}&lon=${lon}&km=${km}`, undefined, 60000),
   concesionManual: (d: { nombre: string; codigo: string; zona: number; datum: string; vertices: number[][] }) =>
@@ -626,3 +628,6 @@ export interface PuntoEstructural {
   tipo: "estrato" | "horizontal" | "vertical" | "invertido" | "foto" | "foliacion" | "diaclasa" | "falla" | "otro";
   nombre: string; unidad: string;
 }
+
+/** GET /distancia: km por carretera y minutos aproximados en auto (Valhalla / OSRM). */
+export interface DistanciaCarretera { km: number; min: number; km_recta: number; km_falta: number; motor: string }
