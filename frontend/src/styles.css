@@ -1567,3 +1567,4 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .lista-vias li small { display: block; color: var(--suave, #94a3b8); font-size: 11px; }
 .lista-vias li.mas-cerca b { color: #facc15; }
 .lista-vias a { color: var(--acento, #5aa9e6); display: grid; place-items: center; }
+.acc-c100 .enlace.fuerte { color: #facc15; font-weight: 600; }

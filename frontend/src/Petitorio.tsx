@@ -105,9 +105,11 @@ export function usePetitorio() {
 }
 export type EstadoPetitorio = ReturnType<typeof usePetitorio>;
 
-export default function PanelPetitorio({ st, onCerrar, onVerCatastro, onVigilar, vigilado }: {
+export default function PanelPetitorio({ st, onCerrar, onVerCatastro, onVigilar, vigilado, onComoConcesion }: {
   st: EstadoPetitorio; onCerrar: () => void; onVerCatastro: () => void;
   onVigilar?: (nombre: string, anillo: number[][]) => void; vigilado?: boolean;
+  /** usar el petitorio como una concesión: borde, geología, análisis solo de él, visor 3D y láminas (19/12/2026) */
+  onComoConcesion?: (e: Expediente) => void;
 }) {
   const { expedientes, activo, setActivoId, eligiendo, setEligiendo, cambiar, nuevo, setExpedientes } = st;
   const [pestana, setPestana] = useState<"pasos" | "cuadriculas">("pasos");
@@ -248,6 +250,10 @@ export default function PanelPetitorio({ st, onCerrar, onVerCatastro, onVigilar,
                     onClick={() => onVigilar(activo!.nombre, vert.map((v) => { const [la, lo] = utmAGeo(v.este, v.norte, zona!); return [lo, la]; }))}>
                     {vigilado ? "✓ Vigilado" : "Vigilar estas cuadrículas"}
                   </button>
+                )}
+                {onComoConcesion && (
+                  <button className="primario" title="Lo trata como una concesión: geología, análisis solo de él, visor 3D, láminas e informe"
+                    onClick={() => onComoConcesion(activo!)}>Analizar como concesión (3D)</button>
                 )}
               </div>
             </>

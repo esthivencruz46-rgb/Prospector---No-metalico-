@@ -52,7 +52,7 @@ const migracionClases: Promise<void> = (() => {
   });
 })();
 import {
-  FABRICA_INICIAL, celda25, celdaComoPoligono, celdaEn, celdasEnVista, distanciaKm, formatoKm, gms, hoja50, parsearUbicacion, utm, parsearCoordenadas, puntoYPoligono, type PuntoEscrito, cuadricula100En, claveC100, type Cuadricula100,
+  FABRICA_INICIAL, celda25, celdaComoPoligono, celdaEn, celdasEnVista, distanciaKm, formatoKm, gms, hoja50, parsearUbicacion, utm, parsearCoordenadas, puntoYPoligono, type PuntoEscrito, cuadricula100En, claveC100, type Cuadricula100, validarPetitorio, verticesPetitorio,
   tieneTierra, vecina, type Celda, type Rumbo, type Ubicacion,
 } from "./geo";
 import { guardarArchivo, informePendiente, recordarInforme, tomarInforme } from "./guardar";
@@ -1802,6 +1802,41 @@ export default function App() {
     if (!mio.length) return null;
     return { zona: misC100[0].zona, celdas: [], propuestas: mio, minHa: c100Min, base: c100Base, url: "", bbox: [] } as ResultadoC100;
   }, [c100, miPet, c100Auto, misC100, c100Min, c100Base]);
+  /** MI PETITORIO COMO CONCESIÓN (19/12/2026, pedido del usuario: «una vez que tengo mi petitorio en un área libre,
+   *  que se guarde y actúe como una concesión: analizar solo esa área y ver su mapa 3D»): los vértices UTM de las
+   *  cuadrículas de 100 ha van a /concesiones/manual (como una concesión ingresada por coordenadas) y la concesión
+   *  queda elegida: borde, geología con %, «Analizar la concesión», visor 3D, láminas e informe. */
+  async function petitorioComoConcesion(cs: Cuadricula100[], nombre: string, codigo: string) {
+    const v = validarPetitorio(cs);
+    if (!v.ok) { setAviso(`El petitorio no es válido: ${v.errores[0] ?? ""}`); return; }
+    const vert = verticesPetitorio(cs);
+    try {
+      const c0 = await api.concesionManual({ nombre, codigo, zona: cs[0].zona, datum: "WGS84", vertices: vert.map((x) => [x.este, x.norte]) });
+      const c: ConcesionElegida = { ...c0, estado: "mi petitorio (simulado)", sustancia: "no metálica",
+        fuente: `Mi petitorio: ${cs.length} cuadrícula${cs.length === 1 ? "" : "s"} de 100 ha (UTM WGS84 zona ${cs[0].zona} S)` };
+      setConcesion(c);
+      encuadrarConcesion(c);
+      setVerConc(true);
+      setVerPetitorio(false);
+      setAviso(`${nombre} (${c.ha_poligono} ha) quedó como concesión: «Analizar la concesión» o «Ver en 3D».`);
+    } catch (e) {
+      setAviso(`No se pudo usar el petitorio como concesión: ${(e as Error).message}`);
+    }
+  }
+  /** guarda «Mi petitorio» de la cuadrícula como expediente (si aún no lo está) y lo usa como concesión */
+  function guardarYAnalizarMiPetitorio() {
+    if (!celdaArea || !misC100.length) return;
+    const clave = (cs: Cuadricula100[]) => cs.map((c) => claveC100(c)).sort().join(",");
+    const k = clave(misC100);
+    let e = pet.expedientes.find((x) => clave(x.cuadriculas) === k);
+    if (!e) {
+      e = { id: Math.random().toString(36).slice(2, 10), nombre: `Mi petitorio ${celdaArea.codigo}`, creado: new Date().toISOString(),
+        sustancia: "no metálica", regimen: "general", cuadriculas: misC100.map((c) => ({ zona: c.zona, e: c.e, n: c.n })), pasos: {}, historial: [] };
+      const nuevo = e;
+      pet.setExpedientes((xs) => [nuevo, ...xs]);
+    }
+    void petitorioComoConcesion(e.cuadriculas, e.nombre, `PET-${celdaArea.codigo}`);
+  }
   function llevarAPetitorio(k: number) {
     const x = c100Final?.propuestas[k];
     if (!x || !celdaArea) return;
@@ -2349,6 +2384,9 @@ export default function App() {
             {miPet.errores.filter(() => misC100.length > 0).slice(0, 1).map((x) => <small key={x} className="error-mp">{x}</small>)}</span>
           {misC100.length > 0 && <button onClick={() => setMiC100((m) => { const r = { ...m }; delete r[celdaArea.codigo]; return r; })}>Borrar</button>}
           <button className="primario" onClick={() => { setEligiendoC100(false); setHoja("media"); setTimeout(() => document.getElementById("bloque-c100")?.scrollIntoView({ block: "center" }), 250); }}>Listo</button>
+          {misC100.length > 0 && !miPet.errores.length && (
+            <button title="Guardarlo y analizarlo como una concesión (geología, Sentinel-2, 3D, láminas)"
+              onClick={() => { setEligiendoC100(false); guardarYAnalizarMiPetitorio(); }}>Como concesión</button>)}
         </div>
       )}
       {(!enLinea || (!conexion.geocatmin && !!fechaGeoLocal)) && (
@@ -3012,7 +3050,9 @@ export default function App() {
         <PanelPetitorio st={pet} onCerrar={() => { setVerPetitorio(false); pet.setEligiendo(false); }}
           vigilado={pet.activo ? vig.vigila(`p:${pet.activo.id}`) : false}
           onVigilar={(nombre, anillo) => { if (pet.activo) vig.agregar({ id: `p:${pet.activo.id}`, tipo: "petitorio", nombre, anillo, propio: true }); }}
-          onVerCatastro={() => setCapas((c) => ({ ...c, catastro: true, areas_libres: true, restringidas: true }))} />
+          onVerCatastro={() => setCapas((c) => ({ ...c, catastro: true, areas_libres: true, restringidas: true }))}
+          onComoConcesion={(e) => e.cuadriculas.length && void petitorioComoConcesion(e.cuadriculas, e.nombre,
+            `PET-${e.id}`)} />
       )}
 
       {verMaterias && (
@@ -3969,6 +4009,8 @@ export default function App() {
                                     {miPet.errores.map((x) => <small key={x} className="error-mp">✗ {x}</small>)}</span>
                                   <span className="acc-c100">
                                     {miPet.pet?.vertices.length ? <button className="enlace" onClick={() => llevarAPetitorio(0)}>Llevar al petitorio</button> : null}
+                                    {!miPet.errores.length && <button className="enlace fuerte" title="Lo guarda como expediente y lo trata como una concesión: geología, análisis solo de él, visor 3D, láminas"
+                                      onClick={guardarYAnalizarMiPetitorio}>Guardar y analizar como concesión</button>}
                                     <button className="enlace" onClick={() => celdaArea && setMiC100((m) => { const r = { ...m }; delete r[celdaArea.codigo]; return r; })}>Borrar</button>
                                   </span>
                                 </div>
