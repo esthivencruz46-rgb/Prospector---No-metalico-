@@ -26,7 +26,7 @@ import PanelConcesion, { CLAVE_CONCESION, colorUnidad, concesionGuardada, csvGeo
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
-  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3 } from "lucide-react";
+  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera } from "lucide-react";
 import { componerPrioridadSilice, mascaraZonas, type PrioridadLibre } from "./prioridadLibre";
 import {
   borrarAdjunto, borrarAnalisis, borrarTodosLosAnalisis, codigosConAnalisis, elegirRaiz, escritorApp, escritorLaptop,
@@ -396,6 +396,15 @@ async function copiarTexto(t: string): Promise<boolean> {
   } catch { return false; }
 }
 
+/** íconos de las sugerencias del buscador (antes emojis) → [ícono, tono] */
+const ICONO_SUG: Record<string, [ReactNode, string]> = {
+  "📍": [<Crosshair size={16} />, "t-azul"],
+  "🪨": [<Mountain size={16} />, "t-cobre"],
+  "🔎": [<Search size={16} />, "t-gris"],
+  "📌": [<MapPinned size={16} />, "t-verde"],
+  "⛏": [<Pickaxe size={16} />, "t-cian"],
+};
+
 export default function App() {
   const mapaRef = useRef<MapaHandle>(null);
   const [materiales, setMateriales] = useState<Material[]>(MATERIALES_RESPALDO);
@@ -529,9 +538,9 @@ export default function App() {
               <b>¿Qué extrae?</b>
               <small>INGEMMET solo registra «no metálica», no el mineral. Indicios:</small>
               {k.material_probable
-                ? <span>🔎 Probable: <b>{k.material_probable.material}</b> <small>(por {k.material_probable.fuente}: «{k.material_probable.texto}»)</small></span>
+                ? <span><Search size={12} /> Probable: <b>{k.material_probable.material}</b> <small>(por {k.material_probable.fuente}: «{k.material_probable.texto}»)</small></span>
                 : <span><small>Sin pista en el nombre, titular ni proyectos.</small></span>}
-              {k.indicio_silice && <span>{k.indicio_silice.nivel === "alto" ? "🟢" : "🟡"} {k.indicio_silice.texto}</span>}
+              {k.indicio_silice && <span><i className={`punto-nivel ${k.indicio_silice.nivel}`} /> {k.indicio_silice.texto}</span>}
               {!!k.sobre_zonas?.length && (
                 <small>Geología debajo: {k.sobre_zonas.map((z) => `${z.clase} ${z.unidad} (${z.pct} %)`).join(" · ")}</small>
               )}
@@ -542,7 +551,7 @@ export default function App() {
           )}
           {k.indicio_pago && (
             <div className={`indicio ${k.indicio_pago.nivel}`}>
-              {k.indicio_pago.nivel === "alerta" ? "⚠ " : k.indicio_pago.nivel === "ok" ? "✓ " : ""}<b>¿Al día con el pago?</b> {k.indicio_pago.texto}
+              {k.indicio_pago.nivel === "alerta" ? <TriangleAlert size={12} /> : k.indicio_pago.nivel === "ok" ? <Check size={12} /> : null} <b>¿Al día con el pago?</b> {k.indicio_pago.texto}
             </div>
           )}
           {!!k.alertas?.length && <ul className="alertas-con">{k.alertas.map((x) => <li key={x}>{x}</li>)}</ul>}
@@ -693,7 +702,7 @@ export default function App() {
       const k = carpetasRef.current.find((x) => x.id === carpetaId);
       if (k) await adjuntar(k, c.codigo, [archivo]);
       setOfertaMapa(null);
-      setAviso(`Mapa geológico ${escala === "50K" ? "1:50 000" : "1:100 000"} de ${c.codigo} guardado en la carpeta (📎 adjuntos).`);
+      setAviso(`Mapa geológico ${escala === "50K" ? "1:50 000" : "1:100 000"} de ${c.codigo} guardado en la carpeta (adjuntos).`);
     } catch (e) {
       setError(`No se pudo armar el mapa geológico: ${(e as Error).message}`);
     } finally {
@@ -934,7 +943,7 @@ export default function App() {
         <div key={a.id} className="adj" role="button" tabIndex={0} title={`${a.nombre} · ${pesoLegible(a.tamano)}`}
           onClick={() => abrirAdjunto(k, codigo, a)}>
           {a.miniatura ? <img src={a.miniatura} alt="" />
-            : <span className="icono-adj">{a.tipo === "application/pdf" ? "📄" : a.tipo.startsWith("image/") ? "🖼" : "📎"}</span>}
+            : <span className="icono-adj">{a.tipo === "application/pdf" ? <FileText size={15} /> : a.tipo.startsWith("image/") ? <IconoImagen size={15} /> : <Paperclip size={15} />}</span>}
           <small>{a.nombre}</small>
           <button className="quitar" title="Quitar" onClick={(e) => { e.stopPropagation(); quitarAdjunto(k, codigo, a); }}>×</button>
         </div>
@@ -943,7 +952,7 @@ export default function App() {
         <input type="file" multiple hidden
           accept="image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.kml,.kmz"
           onChange={(e) => { adjuntar(k, codigo, e.target.files); e.target.value = ""; }} />
-        <span className="icono-adj">{subiendo === `${k.id}/${codigo ?? ""}` ? "⏳" : "📎"}</span>
+        <span className="icono-adj">{subiendo === `${k.id}/${codigo ?? ""}` ? <Hourglass size={15} /> : <Paperclip size={15} />}</span>
         <small>Adjuntar foto o PDF</small>
       </label>
     </div>
@@ -2565,11 +2574,11 @@ export default function App() {
         return (
           <div className="fondo-modal" onClick={() => !generandoMapa && setOfertaMapa(null)}>
             <div className="modal" onClick={(e) => e.stopPropagation()}>
-              <div className="titulo">🗺 ¿Guardar también el mapa geológico? <button disabled={generandoMapa} onClick={() => setOfertaMapa(null)}>×</button></div>
+              <div className="titulo"><span className="tit-ico"><IconoMapa size={16} /> ¿Guardar también el mapa geológico?</span> <button disabled={generandoMapa} onClick={() => setOfertaMapa(null)}>×</button></div>
               <p className="nota">
                 Arma una lámina (imagen PNG) de <b>{ofertaMapa.celda.codigo}</b> con la geología de INGEMMET, su leyenda
                 (unidades presentes, ordenadas por área), áreas protegidas, escala, norte y coordenadas, y la guarda en
-                {carpeta ? <> «<b>{carpeta.nombre}</b>»</> : " la carpeta"} (📎 adjuntos{disp.estado === "listo" ? " y en tu dispositivo" : ""}).
+                {carpeta ? <> «<b>{carpeta.nombre}</b>»</> : " la carpeta"} (adjuntos{disp.estado === "listo" ? " y en tu dispositivo" : ""}).
               </p>
               <div className="botones-celda">
                 {(["50K", "100K"] as const).map((e) => (
@@ -2580,8 +2589,8 @@ export default function App() {
                 ))}
                 <button disabled={generandoMapa} onClick={() => setOfertaMapa(null)}>Ahora no</button>
               </div>
-              {generandoMapa && <p className="nota">⏳ Pidiendo la geología a GEOCATMIN y armando la lámina (10–30 s)…</p>}
-              <small className="explica">También puedes hacerlo después desde 📚 → ★ Carpetas → «🗺 Mapa geológico».</small>
+              {generandoMapa && <p className="nota"><Hourglass size={13} /> Pidiendo la geología a GEOCATMIN y armando la lámina (10–30 s)…</p>}
+              <small className="explica">También puedes hacerlo después desde Carpetas ★ → «Mapa geológico».</small>
             </div>
           </div>
         );
@@ -2591,7 +2600,7 @@ export default function App() {
       {verGuia && (
         <div className="fondo-modal" onClick={() => setVerGuia(false)}>
           <div className="modal guia-capas" onClick={(e) => e.stopPropagation()}>
-            <div className="titulo">📖 Para qué sirve cada capa <button onClick={() => setVerGuia(false)}>×</button></div>
+            <div className="titulo"><span className="tit-ico"><BookOpen size={16} /> Para qué sirve cada capa</span> <button onClick={() => setVerGuia(false)}>×</button></div>
             <p className="nota">
               Ordenadas según el trabajo de prospección. <b>Geología</b> = lo que dibujó INGEMMET (qué roca hay).
               <b>Satélite</b> = lo que se ve desde el espacio (vegetación, suelo desnudo, hierro y arcillas).
@@ -2689,7 +2698,7 @@ export default function App() {
                 <div className={`dispositivo ${disp.estado}`}>
                   {plat === "ninguna" ? (
                     <>
-                      <b>📁 Carpetas en este dispositivo: no disponible aquí</b>
+                      <b><Folder size={14} /> Carpetas en este dispositivo: no disponible aquí</b>
                       <small>
                         Este navegador no permite crear carpetas. En el <b>celular</b>, instala la app (APK) y se crearán en
                         Documentos/Prospector RMI. En la <b>laptop</b>, abre la app con Chrome o Edge.
@@ -2698,7 +2707,7 @@ export default function App() {
                     </>
                   ) : disp.estado === "listo" ? (
                     <>
-                      <b>✅ Guardando también en: {disp.donde}</b>
+                      <b><CircleCheck size={14} /> Guardando también en: {disp.donde}</b>
                       <small>
                         Cada carpeta de la app es una carpeta real con «Resumen (Excel).csv», «carpeta.json» y una subcarpeta por
                         cuadrícula (ficha.txt + imágenes satelitales). Se actualiza sola. Puedes poner tus fotos de campo
@@ -2715,19 +2724,19 @@ export default function App() {
                     </>
                   ) : disp.estado === "pedir" ? (
                     <>
-                      <b>📁 Falta tu permiso para seguir guardando en «{disp.donde}»</b>
+                      <b><Folder size={14} /> Falta tu permiso para seguir guardando en «{disp.donde}»</b>
                       <small>Por seguridad, el navegador lo pide de nuevo cada vez que abres la app. {disp.msg ?? ""}</small>
                       <button className="primario" onClick={() => conectarLaptop()}>Dar permiso y guardar</button>
                     </>
                   ) : disp.estado === "error" ? (
                     <>
-                      <b>⚠ No se pudo guardar en el dispositivo</b>
+                      <b><TriangleAlert size={14} /> No se pudo guardar en el dispositivo</b>
                       <small>{disp.msg}</small>
                       {plat === "laptop" && <button onClick={() => conectarLaptop(true)}>Elegir otra ubicación</button>}
                     </>
                   ) : plat === "laptop" ? (
                     <>
-                      <b>📁 Crear las carpetas también en esta laptop</b>
+                      <b><Folder size={14} /> Crear las carpetas también en esta laptop</b>
                       <small>
                         Elige dónde (por ejemplo <b>Documentos</b>): se creará la carpeta «Prospector RMI» y dentro, una carpeta
                         por cada carpeta de la app, que se actualiza sola.
@@ -2752,14 +2761,14 @@ export default function App() {
                   return (
                     <div key={k.id} className={`carpeta ${abierta ? "abierta" : ""}`}>
                       <div className="cab" onClick={() => setCarpetaAbierta(abierta ? null : k.id)}>
-                        <span className="icono">{abierta ? "📂" : "📁"}</span>
+                        <span className="icono">{abierta ? <FolderOpen size={17} /> : <Folder size={17} />}</span>
                         <div className="cuerpo">
                           <b>{k.nombre}</b>
                           <div className="meta">
                             {k.celdas.length} cuadrícula(s) · {zonas.filter((z) => z.clase === "A").length} zonas A · {zonas.filter((z) => z.clase === "B").length} zonas B
                             {(() => {
                               const n = (k.adjuntos?.length ?? 0) + k.celdas.reduce((s, g) => s + (g.adjuntos?.length ?? 0), 0);
-                              return n ? ` · 📎 ${n}` : "";
+                              return n ? ` · ${n} adjunto${n === 1 ? "" : "s"}` : "";
                             })()}
                           </div>
                         </div>
@@ -2771,10 +2780,10 @@ export default function App() {
                               ⬇ Descargar Excel
                             </button>
                             <button onClick={() => { const n = prompt("Nuevo nombre de la carpeta:", k.nombre); if (n) renombrarCarpeta(k.id, n); }}>✎ Renombrar</button>
-                            <button onClick={() => { if (confirm(`¿Borrar la carpeta «${k.nombre}»? (las cuadrículas no se borran del mapa)`)) borrarCarpeta(k.id); }}>🗑 Borrar</button>
+                            <button onClick={() => { if (confirm(`¿Borrar la carpeta «${k.nombre}»? (las cuadrículas no se borran del mapa)`)) borrarCarpeta(k.id); }}><Trash2 size={13} /> Borrar</button>
                           </div>
                           <div className="generales">
-                            <small>📂 Documentos generales de la carpeta (boletines, informes, contratos…)</small>
+                            <small><FolderOpen size={13} /> Documentos generales de la carpeta (boletines, informes, contratos…)</small>
                             {listaAdjuntos(k, null, k.adjuntos)}
                           </div>
                           {!k.celdas.length && <p className="vacio">Vacía. Toca una cuadrícula del mapa → «★ Guardar en carpeta».</p>}
@@ -2813,7 +2822,7 @@ export default function App() {
                                 )}
                                 {g.biblio && g.biblio.boletines.length > 0 && (
                                   <div className="meta">
-                                    📘 {g.biblio.boletines.slice(0, 2).map((b, i) => (
+                                    <BookMarked size={13} /> {g.biblio.boletines.slice(0, 2).map((b, i) => (
                                       <a key={i} href={b.url} target="_blank" rel="noopener noreferrer">{b.cita}</a>
                                     )).reduce<ReactNode[]>((acc, el, i) => (i ? [...acc, " · ", el] : [el]), [])}
                                     {g.biblio.memorias.length ? ` · ${g.biblio.memorias.length} memoria(s)` : ""}
@@ -2825,7 +2834,7 @@ export default function App() {
                                     onClick={() => { if (c) { setVerCatalogo(false); analizarCelda(c, d ? !!d.sentinel : modoS2); } }}>
                                     {d ? "Abrir" : "Analizar"}
                                   </button>
-                                  <button disabled={!c} onClick={() => c && setOfertaMapa({ carpetaId: k.id, celda: c })}>🗺 Mapa geológico</button>
+                                  <button disabled={!c} onClick={() => c && setOfertaMapa({ carpetaId: k.id, celda: c })}><IconoMapa size={13} /> Mapa geológico</button>
                                   <button onClick={() => quitarDeCarpeta(k.id, g.codigo)}>Quitar</button>
                                 </div>
                               </div>
@@ -2842,18 +2851,18 @@ export default function App() {
               <>
                 <p className="nota">
                   Cuadrículas que ya analizaste, de la mejor a la peor: más hectáreas de Prioridad libre (verde), luego más zonas A y B.
-                  En el mapa quedan marcadas con ✓. Las que dicen <b>💾 guardado</b> se abren al instante y sin gastar créditos,
+                  En el mapa quedan marcadas con ✓. Las que dicen <b>guardado</b> se abren al instante y sin gastar créditos,
                   aunque cierres la app.
                 </p>
                 {guardados.size > 0 && (
                   <div className="guardado-s2">
-                    <span>💾 {guardados.size} análisis guardado(s) en este dispositivo{espacioMB != null ? ` · la app usa ~${espacioMB} MB` : ""}.</span>
+                    <span><HardDrive size={13} /> {guardados.size} análisis guardado(s) en este dispositivo{espacioMB != null ? ` · la app usa ~${espacioMB} MB` : ""}.</span>
                     <div className="botones-celda">
                       <button onClick={() => {
                         if (confirm(`¿Borrar los ${guardados.size} análisis guardados (imágenes satelitales incluidas)? El historial y las carpetas se conservan.`)) {
                           [...guardados].forEach((c) => { olvidarAnalisis(c); });
                         }
-                      }}>🗑 Borrar todos los análisis guardados</button>
+                      }}><Trash2 size={13} /> Borrar todos los análisis guardados</button>
                     </div>
                   </div>
                 )}
@@ -2870,12 +2879,12 @@ export default function App() {
                           <b>{h.codigo}</b> <small>{etiquetaResumen(h)}</small>
                           {c && <span className="km">{formatoKm(km((c.norte + c.sur) / 2, (c.oeste + c.este) / 2))}</span>}
                           <div className="meta">
-                            {h.haLibre != null ? `⭐ ${Math.round(h.haLibre).toLocaleString("es-PE")} ha libres · ${Math.round(h.haNeg ?? 0).toLocaleString("es-PE")} ha en concesión` : "Prioridad libre: abre la cuadrícula para calcularla"}
+                            {h.haLibre != null ? `★ ${Math.round(h.haLibre).toLocaleString("es-PE")} ha libres · ${Math.round(h.haNeg ?? 0).toLocaleString("es-PE")} ha en concesión` : "Prioridad libre: abre la cuadrícula para calcularla"}
                             {h.sentinel ? " · con Sentinel-2" : " · sin Sentinel-2 (sin descontar hierro ni arcilla)"}
                           </div>
                           {guardados.has(h.codigo) && (
                             <div className="meta">
-                              <span className="chip-dato ok">💾 guardado</span>{" "}
+                              <span className="chip-dato ok"><HardDrive size={11} /> guardado</span>{" "}
                               <button className="enlace" onClick={(e) => {
                                 e.stopPropagation();
                                 if (confirm(`¿Borrar el análisis guardado de ${h.codigo}?`)) olvidarAnalisis(h.codigo);
@@ -3130,14 +3139,35 @@ export default function App() {
       {/* ---------- buscador ---------- */}
       <div className={sugerir ? "buscador abierto" : "buscador"}>
         <div className="marca" title="Prospector RMI · exploración de rocas y minerales industriales">
-          <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-            <rect x="1" y="1" width="30" height="30" rx="7" fill="#1e293b" stroke="#334155" />
-            <path d="M5 21 L11 13 L15 18 L20 9 L27 21 Z" fill="#c08a4a" />
-            <path d="M5 21 L27 21 L27 24 L5 24 Z" fill="#8a5a2b" />
-            <path d="M5 24 L27 24 L27 27 L5 27 Z" fill="#5b3b1d" />
-            <circle cx="20" cy="9" r="2" fill="#e9d5b3" />
+          <svg className="logo" viewBox="0 0 40 40" width="36" height="36" aria-hidden="true">
+            <defs>
+              <linearGradient id="lg-fondo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#1d2c40" /><stop offset="1" stopColor="#0a121c" /></linearGradient>
+              <linearGradient id="lg-borde" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f3c98f" /><stop offset=".5" stopColor="#a8692f" /><stop offset="1" stopColor="#f3c98f" /></linearGradient>
+              <linearGradient id="lg-cara1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f4fbff" /><stop offset="1" stopColor="#9fd3ff" /></linearGradient>
+              <linearGradient id="lg-cara2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#bfe3ff" /><stop offset="1" stopColor="#4f9be8" /></linearGradient>
+              <linearGradient id="lg-cara3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7fbdf2" /><stop offset="1" stopColor="#2d6fc0" /></linearGradient>
+              <clipPath id="lg-rec"><rect x="1.5" y="1.5" width="37" height="37" rx="10" /></clipPath>
+            </defs>
+            <rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="url(#lg-fondo)" />
+            <g clipPath="url(#lg-rec)">
+              <path d="M0 29 C8 26.5 14 30 21 28 S33 25.5 40 27.5 L40 40 L0 40 Z" fill="#7a4b22" />
+              <path d="M0 32.5 C9 30 15 33.5 22 31.5 S34 29.5 40 31 L40 40 L0 40 Z" fill="#a8692f" />
+              <path d="M0 36 C8 34 16 37 23 35.2 S34 33.5 40 34.8 L40 40 L0 40 Z" fill="#d9a066" />
+            </g>
+            <path d="M9 17 L12 14 L14 16.5 L14 27.5 L11 29.5 L8.2 27.5 L8.2 18.5 Z" fill="url(#lg-cara3)" opacity=".85" />
+            <path d="M9 17 L12 14 L11.6 18 L8.2 18.5 Z" fill="#cfe9ff" opacity=".8" />
+            <path d="M28.5 15.5 L31.5 18.5 L31.5 27.5 L29 29.5 L26 27.5 L26 18 Z" fill="url(#lg-cara3)" opacity=".75" />
+            <path d="M28.5 15.5 L31.5 18.5 L29.2 19.6 L28.5 16.8 Z" fill="#cfe9ff" opacity=".75" />
+            <path d="M20 5.5 L25.5 11 L25.5 25 L20 29 L14.5 25 L14.5 11 Z" fill="url(#lg-cara2)" />
+            <path d="M20 5.5 L25.5 11 L22 12.5 L20 7.5 Z" fill="url(#lg-cara1)" opacity=".9" />
+            <path d="M14.5 11 L20 5.5 L20 7.5 L18 12.5 Z" fill="#e8f5ff" opacity=".85" />
+            <path d="M18 12.5 L22 12.5 L22 27.6 L20 29 L18 27.6 Z" fill="url(#lg-cara1)" />
+            <path d="M22 12.5 L25.5 11 L25.5 25 L22 27.6 Z" fill="url(#lg-cara3)" />
+            <path d="M20 5.5 L25.5 11 L25.5 25 L20 29 L14.5 25 L14.5 11 Z" fill="none" stroke="#0b1a2b" strokeOpacity=".55" strokeWidth=".8" strokeLinejoin="round" />
+            <circle cx="28.5" cy="8.5" r="1.1" fill="#fff" opacity=".9" />
+            <rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="none" stroke="url(#lg-borde)" strokeWidth="1.2" />
           </svg>
-          <span className="marca-txt"><b>PROSPECTOR</b><small>RMI · No metálicos</small></span>
+          <span className="marca-txt"><b>PROSPECTOR<em>RMI</em></b><small>Exploración de no metálicos</small></span>
         </div>
         <div className="busqueda">
         <div className="caja">
@@ -3166,7 +3196,7 @@ export default function App() {
           <div className="sugerencias">
             {sugerencias.map((s) => (
               <div key={s.clave} className="sug" onClick={s.accion}>
-                <span className="ico">{s.icono}</span>
+                <span className={`ico ${ICONO_SUG[s.icono]?.[1] ?? ""}`}>{ICONO_SUG[s.icono]?.[0] ?? s.icono}</span>
                 <div><b>{s.titulo}</b><small>{s.sub}</small></div>
               </div>
             ))}
@@ -3220,41 +3250,41 @@ export default function App() {
           {barraPlegada ? <ChevronLeft size={20} /> : <ChevronRight size={18} />}
         </button>
         {!barraPlegada && <>
-        <button title="Capas" aria-label="Capas" className={verCapas ? "activo" : ""} onClick={() => setVerCapas((v) => !v)}><Layers size={20} /></button>
-        <button title="Carpetas y formaciones" aria-label="Carpetas y formaciones" className={verCatalogo ? "secundario activo" : "secundario"}
+        <button aria-label="Capas" data-desc="Geología, catastro, áreas protegidas y satélite" className={verCapas ? "activo" : ""} onClick={() => setVerCapas((v) => !v)}><Layers size={20} /></button>
+        <button aria-label="Carpetas y formaciones" data-desc="Cuadrículas guardadas ★ y catálogo de formaciones" className={verCatalogo ? "secundario activo" : "secundario"}
           onClick={() => { setVerCatalogo((v) => !v); setVerCapas(false); }}><Library size={20} /></button>
-        <button title="Vigilancia del catastro de INGEMMET" aria-label="Vigilancia del catastro" className={verVig ? "secundario activo campana" : "secundario campana"}
+        <button aria-label="Vigilancia del catastro" data-desc="Avisos de petitorios nuevos y cambios de estado" className={verVig ? "secundario activo campana" : "secundario campana"}
           onClick={() => { setVerVig((v) => !v); setVerCapas(false); setVerRanking(false); setVerSuper(false); setVerPetitorio(false); setVerBarrido(false); }}>
           <Bell size={20} />{vig.noLeidas > 0 && <span className="insignia">{vig.noLeidas}</span>}
         </button>
-        <button title="Ranking nacional: cuadrículas con geología silícea libre y utilizable" aria-label="Ranking nacional"
+        <button aria-label="Ranking nacional" data-desc="Las mejores cuadrículas del Perú para la materia prima"
           className={verRanking ? "activo" : ""}
           onClick={() => { setVerRanking((v) => !v); setVerSuper(false); setVerBiblio(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><Trophy size={20} /></button>
-        <button title="Unidades supermaduras: arenas y areniscas casi solo de cuarzo (51 boletines de INGEMMET)" aria-label="Unidades supermaduras"
+        <button aria-label="Unidades supermaduras" data-desc="Arenas y areniscas casi solo de cuarzo · 51 boletines"
           className={verSuper ? "activo" : ""}
           onClick={() => { setVerSuper((v) => !v); setSuperUnidad(null); setVerBiblio(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><Gem size={20} /></button>
-        <button title="Biblioteca de boletines: búsqueda por palabras en todos los PDF y boletines por descargar" aria-label="Biblioteca de boletines"
+        <button aria-label="Biblioteca de boletines" data-desc="Busca palabras en todos los boletines de INGEMMET"
           className={verBiblio ? "activo" : ""}
           onClick={() => { setVerBiblio((v) => !v); setVerSuper(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><BookText size={20} /></button>
-        <button title="Concesión: búscala por código o nombre; su borde puede ir en las láminas" aria-label="Concesión"
+        <button aria-label="Concesión" data-desc="Un derecho minero por código, nombre o coordenadas UTM"
           className={verConc ? "secundario activo campana" : "secundario campana"}
           onClick={() => { setVerConc((v) => !v); setVerBiblio(false); setVerSuper(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}>
           <Pickaxe size={20} />{concesion && <span className="insignia">1</span>}
         </button>
-        <button title="Barrido de una región: puntúa muchas cuadrículas a la vez" aria-label="Barrido de región" className={verBarrido ? "secundario activo-barrido" : "secundario"}
+        <button aria-label="Barrido de región" data-desc="Puntúa muchas cuadrículas a la vez, sin créditos" className={verBarrido ? "secundario activo-barrido" : "secundario"}
           onClick={() => { setVerBarrido((v) => !v); setVerSuper(false); setVerCapas(false); }}><Radar size={20} /></button>
-        <button title="Marcar un punto: tócalo en el mapa y te da el enlace de Google Maps para ir desde donde estés" aria-label="Marcar punto"
+        <button aria-label="Marcar punto" data-desc="Toca el mapa: enlaces de Google Maps y coordenadas"
           className={modoPunto ? "activo-ruta" : ""}
           onClick={() => { setModoPunto((v) => !v); setModoRuta(false); setModoMedir(false); setCeldaSel(null); }}><MapPinPlus size={20} /></button>
-        <button title="Medir: toca un punto y te da la distancia a la carretera más cercana" aria-label="Medir distancia a la carretera"
+        <button aria-label="Medir distancia a la carretera" data-desc="Distancia en línea recta a la vía más cercana"
           className={modoMedir ? "activo-ruta" : ""}
           onClick={() => { setModoMedir((v) => { if (v) setMedida(null); return !v; }); setModoPunto(false); setModoRuta(false); setCeldaSel(null); }}><Ruler size={20} /></button>
-        <button title="Ruta por carretera: toca un punto del mapa" aria-label="Ruta por carretera" className={modoRuta ? "activo-ruta" : ""}
+        <button aria-label="Ruta por carretera" data-desc="Desde la planta: pista, trocha y a pie" className={modoRuta ? "activo-ruta" : ""}
           onClick={() => { setModoRuta((v) => !v); setModoPunto(false); setCeldaSel(null); }}><Route size={20} /></button>
-        <button title="Petitorio minero: pasos y cuadrículas de 100 ha" aria-label="Petitorio minero" className={verPetitorio ? "secundario activo" : "secundario"}
+        <button aria-label="Petitorio minero" data-desc="Pasos del trámite y cuadrículas de 100 ha" className={verPetitorio ? "secundario activo" : "secundario"}
           onClick={() => { setVerPetitorio((v) => !v); setVerSuper(false); setVerCapas(false); setVerBarrido(false); }}><ClipboardCheck size={20} /></button>
         <span className="sep secundario" />
-        <button className="secundario" title={`Mapa base: ${base === "satelite" ? "satélite" : base === "relieve" ? "relieve" : "topográfico"} (tocar para cambiar)`} aria-label="Cambiar mapa base"
+        <button className="secundario" aria-label="Mapa base" data-desc={`Ahora: ${base === "satelite" ? "satélite" : base === "relieve" ? "relieve sombreado" : "topográfico"} · toca para cambiar`}
           onClick={() => {
             const sig = base === "satelite" ? "relieve" : base === "relieve" ? "mapa" : "satelite";
             setBase(sig);
@@ -3262,13 +3292,13 @@ export default function App() {
           }}>
           {base === "satelite" ? <Satellite size={20} /> : base === "relieve" ? <Mountain size={20} /> : <IconoMapa size={20} />}
         </button>
-        <button title={siguiendo ? (centrarGps ? "Dejar de seguir mi ubicación" : "Volver a centrar en mi ubicación") : "Seguir mi ubicación (GPS en vivo con la dirección hacia donde miras)"}
-          aria-label="Mi ubicación" className={siguiendo ? (centrarGps ? "activo-gps" : "activo-gps suelto") : ""} onClick={miUbicacion}><LocateFixed size={20} /></button>
-        <button className="secundario" title="Ir a la fábrica" aria-label="Ir a la fábrica" onClick={() => {
+        <button
+          aria-label="Mi ubicación" data-desc={siguiendo ? (centrarGps ? "Toca para dejar de seguir" : "Toca para volver a centrar") : "GPS en vivo con la dirección hacia donde miras"} className={siguiendo ? (centrarGps ? "activo-gps" : "activo-gps suelto") : ""} onClick={miUbicacion}><LocateFixed size={20} /></button>
+        <button className="secundario" aria-label="Ir a la fábrica" data-desc="Planta de San Vicente de Cañete" onClick={() => {
           setCapas((c) => ({ ...c, fabrica: true }));
           mapaRef.current?.irAPunto(fabrica[0], fabrica[1], 12);
         }}><Factory size={20} /></button>
-        <button className={masAbierto ? "solo-cel activo" : "solo-cel"} title="Más herramientas" aria-label="Más herramientas"
+        <button className={masAbierto ? "solo-cel activo" : "solo-cel"} aria-label={masAbierto ? "Cerrar" : "Más herramientas"}
           onClick={() => setMasAbierto((v) => !v)}>
           {masAbierto ? <X size={20} /> : <MoreHorizontal size={20} />}
           {!masAbierto && vig.noLeidas > 0 && <span className="insignia">{vig.noLeidas}</span>}
@@ -3287,11 +3317,11 @@ export default function App() {
         return (
           <div className="panel-barrido">
             <button className="cerrar" onClick={() => setVerBarrido(false)} aria-label="Cerrar">×</button>
-            <b className="tit">🔥 Barrido de región</b>
+            <b className="tit"><Flame size={16} /> Barrido de región</b>
             <small className="sub">Puntúa muchas cuadrículas de una vez: geología 1:50 000 / 1:100 000 + áreas libres y utilizables. Sin Sentinel-2 (no gasta créditos).</small>
             {!enCurso && (
               <div className="elegir-region">
-                <button onClick={() => elegir("vista")}>🗺 La vista actual del mapa</button>
+                <button onClick={() => elegir("vista")}><IconoMapa size={14} /> La vista actual del mapa</button>
                 <div className="fila-hoja">
                   <input value={hojaBarrido} placeholder="hoja: 27-k o 27k4" onChange={(e) => setHojaBarrido(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter") elegir("hoja"); }} />
@@ -3346,7 +3376,7 @@ export default function App() {
       {/* ---------- modo ruta: el próximo toque es el destino ---------- */}
       {modoRuta && (
         <div className="banda-ruta">
-          🚚 <b>Toca en el mapa el punto de destino</b> <small>(ruta desde la fábrica)</small>
+          <Truck size={15} /> <b>Toca en el mapa el punto de destino</b> <small>(ruta desde la fábrica)</small>
           <button onClick={() => setModoRuta(false)}>Cancelar</button>
         </div>
       )}
@@ -3497,7 +3527,7 @@ export default function App() {
       {verRuta && destino && rutaEstado && (
         <div className="panel-ruta">
           <button className="cerrar" onClick={() => { setVerRuta(false); setDestino(null); }} aria-label="Cerrar ruta">×</button>
-          <b className="tit">🚚 Ruta desde la fábrica</b>
+          <b className="tit"><Truck size={16} /> Ruta desde la planta</b>
           <small className="sub">a {destino.lat.toFixed(5)}, {destino.lon.toFixed(5)}</small>
           {rutaEstado === "cargando" ? <p className="nota">Trazando la ruta…</p>
             : "error" in rutaEstado ? (
@@ -3557,7 +3587,7 @@ export default function App() {
                 </ol>
                 {rutaDestino.avisos.map((a) => <p key={a} className="nota alerta">{a}</p>)}
                 <small className="nota-ruta">{rutaDestino.nota} Fuente: {rutaDestino.fuente}.</small>
-                <button className="btn-libres" onClick={() => setModoRuta(true)}>📍 Elegir otro punto</button>
+                <button className="btn-libres" onClick={() => setModoRuta(true)}><MapPin size={13} /> Elegir otro punto</button>
                 {celdaArea && res && !res.soloSatelite && (
                   <button className="btn-libres" onClick={() => setVerLaminas("laminas")}><FileImage size={14} /> Lámina de la ruta</button>
                 )}
@@ -3943,7 +3973,7 @@ export default function App() {
                   return (
                     <div className="biblio">
                       {b.avisos.map((a) => <p key={a} className="nota alerta">{a}</p>)}
-                      <h4>📘 Boletines de INGEMMET ({b.boletines.length})</h4>
+                      <h4><BookMarked size={14} /> Boletines de INGEMMET ({b.boletines.length})</h4>
                       {!b.boletines.length && <p className="nota">El índice no tiene boletines para esta zona.</p>}
                       {b.boletines.map((x) => (
                         <a key={x.url || x.titulo} className="ref" href={x.url} target="_blank" rel="noopener noreferrer">
@@ -3953,14 +3983,14 @@ export default function App() {
                       ))}
                       {b.hoja100k && (
                         <>
-                          <h4>🗺 Mapa geológico integrado oficial · hoja {b.hoja100k.codigo} {b.hoja100k.nombre}</h4>
+                          <h4><IconoMapa size={14} /> Mapa geológico integrado oficial · hoja {b.hoja100k.codigo} {b.hoja100k.nombre}</h4>
                           <div className="botones-celda">
                             {b.hoja100k.png && <a className="boton-enlace" href={b.hoja100k.png} target="_blank" rel="noopener noreferrer">Ver imagen (PNG)</a>}
                             {b.hoja100k.zip && <a className="boton-enlace" href={b.hoja100k.zip} target="_blank" rel="noopener noreferrer">Descargar paquete completo (ZIP, ~60 MB)</a>}
                           </div>
                         </>
                       )}
-                      <h4>📄 Memorias citadas en la geología 1:50 000 ({b.memorias.length})</h4>
+                      <h4><FileText size={14} /> Memorias citadas en la geología 1:50 000 ({b.memorias.length})</h4>
                       <p className="nota">Son las fuentes de los polígonos que ves en el mapa de esta cuadrícula.</p>
                       {b.memorias.map((m) => (
                         <a key={m.cita} className="ref" href={m.buscar} target="_blank" rel="noopener noreferrer">
@@ -3968,7 +3998,7 @@ export default function App() {
                           <small>{m.poligonos} polígono(s) · buscar en el repositorio ↗</small>
                         </a>
                       ))}
-                      <h4>🔎 Búsquedas listas</h4>
+                      <h4><Search size={14} /> Búsquedas listas</h4>
                       {b.busquedas.map((x) => (
                         <a key={x.url} className="ref" href={x.url} target="_blank" rel="noopener noreferrer">
                           <b>{x.titulo}</b><small>en el repositorio de INGEMMET ↗</small>
@@ -4497,7 +4527,7 @@ export default function App() {
                               title={v.grupo === "bandas" ? "Foto de fondo (una a la vez)" : "Se suma a las demás"}
                               onClick={() => alternarVista(v.id)}>
                               <i className="muestra" style={{ background: v.muestra }} />{v.nombre.replace(/ \(.*\)$/, "")}
-                              {v.grupo === "bandas" && <small> 📷</small>}
+                              {v.grupo === "bandas" && <small> <Camera size={11} /></small>}
                             </button>
                             {foco && recalculable(s2) && (
                               <button className="histo-capa" title={`Histograma de ${v.nombre.replace(/ \(.*\)$/, "").toLowerCase()}: mover el corte y ver la capa sola`}

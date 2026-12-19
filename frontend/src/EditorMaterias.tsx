@@ -1,5 +1,6 @@
 // Editor de materias primas: el usuario elige con qué materia prima analiza y crea las suyas con
 // PALABRAS por clase, formaciones de interés y palabras que descartan.
+import { Eye, FlaskConical, Pencil, Satellite, Search, Trash2 } from "lucide-react";
 // El backend (materias_primas.py) las convierte en las mismas reglas que usa la arena silícea.
 import { useState } from "react";
 import { api, type DefMateria, type Material } from "./api";
@@ -88,7 +89,7 @@ export default function EditorMaterias({ materiales, materiaId, onElegir, onCamb
     <div className="fondo-modal" onClick={onCerrar}>
       <div className="modal editor-mp" onClick={(e) => e.stopPropagation()}>
         <div className="titulo-mp">
-          <b>🧪 Materias primas</b>
+          <b className="tit-ico"><FlaskConical size={16} /> Materias primas</b>
           <button onClick={onCerrar} aria-label="Cerrar">×</button>
         </div>
 
@@ -103,9 +104,9 @@ export default function EditorMaterias({ materiales, materiaId, onElegir, onCamb
                     <span>{m.nombre}{!m.usuario && <small> · de fábrica</small>}</span>
                   </label>
                   <span className="acciones-mp">
-                    <button onClick={() => ver(m.id)}>{m.usuario ? "✎ Editar" : "👁 Ver"}</button>
+                    <button onClick={() => ver(m.id)}>{m.usuario ? <><Pencil size={13} /> Editar</> : <><Eye size={13} /> Ver</>}</button>
                     <button onClick={() => ver(m.id, true)} title="Crear una copia editable">⧉</button>
-                    {m.usuario && <button onClick={() => borrar(m)} title="Borrar">🗑</button>}
+                    {m.usuario && <button onClick={() => borrar(m)} title="Borrar"><Trash2 size={13} /></button>}
                   </span>
                 </li>
               ))}
@@ -131,7 +132,7 @@ export default function EditorMaterias({ materiales, materiaId, onElegir, onCamb
             {campo("sinonimos", "Sinónimos (opcional)", "otras formas de llamarla, para el buscador")}
 
             <div className="probar-mp">
-              <b>🔍 Probar una descripción</b>
+              <b className="tit-ico"><Search size={14} /> Probar una descripción</b>
               <small>Copia una litología de un polígono de GEOCATMIN y mira qué clase le daría.</small>
               <input placeholder="Litología o descripción, p. ej. «Calizas micríticas con margas»" value={prueba.litologia}
                 onChange={(e) => setPrueba({ ...prueba, litologia: e.target.value })} />
@@ -151,7 +152,7 @@ export default function EditorMaterias({ materiales, materiaId, onElegir, onCamb
             </div>
 
             <small className="explica nota-sat">
-              🛰 El análisis satelital (Sentinel-2) todavía usa los criterios del vidrio (poco hierro y arcilla, roca clara).
+              <Satellite size={13} /> El análisis satelital (Sentinel-2) todavía usa los criterios del vidrio (poco hierro y arcilla, roca clara).
               La fórmula satelital por materia prima vendrá después.
             </small>
             {error && <div className="error-mp">{error}</div>}
