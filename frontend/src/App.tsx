@@ -26,7 +26,7 @@ import PanelConcesion, { CLAVE_CONCESION, colorUnidad, concesionGuardada, csvGeo
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
-  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3 } from "lucide-react";
+  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3 } from "lucide-react";
 import { componerPrioridadSilice, mascaraZonas, type PrioridadLibre } from "./prioridadLibre";
 import {
   borrarAdjunto, borrarAnalisis, borrarTodosLosAnalisis, codigosConAnalisis, elegirRaiz, escritorApp, escritorLaptop,
@@ -368,6 +368,14 @@ function enlaceIr(lat: number, lon: number): string {
 function enlaceRuta(lat1: number, lon1: number, lat2: number, lon2: number): string {
   return `https://www.google.com/maps/dir/?api=1&origin=${lat1.toFixed(6)},${lon1.toFixed(6)}&destination=${lat2.toFixed(6)},${lon2.toFixed(6)}&travelmode=driving`;
 }
+
+/** rumbo (0 = norte, horario) de A a B */
+function rumboEntre(la1: number, lo1: number, la2: number, lo2: number): number {
+  const r = Math.PI / 180, f1 = la1 * r, f2 = la2 * r, dl = (lo2 - lo1) * r;
+  const y = Math.sin(dl) * Math.cos(f2), x = Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+const PUNTOS_CARD = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
 
 /** 36 → «36 min» · 153 → «2 h 33 min» */
 function duracion(min: number): string {
@@ -2305,16 +2313,69 @@ export default function App() {
     analizarCelda(v, modoS2);
   }
 
+  // ---- SEGUIR MI UBICACIÓN Y GUIARME (19/12/2026, pedido del usuario: «como en Maps, una flechita que indique hacia
+  // dónde me muevo y poco a poco me lleve al lugar que quiero ir»): GPS en vivo (watchPosition) + rumbo (el del GPS al
+  // moverse; quieto, la brújula del celular) → cono azul en el mapa; con destino, flecha grande hacia él y la distancia.
+  const [siguiendo, setSiguiendo] = useState(false);
+  const [rumbo, setRumbo] = useState<number | null>(null);
+  const [precision, setPrecision] = useState<number | null>(null);
+  const [centrarGps, setCentrarGps] = useState(true);
+  const [guia, setGuia] = useState<{ lat: number; lon: number; nombre: string } | null>(null);
+  const rumboGps = useRef<{ v: number; t: number } | null>(null);
+  useEffect(() => {
+    if (!siguiendo || !navigator.geolocation) return;
+    let primero = true;
+    const id = navigator.geolocation.watchPosition(
+      (p) => {
+        const { latitude: la, longitude: lo, accuracy, heading, speed } = p.coords;
+        setUbicacion([la, lo]);
+        setPrecision(accuracy ?? null);
+        // en movimiento (≥ 0,7 m/s) el rumbo del GPS es el real; quieto manda la brújula
+        if (heading != null && !Number.isNaN(heading) && (speed ?? 0) >= 0.7) { rumboGps.current = { v: heading, t: Date.now() }; setRumbo(heading); }
+        if (primero) { mapaRef.current?.irAPunto(la, lo, 16); primero = false; }
+      },
+      () => { setAviso("No se pudo seguir tu ubicación (activa el GPS y el permiso de ubicación)."); setSiguiendo(false); },
+      { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 },
+    );
+    // brújula: deviceorientationabsolute (Android/Chrome) o webkitCompassHeading (iPhone)
+    let suave: number | null = null;
+    const brujula = (ev: DeviceOrientationEvent & { webkitCompassHeading?: number }) => {
+      if (rumboGps.current && Date.now() - rumboGps.current.t < 4000) return;   // caminando: vale el GPS
+      let h: number | null = null;
+      if (typeof ev.webkitCompassHeading === "number") h = ev.webkitCompassHeading;
+      else if (ev.absolute && ev.alpha != null) h = (360 - ev.alpha) % 360;
+      if (h == null) return;
+      const giro = (screen.orientation?.angle ?? 0);
+      h = (h + giro + 360) % 360;
+      suave = suave == null ? h : (suave + ((((h - suave) % 360) + 540) % 360 - 180) * 0.25 + 360) % 360;
+      setRumbo(Math.round(suave));
+    };
+    const evento = "ondeviceorientationabsolute" in window ? "deviceorientationabsolute" : "deviceorientation";
+    window.addEventListener(evento, brujula as EventListener, true);
+    return () => { navigator.geolocation.clearWatch(id); window.removeEventListener(evento, brujula as EventListener, true); };
+  }, [siguiendo]);
+  // centrar el mapa en cada posición mientras «Centrar» esté activo (se suelta al arrastrar el mapa)
+  useEffect(() => { if (siguiendo && centrarGps && ubicacion) mapaRef.current?.irAPunto(ubicacion[0], ubicacion[1]); }, [ubicacion, siguiendo, centrarGps]);
+  async function permisoBrujula() {
+    const D = (window as unknown as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
+    try { if (D?.requestPermission) await D.requestPermission(); } catch { /* sin brújula: solo el rumbo del GPS */ }
+  }
   function miUbicacion() {
     if (!navigator.geolocation) return setAviso("Tu dispositivo no da la ubicación.");
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        setUbicacion([p.coords.latitude, p.coords.longitude]);
-        mapaRef.current?.irAPunto(p.coords.latitude, p.coords.longitude, 13);
-      },
-      () => setAviso("No se pudo obtener tu ubicación (revisa el permiso de GPS)."),
-      { enableHighAccuracy: true, timeout: 15000 },
-    );
+    if (siguiendo) {   // 2.º toque: volver a centrar; si ya estaba centrado, dejar de seguir
+      if (!centrarGps) { setCentrarGps(true); return; }
+      setSiguiendo(false); setRumbo(null); setPrecision(null); setGuia(null);
+      return;
+    }
+    void permisoBrujula();
+    setCentrarGps(true);
+    setSiguiendo(true);
+  }
+  function guiarA(lat: number, lon: number, nombre: string) {
+    void permisoBrujula();
+    setGuia({ lat, lon, nombre });
+    setCentrarGps(true);
+    setSiguiendo(true);
   }
 
   function irA(a: Afloramiento) {
@@ -2421,6 +2482,10 @@ export default function App() {
         capas={capas}
         base={base}
         ubicacion={ubicacion}
+        rumbo={siguiendo ? rumbo : null}
+        precision={siguiendo ? precision : null}
+        guia={guia}
+        onArrastre={() => { if (siguiendo) setCentrarGps(false); }}
         formacion={formacionSel}
         fabrica={fabrica}
         celdaSel={celdaSel}
@@ -3197,7 +3262,8 @@ export default function App() {
           }}>
           {base === "satelite" ? <Satellite size={20} /> : base === "relieve" ? <Mountain size={20} /> : <IconoMapa size={20} />}
         </button>
-        <button title="Mi ubicación" aria-label="Mi ubicación" onClick={miUbicacion}><LocateFixed size={20} /></button>
+        <button title={siguiendo ? (centrarGps ? "Dejar de seguir mi ubicación" : "Volver a centrar en mi ubicación") : "Seguir mi ubicación (GPS en vivo con la dirección hacia donde miras)"}
+          aria-label="Mi ubicación" className={siguiendo ? (centrarGps ? "activo-gps" : "activo-gps suelto") : ""} onClick={miUbicacion}><LocateFixed size={20} /></button>
         <button className="secundario" title="Ir a la fábrica" aria-label="Ir a la fábrica" onClick={() => {
           setCapas((c) => ({ ...c, fabrica: true }));
           mapaRef.current?.irAPunto(fabrica[0], fabrica[1], 12);
@@ -3285,6 +3351,28 @@ export default function App() {
         </div>
       )}
 
+      {guia && (() => {
+        const yo = ubicacion;
+        const d = yo ? distanciaKm(yo[0], yo[1], guia.lat, guia.lon) * 1000 : null;
+        const az = yo ? rumboEntre(yo[0], yo[1], guia.lat, guia.lon) : null;
+        const giro = az == null ? 0 : rumbo != null ? az - rumbo : az;   // con brújula: relativo a hacia donde miras
+        const llegaste = d != null && d <= Math.max(15, (precision ?? 0) * 0.8);
+        const txtD = d == null ? "—" : d >= 1000 ? `${(d / 1000).toLocaleString("es-PE", { maximumFractionDigits: 2 })} km` : `${Math.round(d)} m`;
+        return (
+          <div className="panel-guia" role="status">
+            <div className="flecha-guia" style={{ transform: `rotate(${giro}deg)` }} aria-hidden>
+              <svg viewBox="0 0 64 64" width="64" height="64"><path d="M32 4 L52 54 L32 42 L12 54 Z" fill={llegaste ? "#22c55e" : "#facc15"} stroke="#0b1118" strokeWidth="3" strokeLinejoin="round" /></svg>
+            </div>
+            <div className="texto-guia">
+              <b>{llegaste ? "¡Llegaste!" : txtD}</b>
+              <small>{guia.nombre}</small>
+              <small className="tenue">{!yo ? "Esperando el GPS…" : az == null ? "" : `Rumbo ${PUNTOS_CARD[Math.round(az / 45) % 8]} (${Math.round(az)}°)`
+                + (rumbo == null ? " · flecha con el norte arriba (sin brújula)" : "")}{precision != null ? ` · GPS ±${Math.round(precision)} m` : ""}</small>
+            </div>
+            <button onClick={() => setGuia(null)} aria-label="Terminar la guía">Terminar</button>
+          </div>
+        );
+      })()}
       {modoMedir && (
         <div className="banda-ruta banda-punto">
           <Ruler size={15} /> <b>Toca un punto</b> <small>(distancia a la carretera más cercana; cada toque mide de nuevo)</small>
@@ -3316,6 +3404,7 @@ export default function App() {
                       </li>
                     ))}
                   </ul>
+                  <button className="copiar-todo" onClick={() => guiarA(v0.lat, v0.lon, `${v0.tipo}${v0.nombre ? ` ${v0.nombre}` : ""} (vía más cercana)`)}><Navigation size={13} /> Guiarme a la vía</button>
                   <button className="copiar-todo" onClick={() => void copiarTexto(`Punto ${medida.lat.toFixed(6)}, ${medida.lon.toFixed(6)} (UTM ${u.zona}S ${Math.round(u.este)} ${Math.round(u.norte)})\n`
                     + medida.vias.map((v) => `${v.tipo}${v.nombre ? ` ${v.nombre}` : ""}: ${fmt(v.m)} en línea recta (${v.fuente})`).join("\n"))
                     .then((ok) => setAviso(ok ? "Medición copiada." : "No se pudo copiar."))}>Copiar</button>
@@ -3378,6 +3467,7 @@ export default function App() {
               </p>
             )}
             <div className="acciones-punto">
+              <button className="primario" onClick={() => guiarA(punto.lat, punto.lon, `Punto ${punto.lat.toFixed(5)}, ${punto.lon.toFixed(5)}`)}><Navigation size={14} /> Guiarme hasta aquí</button>
               <button onClick={() => void calcularRuta(punto.lat, punto.lon)}><Truck size={14} /> Ruta desde la planta</button>
             </div>
             <div className="cab-conc-punto">

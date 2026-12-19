@@ -1568,3 +1568,16 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .lista-vias li.mas-cerca b { color: #facc15; }
 .lista-vias a { color: var(--acento, #5aa9e6); display: grid; place-items: center; }
 .acc-c100 .enlace.fuerte { color: #facc15; font-weight: 600; }
+
+/* Seguir mi ubicación: punto azul con cono de dirección (como Google Maps) y guía con flecha */
+.marca-gps { background: none; border: 0; position: relative; }
+.marca-gps .cono-gps { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; pointer-events: none; }
+.marca-gps .punto-gps { position: absolute; left: 31px; top: 31px; width: 18px; height: 18px; border-radius: 50%; background: #2563eb; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(37,99,235,.35), 0 1px 4px rgba(0,0,0,.5); }
+.flotantes button.activo-gps { background: #2563eb; color: #fff; }
+.flotantes button.activo-gps.suelto { background: transparent; color: #60a5fa; outline: 2px solid #2563eb; }
+.panel-guia { position: absolute; z-index: 1090; left: 50%; transform: translateX(-50%); bottom: 64px; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; background: rgba(11,17,24,.94); border: 1px solid #facc15; box-shadow: 0 6px 20px rgba(0,0,0,.5); min-width: 280px; max-width: calc(100vw - 20px); }
+.flecha-guia { width: 64px; height: 64px; transition: transform .35s ease-out; flex: none; }
+.texto-guia { display: grid; flex: 1; min-width: 0; }
+.texto-guia b { font: 700 26px var(--mono, monospace); color: #facc15; }
+.texto-guia small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-guia button { padding: 6px 10px; font-size: 12px; }

@@ -198,6 +198,12 @@ interface Props {
   /** posición del cursor (laptop) o centro del mapa (celular), para la barra de coordenadas */
   onCursor?: (lat: number, lon: number) => void;
   ubicacion: [number, number] | null;
+  /** SEGUIR MI UBICACIÓN (19/12/2026): rumbo en grados (0 = norte) para el cono, precisión del GPS (m) y destino de la guía */
+  rumbo?: number | null;
+  precision?: number | null;
+  guia?: { lat: number; lon: number; nombre: string } | null;
+  /** el usuario arrastró el mapa (deja de centrar en el GPS) */
+  onArrastre?: () => void;
   formacion: Formacion | null; // formación elegida en el catálogo
   fabrica: [number, number]; // [lat, lon]
   celdaSel: Celda | null;
@@ -295,7 +301,7 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
   const dibujo = useRef<L.LayerGroup | null>(null);
   const resultados = useRef<L.LayerGroup | null>(null);
   const capasAfl = useRef<Record<string, L.GeoJSON>>({});
-  const marcaUbicacion = useRef<L.CircleMarker | null>(null);
+  const marcaUbicacion = useRef<L.Layer | null>(null);
   const grilla = useRef<L.LayerGroup | null>(null);
   const seleccion = useRef<L.LayerGroup | null>(null);
   const marcaFabrica = useRef<L.Marker | null>(null);
@@ -1076,15 +1082,42 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     }
   }, [p.opacidades]);
 
-  // ---- mi ubicación
+  // ---- mi ubicación: punto azul; siguiendo el GPS, cono hacia donde miras/te mueves + círculo de precisión
+  //      y, con guía, línea discontinua hasta el destino
+  const capaGps = useRef<L.LayerGroup | null>(null);
+  const onArrastreRef = useRef(p.onArrastre);
+  onArrastreRef.current = p.onArrastre;
   useEffect(() => {
     const m = mapa.current;
     if (!m) return;
+    const f = () => onArrastreRef.current?.();
+    m.on("dragstart", f);
+    return () => { m.off("dragstart", f); };
+  }, []);
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    if (!m.getPane("gps")) m.createPane("gps").style.zIndex = "660";
     marcaUbicacion.current?.remove();
-    if (p.ubicacion) {
-      marcaUbicacion.current = L.circleMarker(p.ubicacion, { radius: 8, color: "#fff", weight: 3, fillColor: "#2563eb", fillOpacity: 1 }).addTo(m);
-    }
-  }, [p.ubicacion]);
+    capaGps.current?.remove();
+    if (!p.ubicacion) return;
+    const g = L.layerGroup();
+    if (p.precision && p.precision > 8)
+      L.circle(p.ubicacion, { pane: "gps", radius: p.precision, color: "#2563eb", weight: 1, opacity: 0.5, fillColor: "#3b82f6", fillOpacity: 0.12, interactive: false }).addTo(g);
+    if (p.guia)
+      L.polyline([p.ubicacion, [p.guia.lat, p.guia.lon]], { pane: "gps", color: "#facc15", weight: 3, dashArray: "6 8", opacity: 0.9, interactive: false }).addTo(g);
+    if (p.guia)
+      L.circleMarker([p.guia.lat, p.guia.lon], { pane: "gps", radius: 7, color: "#0b1118", weight: 2, fillColor: "#facc15", fillOpacity: 1 }).bindTooltip(p.guia.nombre).addTo(g);
+    const cono = p.rumbo != null
+      ? `<svg class="cono-gps" viewBox="0 0 80 80" width="80" height="80" style="transform:rotate(${p.rumbo}deg)"><defs><radialGradient id="gcono" cx="50%" cy="100%" r="100%"><stop offset="0%" stop-color="#3b82f6" stop-opacity=".55"/><stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/></radialGradient></defs><path d="M40 40 L18 4 A40 40 0 0 1 62 4 Z" fill="url(#gcono)"/></svg>`
+      : "";
+    marcaUbicacion.current = L.marker(p.ubicacion, {
+      pane: "gps", interactive: false, keyboard: false,
+      icon: L.divIcon({ className: "marca-gps", iconSize: [80, 80], iconAnchor: [40, 40], html: `${cono}<span class="punto-gps"></span>` }),
+    }).addTo(m);
+    g.addTo(m);
+    capaGps.current = g;
+  }, [p.ubicacion, p.rumbo, p.precision, p.guia]);
 
   const lugarCapa = useRef<L.LayerGroup | null>(null);
   useImperativeHandle(ref, () => ({
