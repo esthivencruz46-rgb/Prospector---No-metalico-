@@ -221,8 +221,9 @@ export default function Visor3D(p: {
           <small className="nota">
             Cotas {datos.zmin.toLocaleString("es-PE")}–{datos.zmax.toLocaleString("es-PE")} m · curvas cada {datos.intervalo} m · geología {datos.escala_geologia === "50K" ? "1:50 000" : "1:100 000"}
             {datos.rumbos ? ` · ${datos.rumbos} rumbos` : ""}.{" "}
-            {hayS2 ? `NDVI, BSI, ferruginosas y arcillas de ${s2.celdas.join(", ")} (análisis guardado; si la concesión sale de esa cuadrícula, esa parte queda sin índice).`
-              : "Para ver NDVI, BSI, ferruginosas y arcillas, analiza con Sentinel-2 la cuadrícula de la concesión y vuelve a abrir el visor."}
+            {hayS2 ? (s2.celdas[0].startsWith("C-") ? "NDVI, BSI, ferruginosas y arcillas del análisis de la concesión (percentiles solo dentro de ella)."
+              : `NDVI, BSI, ferruginosas y arcillas de ${s2.celdas.join(", ")} (análisis guardado; si la concesión sale de esa cuadrícula, esa parte queda sin índice).`)
+              : "Para ver NDVI, BSI, ferruginosas y arcillas, usa «Analizar la concesión» (o analiza su cuadrícula) y vuelve a abrir el visor."}
             {" "}Un dedo gira, dos dedos acercan y desplazan; toca el terreno para ver la cota.
           </small>
           {datos.avisos.map((a) => <small key={a} className="nota alerta">{a}</small>)}

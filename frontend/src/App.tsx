@@ -605,6 +605,7 @@ export default function App() {
   const [verNoAptas, setVerNoAptas] = useState(false);   // zonas «no aptas» para vidrio: ocultas en la lista
   // cuadrícula 1:25 000 que es el área actual (Sentinel-2 solo se analiza por cuadrícula)
   const [celdaArea, setCeldaArea] = useState<Celda | null>(null);
+  const deArea = celdaArea?.escala === "CONC" ? "de la concesión" : "de la cuadrícula";
   // catálogo: formaciones de interés
   const [verCatalogo, setVerCatalogo] = useState(false);
   const [pestanaCat, setPestanaCat] = useState<PestanaCatalogo>("carpetas");
@@ -3923,7 +3924,7 @@ export default function App() {
                         )}
                       </div>
                       {s2?.disponible && (s2.pct_area_valida ?? 100) < 30 && (
-                        <small className="nota alerta"><Leaf size={12} /> Sentinel-2 solo ve el <b>{s2.pct_area_valida} %</b> de la cuadrícula (vegetación, nubes o agua):
+                        <small className="nota alerta"><Leaf size={12} /> Sentinel-2 solo ve el <b>{s2.pct_area_valida} %</b> {deArea} (vegetación, nubes o agua):
                           lo que no se ve (vegetación densa, nubes, agua) no entra en la Prioridad libre.</small>
                       )}
                     </div>
@@ -3967,7 +3968,7 @@ export default function App() {
                               <span><i className="pro" />protegida/restringida {L_.protegido_pct} %</span>
                             </div>
                             {((L_.libre_restringido_pct ?? 0) >= 0.1 || (L_.negociable_restringido_pct ?? 0) >= 0.1) && (
-                              <small className="nota-restr">De la parte protegida/restringida, <b>se puede pedir con permiso</b> el {L_.libre_restringido_pct ?? 0} % de la cuadrícula
+                              <small className="nota-restr">De la parte protegida/restringida, <b>se puede pedir con permiso</b> el {L_.libre_restringido_pct ?? 0} % {deArea}
                                 {" "}({(L_.libre_restringido_ha ?? 0).toLocaleString("es-PE")} ha libres){(L_.negociable_restringido_pct ?? 0) >= 0.1 ? ` y hay ${L_.negociable_restringido_pct} % concesionado (negociable con permiso)` : ""}:
                                 {" "}área restringida (ANP de uso directo, amortiguamiento, propuesta de ANP, faja marginal…), no prohibida. Turquesa/violeta en el mapa.</small>
                             )}
@@ -4050,7 +4051,7 @@ export default function App() {
                   <details className={`restricciones plegable ${res.restricciones.some((r) => r.nivel === "prohibido") ? "prohibido" : ""}`}>
                     <summary>
                       <b>{res.restricciones.some((r) => r.nivel === "prohibido") ? <ShieldX size={13} /> : <ShieldAlert size={13} />} Áreas protegidas o restringidas ({res.restricciones.length})</b>
-                      <small>{res.restricciones.reduce((t, r) => t + r.pct_cuadricula, 0).toLocaleString("es-PE", { maximumFractionDigits: 1 })} % de la cuadrícula · ya descontadas de la Prioridad libre</small>
+                      <small>{res.restricciones.reduce((t, r) => t + r.pct_cuadricula, 0).toLocaleString("es-PE", { maximumFractionDigits: 1 })} % {deArea} · ya descontadas de la Prioridad libre</small>
                     </summary>
                     {res.restricciones.filter((r) => r.pct_cuadricula >= 1 || r.nivel === "prohibido").slice(0, 8).map((r) => (
                       <div key={r.tipo + r.nombre} className="fila-restr">
@@ -4059,7 +4060,7 @@ export default function App() {
                         </span>
                         <span>
                           <b>{r.nombre}</b> · {r.tipo}{r.categoria ? ` (${r.categoria.toLowerCase()})` : ""}
-                          <small>{r.pct_cuadricula < 0.1 ? "<0,1" : r.pct_cuadricula} % de la cuadrícula{r.norma ? ` · ${r.norma}` : ""}</small>
+                          <small>{r.pct_cuadricula < 0.1 ? "<0,1" : r.pct_cuadricula} % {deArea}{r.norma ? ` · ${r.norma}` : ""}</small>
                         </span>
                       </div>
                     ))}
@@ -4344,7 +4345,7 @@ export default function App() {
                           return (
                             <span>
                               <b>Filtros de la Prioridad libre</b>: NDVI &lt; {P(c4.p_ndvi)} · ferruginosa &lt; {P(c4.p_ferruginosa)} · arcilla &lt; {P(c4.arcilla)}
-                              <br /><small>Pasa los tres el <b>{ce?.pct_cumple ?? "—"} %</b> de la cuadrícula
+                              <br /><small>Pasa los tres el <b>{ce?.pct_cumple ?? "—"} %</b> {deArea}
                                 {!conNdviBsi(s2) && " (análisis anterior: sin NDVI; «Nueva toma» para los tres)"}</small>
                             </span>
                           );

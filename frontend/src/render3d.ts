@@ -83,7 +83,10 @@ export async function cargarDatos3D(c: ConcesionElegida, analisis: (codigo: stri
 export async function recortesS2(c: ConcesionElegida, analisis: (codigo: string) => Promise<{ s2?: ResultadoSentinel | null } | undefined>): Promise<S2Recortes> {
   const capas: S2Recortes["capas"] = {};
   const usadas: string[] = [];
-  for (const cel of c.celdas ?? []) {
+  // primero el análisis de LA CONCESIÓN (percentiles solo dentro de ella); si no hay, los de sus cuadrículas
+  const propio = `C-${c.codigo}`;
+  const celdas = (await analisis(propio).catch(() => undefined))?.s2?.disponible ? [{ codigo: propio }] : (c.celdas ?? []);
+  for (const cel of celdas) {
     const a = await analisis(cel.codigo).catch(() => undefined);
     const s = a?.s2;
     if (!s?.disponible || !s.capas || !s.bbox) continue;
@@ -241,7 +244,8 @@ export async function vistas3D(c: ConcesionElegida, analisis: (codigo: string) =
     ["Cotas", `${datos.zmin.toLocaleString("es-PE")} – ${datos.zmax.toLocaleString("es-PE")} m s. n. m. (desnivel ${(datos.zmax - datos.zmin).toLocaleString("es-PE")} m)`],
     ["Fondo", op.fondo === "satelite" && imgs.satelite ? "Imagen satelital (Esri World Imagery)" : "Altitud (tintas hipsométricas)"],
     ["Capas", [op.on.geologia ? "geología" : "", ...s2on, op.on.curvas ? "curvas" : "", op.on.estructuras ? "fallas y rumbos" : ""].filter(Boolean).join(", ") || "—"],
-    ["Índices Sentinel-2", s2.celdas.length ? `de ${s2.celdas.join(", ")} (análisis guardado)` : "sin análisis de la cuadrícula"],
+    ["Índices Sentinel-2", s2.celdas.length ? (s2.celdas[0].startsWith("C-") ? "análisis de la concesión (percentiles solo dentro de ella)"
+      : `de ${s2.celdas.join(", ")} (análisis guardado)`) : "sin análisis Sentinel-2"],
     ["Exageración vertical", `×${op.exag.toFixed(1).replace(".", ",")}`],
     ["Relieve", "Copernicus DEM GLO-30 (30 m)"],
   ];

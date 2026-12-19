@@ -215,7 +215,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
           datos: [...datosBase.slice(0, 2),
             ["Fecha de la toma", fecha || (s2?.periodo ?? "—")], ["Hora de la toma", hora ? `${hora} (hora de Perú, UTC−5)` : "—"],
             ["Hora UTC", im?.fecha_utc ? im.fecha_utc.slice(11, 16) : "—"],
-            ["Nubosidad en la cuadrícula", im?.nubes_cuadricula != null ? `${im.nubes_cuadricula} %` : "—"],
+            [esConc ? "Nubosidad en la concesión" : "Nubosidad en la cuadrícula", im?.nubes_cuadricula != null ? `${im.nubes_cuadricula} %` : "—"],
             ["Nubosidad de la escena (~110 km)", im?.nubes_escena != null ? `${im.nubes_escena} %` : "—"],
             ["Vegetación en la toma", im?.vegetacion_cuadricula != null ? `${im.vegetacion_cuadricula} %` : "—"],
             ["Combinación", "R = B4 (rojo) · G = B3 (verde) · B = B2 (azul): color natural"],
@@ -257,10 +257,10 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
           leyenda: T.ley.map(([color, texto]) => ({ color, texto })),
           datos: [...datosBase.slice(0, 2), ["Toma Sentinel-2", toma], ["Índice", T.indice],
             ["Escala", enUds ? (t === "ferruginosas" ? "10 clases (deciles) dentro de cada unidad elegida"
-              : bsiSoloRecorte ? "Continua: percentil en la cuadrícula, mostrada solo dentro de las unidades elegidas"
+              : bsiSoloRecorte ? `Continua: percentil en la ${esConc ? "concesión" : "cuadrícula"}, mostrada solo dentro de las unidades elegidas`
               : "Continua: percentil de cada píxel dentro de su unidad")
               : t === "ferruginosas" ? "10 clases de igual número de píxeles (deciles), 100 % de los datos"
-              : "Continua, 100 % de los datos: percentil de cada píxel en la cuadrícula (sin corte)"],
+              : `Continua, 100 % de los datos: percentil de cada píxel en la ${esConc ? "concesión" : "cuadrícula"} (sin corte)`],
             ...(enUds ? [["Unidades", listaUds] as [string, string]] : []),
             ["Filtro de la Prioridad libre", t === "ferruginosas" ? `Pasan las clases bajo ${P(c4.p_ferruginosa)}`
               : t === "ndvi" ? `Pasa lo que está bajo ${P(c4.p_ndvi)} (sin vegetación y escasa)` : "No entra en la Prioridad libre (solo referencia)"],

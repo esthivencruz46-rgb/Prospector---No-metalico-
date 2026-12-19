@@ -1556,3 +1556,4 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .analizar-conc button { display: flex; align-items: center; gap: 5px; justify-content: center; padding: 7px 10px; font-size: 13px; }
 .analizar-conc button small { opacity: .75; font-size: 11px; }
 .analizar-conc .primario { background: var(--acento, #5aa9e6); color: #06121d; border-color: transparent; font-weight: 600; }
+.analizar-conc .primario small { color: #06121d; opacity: .75; }
