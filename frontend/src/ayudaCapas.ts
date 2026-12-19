@@ -25,6 +25,11 @@ export const AYUDA_CAPAS: Record<string, Ayuda> = {
     uso: "Úsala si en una zona no aparece nada con la 50K.",
     ojo: "Menos detalle: los polígonos son más grandes y generalizados.",
   },
+  estructuras: {
+    para: "Rumbo y buzamiento de los estratos medidos por INGEMMET en la carta 1:50 000 (unos 120 000 datos en el Perú), más las fallas y pliegues de la misma carta.",
+    uso: "Cada símbolo va girado según su rumbo: la línea larga es el rumbo y la marca corta apunta hacia donde buza el estrato, con el ángulo al lado. Toca uno para ver el rumbo (N…°), el buzamiento y la unidad. Sirve para saber cómo se dispone la capa de arenisca o cuarcita (si buza a favor o en contra de la ladera, si es vertical) antes de pensar en una cantera.",
+    ojo: "Aparecen desde zoom 11 (se piden por vista). Rumbo por la regla de la mano derecha: el buzamiento va 90° a la derecha del rumbo. Círculo con cruz = estrato horizontal; marca a ambos lados = vertical; con gancho = invertido; rumbo punteado = fotointerpretado; triángulo morado = foliación; azul = diaclasa; rojo = plano de falla.",
+  },
   geo50: {
     para: "El mapa geológico completo: qué rocas rodean a la arena silícea (intrusivos, calizas, volcánicos) y cómo se disponen.",
     uso: "Sirve para entender el contexto: si una cuarcita está cortada por intrusivos o cubierta por volcánicos, su calidad o acceso puede cambiar. Toca un polígono para ver su descripción.",

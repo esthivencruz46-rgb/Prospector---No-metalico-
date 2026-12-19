@@ -1520,3 +1520,9 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .fila-copia button, .copiar-todo { padding: 6px 10px; font-size: 12px; white-space: nowrap; }
 .copiar-todo { justify-self: end; }
 .fila-copia a { color: var(--acento, #5aa9e6); }
+
+/* Rumbo y buzamiento (estructuras.ts): símbolo girado según el rumbo y el ángulo de buzamiento al lado */
+.simbolo-estructural { background: none; border: 0; }
+.simbolo-estructural svg { display: block; overflow: visible; }
+.simbolo-estructural .buz { position: absolute; transform: translate(-50%, -50%); font: 700 13px var(--mono, monospace);
+  color: #111; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff; pointer-events: none; white-space: nowrap; }

@@ -79,7 +79,7 @@ const COLOR_TRAMO: Record<TipoTramo, string> = { pista: "#3b82f6", trocha: "#b45
 const CORTO_TRAMO: Record<TipoTramo, string> = { pista: "pista", trocha: "trocha", a_pie: "a pie" };
 
 const CAPAS_INICIALES: Record<IdCapa, boolean> = {
-  resultados: true, geo50: false, geo100: false, geo50_si: true, geo100_si: false, catastro: false,
+  resultados: true, geo50: false, geo100: false, geo50_si: true, geo100_si: false, estructuras: true, catastro: false,
   areas_libres: false, catastro_nm: false, restringidas: true, s2_arcillas: false,
   s2_prioridad_libre: true, s2_prioridad_ndvi: false, s2_natural: false, s2_swir: false, s2_ndvi: false, s2_bsi: false, s2_ferruginosas: false,
   fabrica: true, cuadricula: true,

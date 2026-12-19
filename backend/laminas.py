@@ -287,6 +287,41 @@ COLOR_ESTADO = {"titulado": (37, 99, 235), "en trámite (petitorio)": (124, 58, 
 COLOR_CONC_SEL = (0, 229, 255)        # cian: no lo usa ninguna otra capa de las láminas
 
 
+def _dibujar_rumbos(d: ImageDraw.ImageDraw, mr, pts: list[dict], caja) -> int:
+    """Símbolo de rumbo y buzamiento girado: línea larga = rumbo, marca corta hacia donde buza (rumbo + 90°, regla de
+    la mano derecha) y el ángulo al lado. Solo los puntos dentro de la cuadrícula; devuelve cuántos dibujó."""
+    o, s, e, n = caja
+    f = _fuente(17, True)
+    L, T = 20, 11
+    k = 0
+    for p in pts:
+        if not (o <= p["lon"] <= e and s <= p["lat"] <= n):
+            continue
+        x, y = mr.geo_px(p["lon"], p["lat"])
+        col = (220, 38, 38) if p["tipo"] == "falla" else (37, 99, 235) if p["tipo"] == "diaclasa" else (124, 58, 237) if p["tipo"] == "foliacion" else (17, 17, 17)
+        if p["tipo"] == "horizontal":
+            for w, c in ((7, (255, 255, 255)), (3, col)):
+                d.ellipse([x - 8, y - 8, x + 8, y + 8], outline=c, width=w)
+                d.line([(x - 12, y), (x + 12, y)], fill=c, width=w)
+                d.line([(x, y - 12), (x, y + 12)], fill=c, width=w)
+            k += 1
+            continue
+        a = math.radians(p["rumbo"])
+        ux, uy = math.sin(a), -math.cos(a)            # dirección del rumbo en píxeles (norte arriba)
+        bx, by = -uy, ux                                # rumbo + 90° = hacia donde buza
+        lineas = [((x - ux * L, y - uy * L), (x + ux * L, y + uy * L)), ((x, y), (x + bx * T, y + by * T))]
+        if p["tipo"] == "vertical":
+            lineas.append(((x, y), (x - bx * T, y - by * T)))
+        for w, c in ((8, (255, 255, 255)), (3, col)):
+            for a1, a2 in lineas:
+                d.line([a1, a2], fill=c, width=w)
+        if p.get("buz") is not None and p["tipo"] not in ("vertical",):
+            tx, ty = x + bx * (T + 15), y + by * (T + 15)
+            d.text((tx, ty), str(p["buz"]), font=f, fill=col, anchor="mm", stroke_width=3, stroke_fill=(255, 255, 255))
+        k += 1
+    return k
+
+
 def _dibujar_concesiones(d: ImageDraw.ImageDraw, mr, cons: list[dict], caja) -> list[dict]:
     """Borde (halo negro + cian) y rótulo de cada concesión elegida que se ve en la lámina; devuelve las dibujadas."""
     puestas = []
@@ -591,6 +626,27 @@ def generar(p: dict) -> bytes:
                 ven = ven[ven[:, 3] > 200]
                 x["color"] = tuple(int(v) for v in np.median(ven[:, :3], axis=0)) if len(ven) >= 10 else (200, 200, 200)
         p["_unidades_geo"] = orden_estratigrafico(list(por_unidad.values()))
+        # ESTRUCTURAS (18/12/2026, pedido del usuario: fallas, pliegues y rumbo y buzamiento en la lámina geológica):
+        # fallas y pliegues = capas 2/3 de la 50K dibujadas por GEOCATMIN; rumbo y buzamiento = puntos de la capa 0
+        # girados aquí (INGEMMET no gira el símbolo). Solo dentro de la cuadrícula, leyenda primero.
+        n_rb = 0
+        if esc == "50K":
+            lin = _exportar(f"{_g.BASE}/{cfg['servicio']}/MapServer/export", mr.bbox, mr.epsg, (mr.W, mr.H), layers="show:2,3")
+            if lin is not None:
+                lin.putalpha(Image.fromarray(np.minimum(np.asarray(lin.getchannel("A")), np.asarray(corte))))
+                mapa = Image.alpha_composite(mapa, lin)
+            try:
+                import estructuras as _est
+                pts_rb = _est.en_recuadro(s, o, n, e)["puntos"]
+            except Exception:  # noqa: BLE001
+                pts_rb = []
+            capa_rb = Image.new("RGBA", (mr.W, mr.H), (0, 0, 0, 0))
+            n_rb = _dibujar_rumbos(ImageDraw.Draw(capa_rb), mr, pts_rb, (o, s, e, n))
+            mapa = Image.alpha_composite(mapa, capa_rb)
+            srv_ley.append({"forma": "titulo", "texto": "ESTRUCTURAS (CARTA 1:50 000)"})
+            srv_ley.append({"forma": "rumbo", "texto": "Rumbo y buzamiento de estrato (ángulo de buzamiento)"})
+            srv_ley.append({"color": "#000000", "forma": "linea", "texto": "Falla · pliegue (símbolos de INGEMMET)"})
+            srv_datos.append(["Rumbo y buzamiento", f"{n_rb} medidas de INGEMMET en la cuadrícula" if n_rb else "sin medidas en la cuadrícula"])
         grupo = None
         for u in p["_unidades_geo"]:
             g_txt = edad_txt(u) or "Edad no indicada"
@@ -1127,7 +1183,11 @@ def generar(p: dict) -> bytes:
             ly += 30
             continue
         col = _hex(it.get("color", "#888"))
-        if forma == "borde":
+        if forma == "rumbo":
+            d.line([(cx0 + 22, ly + 14), (cx0 + 62, ly + 14)], fill=NEGRO, width=4)
+            d.line([(cx0 + 42, ly + 14), (cx0 + 42, ly + 26)], fill=NEGRO, width=4)
+            d.text((cx0 + 50, ly + 22), "45", font=f8, fill=NEGRO, anchor="lm")
+        elif forma == "borde":
             d.rectangle([cx0 + 16, ly + 3, cx0 + 60, ly + 25], outline=col, width=4)
         elif forma in ("linea", "punteada"):
             if forma == "linea":

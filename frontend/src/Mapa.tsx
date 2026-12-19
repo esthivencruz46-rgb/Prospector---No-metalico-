@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import L from "leaflet";
 import { dynamicMapLayer } from "esri-leaflet";
+import { CapaEstructuras } from "./estructuras";
 import "leaflet/dist/leaflet.css";
 import "./esriParche"; // evita errores al apagar capas GEOCATMIN mientras cargan
 import { CapaGeoHibrida } from "./geologiaLocal";
@@ -44,7 +45,7 @@ const nombreCorto = (u: string) => u.replace(/^Grupo [^-]+ - /, "").replace(/^Fo
   .replace(/^Depósitos? /, "Dep. ").replace(/ - Miembro /, " · Mb. ");
 
 export type IdCapa =
-  | "geo50" | "geo100" | "geo50_si" | "geo100_si" | "catastro" | "restringidas"
+  | "geo50" | "geo100" | "geo50_si" | "geo100_si" | "estructuras" | "catastro" | "restringidas"
   | "areas_libres" | "catastro_nm"
   | "resultados" | "s2_arcillas"
   | "s2_prioridad_libre" | "s2_prioridad_ndvi" | "s2_natural" | "s2_swir" | "s2_ndvi" | "s2_bsi" | "s2_ferruginosas"
@@ -56,6 +57,7 @@ export const CAPAS: { id: IdCapa; nombre: string; nota?: string; grupo: "geo" | 
   { id: "resultados", nombre: "Zonas favorables A/B/C", nota: "de la cuadrícula analizada", grupo: "geo" },
   { id: "geo50_si", nombre: "Rocas silíceas · 1:50 000", nota: "cuarcita, arenisca y arena cuarzosa", grupo: "geo" },
   { id: "geo100_si", nombre: "Rocas silíceas · 1:100 000", nota: "úsala donde la 1:50 000 no muestra nada", grupo: "geo" },
+  { id: "estructuras", nombre: "Rumbo y buzamiento · fallas", nota: "estratos de la carta 1:50 000 · zoom ≥ 11", grupo: "geo" },
   { id: "geo50", nombre: "Mapa geológico completo · 1:50 000", nota: "todas las rocas (contexto)", grupo: "geo" },
   { id: "geo100", nombre: "Mapa geológico completo · 1:100 000", grupo: "geo" },
   { id: "areas_libres", nombre: "🟩 Áreas libres", nota: "verde = se puede pedir · celeste = extinguida, falta publicarse · ámbar = libre pero chacra, pueblo, vía o río", grupo: "derechos" },
@@ -470,6 +472,7 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
       geo50: new CapaGeoHibrida(geo50, "50K", false, op("geo50")),
       geo100_si: new CapaGeoHibrida(geo100_si, "100K", true, op("geo100_si"), "geologiaSi"),
       geo50_si: new CapaGeoHibrida(geo50_si, "50K", true, op("geo50_si"), "geologiaSi"),
+      estructuras: new CapaEstructuras(),
       restringidas: restringidasYForestales,
       areas_libres: new CapaLibres(),
       catastro: (dynamicMapLayer({ url: `${GEOCATMIN}/SERV_CATASTRO_MINERO_WGS84/MapServer`, layers: [0], opacity: 0.7, pane: "catastro", ...opcionesImagen } as any) as any)

@@ -189,3 +189,19 @@ def test_concesion_por_coordenadas_utm():
     assert abs(w["bbox"][0] - p["bbox"][0]) < 0.01
     assert c.post("/concesiones/manual", json={"zona": 18, "vertices": [[8481000, 376000], [1, 2], [3, 4]]}).status_code == 422
     assert c.post("/concesiones/manual", json={"zona": 18, "vertices": v[:2]}).status_code == 422
+
+
+def test_estructuras_rumbo_buzamiento():
+    """Rumbo y buzamiento (18/12/2026): CODI → tipo, AZIMUT = rumbo (regla de la mano derecha), sin datos de orientación
+    se descarta; un recuadro demasiado grande da 422."""
+    import estructuras as e
+    p = e.punto({"CODI": 201, "AZIMUT": 465, "BUZAMIENTO": 45, "DIRECCION_BUZAMIENTO": "SO", "UNIDAD": "Fm. Chimú"},
+                {"x": -78.7, "y": -7.3})
+    assert p["tipo"] == "estrato" and p["rumbo"] == 105 and p["buz"] == 45 and p["dir"] == "SO"
+    assert e.punto({"CODI": 101, "AZIMUT": 10}, {"x": -78.7, "y": -7.3}) is None          # punto litológico
+    assert e.punto({"CODI": 201, "AZIMUT": None}, {"x": -78.7, "y": -7.3}) is None
+    assert e.tipo_de(None, "Rumbo y buzamiento de estrato invertido") == "invertido"
+    from fastapi.testclient import TestClient
+    import main
+    r = TestClient(main.app).get("/estructuras?sur=-8&oeste=-79&norte=-6&este=-77")
+    assert r.status_code == 422

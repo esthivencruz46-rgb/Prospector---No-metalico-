@@ -422,6 +422,18 @@ def concesiones_cerca(lat: float, lon: float, km: float = 2.0):
         raise HTTPException(502, f"El catastro de INGEMMET no respondió: {type(e).__name__}") from e
 
 
+@app.get("/estructuras")
+def estructuras_recuadro(sur: float, oeste: float, norte: float, este: float):
+    """Rumbo y buzamiento de la carta 1:50 000 (puntos de observación de GEOCATMIN) dentro del recuadro."""
+    import estructuras
+    try:
+        return estructuras.en_recuadro(sur, oeste, norte, este)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"La geología de INGEMMET no respondió: {type(e).__name__}") from e
+
+
 class PeticionConcManual(BaseModel):
     nombre: str = ""
     codigo: str = ""

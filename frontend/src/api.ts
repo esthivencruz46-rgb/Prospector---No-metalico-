@@ -500,6 +500,9 @@ export const api = {
     pedir<HojaFormacion[]>(`/geologia/hojas?texto=${encodeURIComponent(texto)}`),
   concesionesBuscar: (q: string) =>
     pedir<{ resultados: ConcesionBreve[] }>(`/concesiones/buscar?q=${encodeURIComponent(q)}`, undefined, 40000),
+  estructuras: (sur: number, oeste: number, norte: number, este: number) =>
+    pedir<{ puntos: PuntoEstructural[]; total: number; incompleto: boolean; fuente: string }>(
+      `/estructuras?sur=${sur.toFixed(4)}&oeste=${oeste.toFixed(4)}&norte=${norte.toFixed(4)}&este=${este.toFixed(4)}`, undefined, 60000),
   concesionesCerca: (lat: number, lon: number, km = 2) =>
     pedir<{ celda: string | null; km: number; total: number; concesiones: ConcesionCerca[] }>(`/concesiones/cerca?lat=${lat}&lon=${lon}&km=${km}`, undefined, 60000),
   concesionManual: (d: { nombre: string; codigo: string; zona: number; datum: string; vertices: number[][] }) =>
@@ -616,3 +619,10 @@ export const api = {
 export const MATERIALES_RESPALDO: Material[] = [
   { id: "arena_silicea", nombre: "Arena silícea", activo: true, sinonimos: ["silice", "sílice", "cuarzo", "cuarcita", "arenisca cuarzosa", "vidrio"] },
 ];
+
+/** Rumbo y buzamiento de la carta 1:50 000 (GET /estructuras). rumbo = AZIMUT por la regla de la mano derecha. */
+export interface PuntoEstructural {
+  lat: number; lon: number; rumbo: number; buz: number | null; dir: string;
+  tipo: "estrato" | "horizontal" | "vertical" | "invertido" | "foto" | "foliacion" | "diaclasa" | "falla" | "otro";
+  nombre: string; unidad: string;
+}
