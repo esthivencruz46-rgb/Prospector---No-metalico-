@@ -1486,3 +1486,14 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .cuadro-geo { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-top: 2px; }
 .clase-geo { margin-left: 6px; font-size: 10px; padding: 0 5px; border-radius: 4px; border: 1px solid; font-family: var(--mono, monospace); }
 .clase-geo.c-A { color: #4ade80; } .clase-geo.c-B { color: #facc15; } .clase-geo.c-C { color: #fb923c; }
+
+/* Concesión por coordenadas UTM (18/12/2026) */
+.btn-coord { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; text-decoration: none; margin: 2px 0 6px; }
+.form-coord { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--linea, #26323f); border-radius: 8px; margin-bottom: 8px; }
+.form-coord b { display: inline-flex; align-items: center; gap: 6px; }
+.fila-coord { display: flex; flex-wrap: wrap; gap: 6px; }
+.fila-coord input { flex: 1; min-width: 120px; }
+.form-coord input, .form-coord select, .form-coord textarea { background: var(--sup-2, #111a24); color: inherit; border: 1px solid var(--linea, #26323f); border-radius: 6px; padding: 6px 8px; font-size: 13px; }
+.form-coord textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: var(--mono, monospace); }
+.form-coord label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.vert-conc summary { cursor: pointer; font-size: 12px; color: var(--tenue, #94a3b8); }

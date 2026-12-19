@@ -422,6 +422,44 @@ def concesiones_cerca(lat: float, lon: float, km: float = 2.0):
         raise HTTPException(502, f"El catastro de INGEMMET no respondió: {type(e).__name__}") from e
 
 
+class PeticionConcManual(BaseModel):
+    nombre: str = ""
+    codigo: str = ""
+    zona: int = 18
+    datum: str = "WGS84"
+    vertices: list[list[float]] = Field(..., min_length=3, max_length=200)
+
+
+@app.post("/concesiones/manual")
+def concesion_manual(p: PeticionConcManual):
+    """Concesión dibujada con sus vértices UTM (WGS84 o PSAD56) para las que ya no están en GEOCATMIN (18/12/2026)."""
+    import concesion
+    if any(len(v) != 2 for v in p.vertices):
+        raise HTTPException(422, "Cada vértice debe tener Este y Norte.")
+    try:
+        return concesion.manual(p.nombre, p.codigo, p.zona, p.datum, p.vertices)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+class PeticionGeoConc(BaseModel):
+    concesion: dict
+    material: str = "arena_silicea"
+
+
+@app.post("/concesiones/geologia")
+def concesion_geologia_poligono(p: PeticionGeoConc):
+    """Geología de una concesión dada por su polígono (la ingresada por coordenadas): mismo cálculo que el GET."""
+    import concesion_geologia as cg
+    c = p.concesion
+    if not isinstance(c.get("geometria"), dict):
+        raise HTTPException(422, "Falta el polígono de la concesión.")
+    try:
+        return cg.composicion(str(c.get("codigo") or "MANUAL"), p.material, c={**c, "fuente": c.get("fuente") or "coordenadas"})
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"No se pudo consultar la geología de INGEMMET: {type(e).__name__}") from e
+
+
 @app.get("/concesiones/{codigo}/geologia")
 def concesion_geologia(codigo: str, material: str = "arena_silicea"):
     """Geología de un derecho minero: cada unidad de la carta (1:50 000; 1:100 000 solo donde no hay 50K) con ha, km²

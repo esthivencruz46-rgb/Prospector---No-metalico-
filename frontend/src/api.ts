@@ -388,6 +388,8 @@ export interface ConcesionElegida extends ConcesionBreve {
   ha_poligono: number;
   geometria: { type: string; coordinates: unknown };
   bbox: number[];                                   // [oeste, sur, este, norte]
+  /** ingresada por el usuario con sus vértices UTM (18/12/2026): no se consulta en el catastro */
+  manual?: boolean; datum?: string; zona?: number; vertices?: number[][];
   celdas: { codigo: string; ha: number; pct: number; sur: number; oeste: number; norte: number; este: number }[];
   actualizado_ingemmet: string | null;
   consultado: string;
@@ -500,6 +502,10 @@ export const api = {
     pedir<{ resultados: ConcesionBreve[] }>(`/concesiones/buscar?q=${encodeURIComponent(q)}`, undefined, 40000),
   concesionesCerca: (lat: number, lon: number, km = 2) =>
     pedir<{ celda: string | null; km: number; total: number; concesiones: ConcesionCerca[] }>(`/concesiones/cerca?lat=${lat}&lon=${lon}&km=${km}`, undefined, 60000),
+  concesionManual: (d: { nombre: string; codigo: string; zona: number; datum: string; vertices: number[][] }) =>
+    pedir<ConcesionElegida>("/concesiones/manual", d, 60000),
+  concesionGeologiaPoligono: (c: ConcesionElegida, material: string) =>
+    pedir<GeologiaConcesion>("/concesiones/geologia", { concesion: { codigo: c.codigo, nombre: c.nombre, estado: c.estado, ha_total: c.ha_total, geometria: c.geometria, fuente: c.fuente }, material }, 120000),
   concesionGeologia: (codigo: string, material: string) =>
     pedir<GeologiaConcesion>(`/concesiones/${encodeURIComponent(codigo)}/geologia?material=${encodeURIComponent(material)}`, undefined, 120000),
   concesion: (codigo: string) => pedir<ConcesionElegida>(`/concesiones/${encodeURIComponent(codigo)}`, undefined, 60000),

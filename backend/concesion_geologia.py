@@ -41,8 +41,9 @@ def _texto(v) -> str:
     return "" if s.upper() in ("<NULL>", "NULL", "-") else s
 
 
-def composicion(codigo: str, material: str = "arena_silicea") -> dict:
-    c = concesion.obtener(codigo)
+def composicion(codigo: str, material: str = "arena_silicea", c: dict | None = None) -> dict:
+    """`c` = concesión ya armada (p. ej. ingresada por coordenadas UTM); si no, se consulta el catastro."""
+    c = c or concesion.obtener(codigo)
     if not c:
         raise LookupError(f"No hay ningún derecho minero con el código {codigo} en el catastro de INGEMMET")
     pol = g._limpiar(shape(c["geometria"]).buffer(0))
@@ -98,5 +99,6 @@ def composicion(codigo: str, material: str = "arena_silicea") -> dict:
         "unidades": unidades,
         "sin_carta_ha": round(ha_sin, 2) if ha_sin >= 0.05 else 0, "sin_carta_pct": round(100 * ha_sin / ha_total, 2) if ha_sin >= 0.05 else 0,
         "escalas": sorted({u["escala"] for u in unidades}), "fuentes": fuentes,
-        "nota": "Áreas calculadas en UTM sobre el polígono del catastro de INGEMMET; carta 1:50 000 y, solo donde no hay, 1:100 000.",
+        "nota": "Áreas calculadas en UTM sobre el polígono " + ("ingresado por coordenadas UTM" if "coordenadas" in str(c.get("fuente") or "")
+                                                               else "del catastro de INGEMMET") + "; carta 1:50 000 y, solo donde no hay, 1:100 000.",
     }

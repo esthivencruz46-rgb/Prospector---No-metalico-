@@ -1358,7 +1358,7 @@ export default function App() {
 
   async function actualizarConcesion(solo_vieja = false) {
     const c = concesionGuardada();
-    if (!c) return;
+    if (!c || c.manual) return;              // la ingresada por coordenadas no está en el catastro
     if (solo_vieja && Date.now() - new Date(c.consultado.replace(" ", "T")).getTime() < 24 * 3600e3) return;
     setActConc(true);
     try {
@@ -1381,7 +1381,7 @@ export default function App() {
     if (!concesion) return;
     const clave = claveGeoConc;
     setGeoConc({ clave, estado: "cargando" });
-    api.concesionGeologia(concesion.codigo, materiaId)
+    (concesion.manual ? api.concesionGeologiaPoligono(concesion, materiaId) : api.concesionGeologia(concesion.codigo, materiaId))
       .then((d) => setGeoConc((v) => (v?.clave === clave ? { clave, estado: "ok", datos: d } : v)))
       .catch((e) => setGeoConc((v) => (v?.clave === clave ? { clave, estado: "error", error: (e as Error).message } : v)));
   }
@@ -2845,6 +2845,12 @@ export default function App() {
       {verConc && (
         <PanelConcesion concesion={concesion} actualizando={actConc}
           geo={geoConcVigente} materiaNombre={materiaSel.nombre} onGeologia={calcularGeoConc}
+          onManual={async (d) => {
+            const c = await api.concesionManual(d);
+            setConcesion(c);
+            encuadrarConcesion(c);
+            setAviso(`${c.nombre} (${c.ha_poligono} ha): ${c.celdas.length === 1 ? `cae en ${c.celdas[0].codigo}` : `toca ${c.celdas.map((x) => x.codigo).join(", ")}`}.`);
+          }}
           onCsvGeologia={(d) => void guardarArchivo(new Blob([csvGeologia(d)], { type: "text/csv;charset=utf-8" }), `Geologia_${d.codigo}_${d.nombre.replace(/[^\w-]+/g, "_")}.csv`)}
           onQuitar={() => setConcesion(null)}
           onActualizar={() => actualizarConcesion(false)}

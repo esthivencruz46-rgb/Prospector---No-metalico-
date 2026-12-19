@@ -2,7 +2,8 @@
 // trámite, extinguida… metálica o no metálica), buscada por código o nombre en la caja de arriba. Su polígono se
 // dibuja (solo el borde, cian) en el mapa y, si el usuario marca la casilla al generar, en las láminas y el informe PDF.
 // Nada más cambia. Siempre en vivo: al abrir la app se vuelve a consultar si tiene más de 24 h.
-import { Download, Layers, MapPin, Pickaxe, RefreshCw, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { Download, Layers, MapPin, PenLine, Pickaxe, RefreshCw, Trash2, X } from "lucide-react";
 import type { ConcesionElegida, GeologiaConcesion } from "./api";
 
 export const CLAVE_CONCESION = "prospector-rmi:concesion";
@@ -35,6 +36,69 @@ export function csvGeologia(d: GeologiaConcesion): string {
   return "\ufeff" + filas.join("\r\n");
 }
 
+// ---------------------------------------------------------------- CONCESIÓN POR COORDENADAS UTM (18/12/2026)
+/** Vértices escritos o pegados de Excel: una fila por vértice, «Este Norte» (también «1 349000 8553000» con el
+ *  número de vértice, «E 349000 N 8553000», tabulado, «;»). Coma decimal solo con «;» o tabulador. */
+export function leerVertices(texto: string): { vertices: number[][]; error: string | null } {
+  const vertices: number[][] = [];
+  const lineas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  for (const [i, l0] of lineas.entries()) {
+    let l = l0;
+    if (/[;\t]/.test(l)) l = l.replace(/(\d),(\d)/g, "$1.$2");
+    const nums = (l.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+    if (!nums.length) continue;                                   // encabezados («Vértice Este Norte»)
+    if (nums.length < 2) return { vertices, error: `Fila ${i + 1}: falta Este o Norte («${l0}»).` };
+    let [e, n] = nums.slice(-2);
+    if (e > 1e6 && n < 1e6) [e, n] = [n, e];                      // Norte primero
+    if (e < 1e5 || e > 9e5 || n < 7.9e6 || n > 1.01e7) return { vertices, error: `Fila ${i + 1}: «${l0}» no parece UTM del Perú (Este de 6 cifras, Norte de 7).` };
+    vertices.push([e, n]);
+  }
+  if (vertices.length && vertices.length < 3) return { vertices, error: "Se necesitan al menos 3 vértices." };
+  return { vertices, error: null };
+}
+
+function FormCoordenadas({ onDibujar, onCancelar }: {
+  onDibujar: (d: { nombre: string; codigo: string; zona: number; datum: string; vertices: number[][] }) => Promise<void>;
+  onCancelar: () => void;
+}) {
+  const [nombre, setNombre] = useState("");
+  const [codigo, setCodigo] = useState("");
+  const [zona, setZona] = useState(18);
+  const [datum, setDatum] = useState("WGS84");
+  const [texto, setTexto] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const v = leerVertices(texto);
+  return (
+    <div className="form-coord">
+      <b><PenLine size={14} /> Concesión por coordenadas UTM</b>
+      <small className="tenue">Para derechos que ya no están en GEOCATMIN: escribe o pega (de Excel) los vértices, uno por fila: <span className="mono">Este Norte</span>.</small>
+      <div className="fila-coord">
+        <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre (p. ej. SANTA ROSA I)" aria-label="Nombre" />
+        <input value={codigo} onChange={(e) => setCodigo(e.target.value)} placeholder="Código (opcional)" aria-label="Código" />
+      </div>
+      <div className="fila-coord">
+        <label>Zona <select value={zona} onChange={(e) => setZona(Number(e.target.value))}>{[17, 18, 19].map((z) => <option key={z} value={z}>{z} S</option>)}</select></label>
+        <label>Datum <select value={datum} onChange={(e) => setDatum(e.target.value)}>
+          <option value="WGS84">WGS84</option><option value="PSAD56">PSAD56 (títulos antiguos)</option></select></label>
+      </div>
+      <textarea rows={7} value={texto} onChange={(e) => setTexto(e.target.value)} className="mono"
+        placeholder={"1  376000  8481000\n2  377000  8481000\n3  377000  8479000\n4  376000  8479000"} aria-label="Vértices UTM" />
+      <small className={v.error ? "nota alerta" : "tenue"}>{v.error ?? (v.vertices.length ? `${v.vertices.length} vértices leídos` : "Sin vértices todavía")}</small>
+      {err && <small className="nota alerta">{err}</small>}
+      <div className="fila-exp">
+        <button className="primario" disabled={enviando || !!v.error || v.vertices.length < 3}
+          onClick={async () => {
+            setEnviando(true); setErr(null);
+            try { await onDibujar({ nombre, codigo, zona, datum, vertices: v.vertices }); } catch (e) { setErr((e as Error).message); }
+            setEnviando(false);
+          }}>{enviando ? "Dibujando…" : "Dibujar el borde"}</button>
+        <button onClick={onCancelar}>Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
 export default function PanelConcesion(p: {
   concesion: ConcesionElegida | null;
   actualizando: boolean;
@@ -48,13 +112,21 @@ export default function PanelConcesion(p: {
   materiaNombre: string;
   onGeologia: () => void;
   onCsvGeologia: (d: GeologiaConcesion) => void;
+  /** concesión ingresada por sus vértices UTM */
+  onManual: (d: { nombre: string; codigo: string; zona: number; datum: string; vertices: number[][] }) => Promise<void>;
 }) {
   const c = p.concesion;
+  const [form, setForm] = useState(false);
   const d = p.geo?.estado === "ok" ? p.geo.datos : undefined;
   return (
     <div className="panel-ranking panel-conc">
       <div className="cab-pet"><b><Pickaxe size={17} /> Concesión</b><button onClick={p.onCerrar} aria-label="Cerrar"><X size={16} /></button></div>
-      {!c ? (
+      {form ? (
+        <FormCoordenadas onCancelar={() => setForm(false)} onDibujar={async (d) => { await p.onManual(d); setForm(false); }} />
+      ) : (
+        <button className="enlace btn-coord" onClick={() => setForm(true)}><PenLine size={13} /> {c ? "Otra concesión por coordenadas UTM" : "Ingresar una concesión por coordenadas UTM"}</button>
+      )}
+      {form ? null : !c ? (
         <p className="explica">
           Escribe en la caja de búsqueda el <b>código</b> (p. ej. 010126607) o el <b>nombre</b> de una concesión. Su borde se verá en el mapa
           y, si lo pides al generar, en las láminas y el informe PDF.
@@ -75,10 +147,16 @@ export default function PanelConcesion(p: {
               <span key={x.codigo}>{i > 0 && " · "}<a href="#" onClick={(e) => { e.preventDefault(); p.onIrCelda(x.codigo); }}>{x.codigo}</a> ({x.pct} %)</span>
             ))}
           </small>
-          <small className="tenue">{c.fuente} · consultado {c.consultado}{c.actualizado_ingemmet ? ` · INGEMMET actualizó ${c.actualizado_ingemmet}` : ""}</small>
+          <small className="tenue">{c.fuente} · {c.manual ? "ingresada" : "consultado"} {c.consultado}{c.actualizado_ingemmet ? ` · INGEMMET actualizó ${c.actualizado_ingemmet}` : ""}</small>
+          {c.manual && c.vertices && (
+            <details className="vert-conc"><summary>{c.vertices.length} vértices UTM {c.datum} zona {c.zona} S</summary>
+              <table className="tabla-geo"><tbody>{c.vertices.map(([e, n], i) => (
+                <tr key={i}><td>{i + 1}</td><td className="mono">{e.toFixed(0)}</td><td className="mono">{n.toFixed(0)}</td></tr>))}</tbody></table>
+            </details>
+          )}
           <div className="fila-exp">
             <button onClick={p.onEncuadrar}><MapPin size={14} /> Ver en el mapa</button>
-            <button onClick={p.onActualizar} disabled={p.actualizando}><RefreshCw size={14} className={p.actualizando ? "gira" : ""} /> {p.actualizando ? "Consultando…" : "Actualizar"}</button>
+            {!c.manual && <button onClick={p.onActualizar} disabled={p.actualizando}><RefreshCw size={14} className={p.actualizando ? "gira" : ""} /> {p.actualizando ? "Consultando…" : "Actualizar"}</button>}
             <button onClick={p.onQuitar}><Trash2 size={14} /> Quitar</button>
           </div>
 

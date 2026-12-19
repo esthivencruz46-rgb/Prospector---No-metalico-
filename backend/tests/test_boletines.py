@@ -174,3 +174,18 @@ def test_geologia_de_concesion_suma_100(monkeypatch):
     assert abs(sum(u["pct"] for u in d["unidades"]) - 100) < 0.1
     assert abs(d["km2_total"] * 100 - d["ha_total"]) < 0.01
     assert d["escalas"] == ["50K"]
+
+
+def test_concesion_por_coordenadas_utm():
+    """18/12/2026: concesión dibujada con sus vértices UTM (WGS84 o PSAD56), sin consultar el catastro."""
+    from fastapi.testclient import TestClient
+    from main import app
+    c = TestClient(app)
+    v = [[376000, 8481000], [378000, 8481000], [378000, 8479000], [376000, 8479000]]
+    w = c.post("/concesiones/manual", json={"nombre": "X", "zona": 18, "datum": "WGS84", "vertices": v}).json()
+    p = c.post("/concesiones/manual", json={"nombre": "X", "zona": 18, "datum": "PSAD56", "vertices": v}).json()
+    assert abs(w["ha_poligono"] - 400) < 1 and w["manual"] and w["celdas"]
+    assert w["bbox"] != p["bbox"]                       # PSAD56 → WGS84 se corre unos cientos de metros
+    assert abs(w["bbox"][0] - p["bbox"][0]) < 0.01
+    assert c.post("/concesiones/manual", json={"zona": 18, "vertices": [[8481000, 376000], [1, 2], [3, 4]]}).status_code == 422
+    assert c.post("/concesiones/manual", json={"zona": 18, "vertices": v[:2]}).status_code == 422

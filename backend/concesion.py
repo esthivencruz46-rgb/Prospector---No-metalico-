@@ -242,3 +242,47 @@ def cerca(lat: float, lon: float, km: float = 2.0, maximo: int = 12) -> dict:
             out.append({**c, "dentro": dentro, "km": round(dist, 2)})
     out.sort(key=lambda c: (not c["dentro"], c["km"]))
     return {"lat": lat, "lon": lon, "km": km, "celda": celda(lat, lon), "total": len(out), "concesiones": out[:maximo]}
+
+
+# ---------------------------------------------------------------- CONCESIÓN POR COORDENADAS UTM (18/12/2026)
+# Pedido del usuario: «hay concesiones que ya no están en GEOCATMIN y solo tengo sus coordenadas: colocar las
+# coordenadas UTM y que se dibuje el borde, para el % de geología y las láminas». Vértices UTM (sur) en WGS84 o en
+# PSAD56 (datum de los títulos antiguos; pyproj lo convierte a WGS84 con la transformación de EPSG).
+DATUMS = {"WGS84": 32700, "PSAD56": 24860}          # EPSG = base + zona (327xx WGS84 sur · 248xx PSAD56 sur)
+
+
+def manual(nombre: str, codigo: str, zona: int, datum: str, vertices: list[list[float]]) -> dict:
+    from pyproj import Transformer
+    from shapely.geometry import Polygon
+    datum = (datum or "WGS84").upper()
+    if datum not in DATUMS:
+        raise ValueError("Datum desconocido: usa WGS84 o PSAD56.")
+    if zona not in (17, 18, 19):
+        raise ValueError("La zona UTM del Perú es 17, 18 o 19.")
+    pts = [(float(e), float(n)) for e, n in vertices]
+    if len(pts) >= 2 and pts[0] == pts[-1]:
+        pts = pts[:-1]
+    if len(pts) < 3:
+        raise ValueError("Se necesitan al menos 3 vértices (Este, Norte).")
+    for e, n in pts:
+        if not (100_000 <= e <= 900_000 and 7_900_000 <= n <= 10_100_000):
+            raise ValueError(f"Vértice fuera del rango UTM del Perú: E {e:.0f} · N {n:.0f} (¿Este y Norte al revés?).")
+    tr = Transformer.from_crs(f"EPSG:{DATUMS[datum] + zona}", "EPSG:4326", always_xy=True)
+    lonlat = [tr.transform(e, n) for e, n in pts]
+    pol = Polygon(lonlat)
+    if not pol.is_valid:
+        pol = g._limpiar(pol.buffer(0))
+        if pol is None or pol.is_empty:
+            raise ValueError("Los vértices no forman un polígono válido (revisa el orden).")
+    if g.area_ha(pol) > 20_000:
+        raise ValueError("El polígono pasa de 20 000 ha: revisa los vértices.")
+    nom = (nombre or "").strip()[:80] or "Concesión por coordenadas"
+    cod = re.sub(r"[^A-Za-z0-9\-]", "", codigo or "").upper()[:20] or "MANUAL-" + time.strftime("%y%m%d%H%M%S")
+    return {
+        "codigo": cod, "nombre": nom, "titular": "", "estado": "ingresada por coordenadas", "vigente": False,
+        "sustancia": "", "ha_total": None, "ubicacion": "", "fecha_petitorio": None,
+        "ha_poligono": round(g.area_ha(pol), 1), "geometria": g._geojson(pol, 6), "bbox": [round(x, 6) for x in pol.bounds],
+        "celdas": celdas_de(pol), "actualizado_ingemmet": None, "consultado": time.strftime("%Y-%m-%d %H:%M"),
+        "fuente": f"coordenadas UTM ingresadas por el usuario ({datum} zona {zona} S)",
+        "manual": True, "datum": datum, "zona": zona, "vertices": [[round(e, 2), round(n, 2)] for e, n in pts],
+    }
