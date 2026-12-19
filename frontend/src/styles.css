@@ -1497,3 +1497,9 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .form-coord textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: var(--mono, monospace); }
 .form-coord label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
 .vert-conc summary { cursor: pointer; font-size: 12px; color: var(--tenue, #94a3b8); }
+
+/* Geología silícea: contorno oscuro de 1 px alrededor de cada unidad (INGEMMET pinta las dunas y
+   depósitos eólicos casi blancos; semitransparentes desaparecían sobre la arena del satélite). */
+.leaflet-geologiaSi-pane img, .leaflet-geologiaSi-pane canvas {
+  filter: drop-shadow(1px 0 0 #000) drop-shadow(-1px 0 0 #000) drop-shadow(0 1px 0 #000) drop-shadow(0 -1px 0 #000);
+}

@@ -156,9 +156,9 @@ export class CapaGeoHibrida extends L.Layer {
   private local: CapaGeoLocal;
   private usandoLocal = false;
 
-  constructor(public remota: L.Layer, escala: "50K" | "100K", silicea: boolean, opacidad: number) {
+  constructor(public remota: L.Layer, escala: "50K" | "100K", silicea: boolean, opacidad: number, panel = "geologia") {
     super();
-    this.local = new CapaGeoLocal(escala, silicea, opacidad);
+    this.local = new CapaGeoLocal(escala, silicea, opacidad, panel);
   }
 
   private activa(): L.Layer { return this.usandoLocal ? this.local : this.remota; }

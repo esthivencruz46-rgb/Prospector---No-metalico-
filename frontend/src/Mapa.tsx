@@ -18,7 +18,7 @@ export interface MarcaCelda {
 const GEOCATMIN = "https://geocatmin.ingemmet.gob.pe/arcgis/rest/services";
 export const COLOR_CLASE = { A: "#dc2626", B: "#f59e0b", C: "#facc15" } as const;
 /** Opacidad por defecto de la geología de INGEMMET (24/11/2026: más transparente; el usuario la cambia con su deslizador). */
-export const GEO_OPACIDAD: Partial<Record<IdCapa, number>> = { geo50: 0.3, geo100: 0.3, geo50_si: 0.4, geo100_si: 0.4 };
+export const GEO_OPACIDAD: Partial<Record<IdCapa, number>> = { geo50: 0.3, geo100: 0.3, geo50_si: 0.5, geo100_si: 0.5 };
 export type NivelVidrio = "alta" | "media" | "baja" | "no";
 /** Estilo de una zona A/B/C: resaltada si es apta para vidrio, tenue si no; la elegida en celeste. */
 function estiloZona(a: Afloramiento, nv: NivelVidrio | undefined, sel: string | null, soloBorde = false): L.PathOptions {
@@ -346,6 +346,9 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     L.control.zoom({ position: "bottomright" }).addTo(m);
     L.control.scale({ imperial: false, position: "bottomleft" }).addTo(m);
     m.createPane("geologia").style.zIndex = "350";
+    // rocas silíceas en su propio panel: lleva un contorno oscuro (styles.css), porque INGEMMET pinta
+    // las dunas y depósitos eólicos casi blancos y, semitransparentes, no se ven sobre la arena.
+    m.createPane("geologiaSi").style.zIndex = "351";
     const paneGrilla = m.createPane("cuadricula");
     paneGrilla.style.zIndex = "360";
     paneGrilla.style.pointerEvents = "none";
@@ -366,8 +369,8 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     const op = (id: IdCapa) => p.opacidades?.[id] ?? GEO_OPACIDAD[id] ?? 0.5;
     const geo100 = dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_100K_INTEGRADA/MapServer`, layers: [6], opacity: op("geo100"), pane: "geologia", zIndex: 10, ...opcionesImagen } as any);
     const geo50 = dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_50K_INTEGRADA/MapServer`, layers: [7], opacity: op("geo50"), pane: "geologia", zIndex: 11, ...opcionesImagen } as any);
-    const geo100_si = dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_100K_INTEGRADA/MapServer`, layers: [6], layerDefs: { 6: sqlSilice(["DESCRIP"]) }, opacity: op("geo100_si"), pane: "geologia", zIndex: 12, ...opcionesImagen } as any);
-    const geo50_si = dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_50K_INTEGRADA/MapServer`, layers: [7], layerDefs: { 7: sqlSilice(["LITOLOGIA", "DESCRIP"]) }, opacity: op("geo50_si"), pane: "geologia", zIndex: 13, ...opcionesImagen } as any);
+    const geo100_si = dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_100K_INTEGRADA/MapServer`, layers: [6], layerDefs: { 6: sqlSilice(["DESCRIP"]) }, opacity: op("geo100_si"), pane: "geologiaSi", zIndex: 12, ...opcionesImagen } as any);
+    const geo50_si = dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_50K_INTEGRADA/MapServer`, layers: [7], layerDefs: { 7: sqlSilice(["LITOLOGIA", "DESCRIP"]) }, opacity: op("geo50_si"), pane: "geologiaSi", zIndex: 13, ...opcionesImagen } as any);
     // Clic en la geología → unidad y litología (identify por JSONP gracias a useCors:false)
     for (const [capa, escala] of [[geo50, "50K"], [geo100, "100K"], [geo50_si, "50K"], [geo100_si, "100K"]] as const) {
       (capa as any).bindPopup((err: unknown, fc: any) => {
@@ -463,8 +466,8 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
       // geología: GEOCATMIN con conexión, copia guardada en la app sin ella (geologiaLocal.ts)
       geo100: new CapaGeoHibrida(geo100, "100K", false, op("geo100")),
       geo50: new CapaGeoHibrida(geo50, "50K", false, op("geo50")),
-      geo100_si: new CapaGeoHibrida(geo100_si, "100K", true, op("geo100_si")),
-      geo50_si: new CapaGeoHibrida(geo50_si, "50K", true, op("geo50_si")),
+      geo100_si: new CapaGeoHibrida(geo100_si, "100K", true, op("geo100_si"), "geologiaSi"),
+      geo50_si: new CapaGeoHibrida(geo50_si, "50K", true, op("geo50_si"), "geologiaSi"),
       restringidas: restringidasYForestales,
       areas_libres: new CapaLibres(),
       catastro: (dynamicMapLayer({ url: `${GEOCATMIN}/SERV_CATASTRO_MINERO_WGS84/MapServer`, layers: [0], opacity: 0.7, pane: "catastro", ...opcionesImagen } as any) as any)
