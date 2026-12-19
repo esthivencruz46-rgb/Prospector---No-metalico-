@@ -165,7 +165,8 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
     ["Límite norte · sur", `${gms(celda.norte, true)} · ${gms(celda.sur, true)}`],
     ["Límite oeste · este", `${gms(celda.oeste, false)} · ${gms(celda.este, false)}`],
     ["Materia prima", materia],
-    ["Carta geológica usada", res.escala_usada ? `1:${res.escala_usada === "50K" ? "50 000" : "100 000"}` : "—"],
+    ["Carta geológica usada", new Set(res.afloramientos.map((z) => z.escala)).size > 1 ? "1:50 000 y 1:100 000 (donde la 50K no cubre)"
+      : res.escala_usada ? `1:${res.escala_usada === "50K" ? "50 000" : "100 000"}` : "—"],
     ["Zonas A · B · C (ha)", `${ha("A")} · ${ha("B")} · ${ha("C")}`],
     ["Distancia a la fábrica", `≈ ${kmFab} km en línea recta`],
   ];

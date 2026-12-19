@@ -1118,3 +1118,19 @@ def test_concesion_elegida(tmp_path, monkeypatch):
     from PIL import Image
     im = Image.open(BytesIO(png)).convert("RGB")
     assert any(px == laminas.COLOR_CONC_SEL for px in im.getdata())
+
+
+
+def test_100k_en_los_huecos_sin_50k():
+    """Regla de la carta (corrección del usuario, 19/12/2026): la 50K cuenta por área cubierta; donde no hay 50K se usa
+    la 100K recortada a ese hueco (nunca encima de la 50K)."""
+    c = TestClient(app)
+    area = [[-77.00, -14.00], [-76.90, -14.00], [-76.90, -13.95], [-77.00, -13.95]]
+    d = c.post("/buscar", json={"material": "arena_silicea", "poligono": area}).json()
+    por_escala = {a["escala"]: a for a in d["afloramientos"]}
+    assert set(por_escala) == {"50K", "100K"} and d["regla_carta"]
+    z50, z100 = por_escala["50K"], por_escala["100K"]
+    assert abs(z50["area_ha"] - z100["area_ha"]) / z50["area_ha"] < 0.05     # cada una, la mitad del área
+    assert "1:100 000 en el resto" in d["motivo_escala"]
+    from shapely.geometry import shape
+    assert shape(z100["geometria"]).intersection(shape(z50["geometria"])).area < 1e-9   # sin solaparse

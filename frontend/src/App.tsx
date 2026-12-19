@@ -1650,7 +1650,12 @@ export default function App() {
   const [unidadesElegidas, setUnidadesElegidas] = useState<Record<string, string[]>>(() => {
     try { return JSON.parse(localStorage.getItem("prospector-rmi:unidades-prio") || "{}"); } catch { return {}; }
   });
-  const unidadesPorDefecto = useMemo(() => [...new Set(zonasPrio.filter((a) => a.clase !== "C").map((a) => a.unidad))], [zonasPrio]);
+  // por defecto: las unidades con alguna zona A o B; si la cuadrícula SOLO tiene zonas C (p. ej. 19k2-NE, Grupo Pucará
+  // de la 1:100 000 para la dolomita), todas, para que se vean en el mapa y entren en la Prioridad (19/12/2026)
+  const unidadesPorDefecto = useMemo(() => {
+    const ab = [...new Set(zonasPrio.filter((a) => a.clase !== "C").map((a) => a.unidad))];
+    return ab.length ? ab : [...new Set(zonasPrio.map((a) => a.unidad))];
+  }, [zonasPrio]);
   const unidadesPrio = useMemo(() => {
     const g = celdaArea ? unidadesElegidas[celdaArea.codigo] : undefined;
     const presentes = new Set(zonasPrio.map((a) => a.unidad));
@@ -2127,7 +2132,13 @@ export default function App() {
     const completo = previo && !previo.res.soloSatelite ? previo : null;
     let r = completo?.res ?? null;
     let s = completo?.s2 ?? null;
-    if (r) {
+    if (r && !r.regla_carta && !r.soloSatelite) {
+      // guardado con la regla anterior de la carta (19/12/2026: los huecos sin 1:50 000 ahora se completan con la
+      // 1:100 000): se vuelve a buscar SOLO la geología; el Sentinel-2 guardado se conserva (sin créditos)
+      const nuevo = await buscar(pol);
+      if (nuevo) { r = nuevo; setS2(s); }
+      else { mostrarResultado(r); setS2(s); }
+    } else if (r) {
       mostrarResultado(r);
       setS2(s);
     } else {
@@ -3857,7 +3868,7 @@ export default function App() {
                   return (
                     <details className="unidades-prio" open={unidadesAbiertas} onToggle={(e) => setUnidadesAbiertas((e.target as HTMLDetailsElement).open)}>
                       <summary className="up-cab"><span className="eti">Unidades en la Prioridad</span>
-                        <small>{unidadesPrio.size} de {lista.length}{propia ? " · tu elección" : " · A y B (por defecto)"}</small></summary>
+                        <small>{unidadesPrio.size} de {lista.length}{propia ? " · tu elección" : unidadesPorDefecto.length && zonasPrio.every((z) => z.clase === "C") ? " · todas (no hay A ni B)" : " · A y B (por defecto)"}</small></summary>
                       {s2?.disponible && <small className="up-nota">Cada unidad se analiza aislada: NDVI, anomalía ferruginosa y arcilla con percentiles de SUS píxeles.</small>}
                       <div className="up-chips">
                         {lista.map(([nombre, u]) => {

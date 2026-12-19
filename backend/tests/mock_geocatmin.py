@@ -30,10 +30,17 @@ CAPAS = {
          box(-75.05, -15.10, -75.02, -15.05)),
         ({"UNIDAD": "Superunidad de prueba", "LITOLOGIA": "Granito", "LITO1": "Granito", "DESCRIP": "Granito rosado"},
          box(-75.02, -15.10, -74.99, -15.05)),
+        # FONDO (19/12/2026): una hoja 1:50 000 real cubre toda el área; sin esto la regla nueva (100K en los huecos
+        # sin 50K) llenaba el resto de las áreas de prueba con la 100K
+        ({"UNIDAD": "Qh-al", "LITOLOGIA": "Gravas y limos", "LITO1": "Grava", "DESCRIP": "Depósito aluvial"}, box(-76.53, -13.01, -76.35, -12.87)),
+        ({"UNIDAD": "Qh-al", "LITOLOGIA": "Gravas y limos", "LITO1": "Grava", "DESCRIP": "Depósito aluvial"}, box(-75.12, -15.12, -74.97, -15.03)),
+        # cobertura PARCIAL (regla 19/12/2026): la 50K solo cubre la mitad oeste de −77.00…−76.90
+        ({"UNIDAD": "Ki-fa", "LITOLOGIA": "Areniscas cuarzosas", "DESCRIP": "Formación Farrat"}, box(-77.00, -14.00, -76.95, -13.95)),
     ]},
     "SERV_GEOLOGIA_100K_INTEGRADA": {6: [
         ({"UNIDAD": "Ki-chim", "DESCRIP": "Cuarcitas blancas", "NAME": "Formación Chimú"}, box(-78.6, -8.0, -78.4, -7.8)),
         ({"UNIDAD": "Ki-ma", "DESCRIP": "Areniscas", "NAME": "Fm Marcavilca"}, box(-76.51, -12.99, -76.37, -12.89)),
+        ({"UNIDAD": "Ki-chim", "DESCRIP": "Cuarcitas blancas", "NAME": "Formación Chimú"}, box(-77.00, -14.00, -76.90, -13.95)),
         ({"UNIDAD": "Q-eo", "DESCRIP": "Depósitos eólicos de arenas cuarzosas de color blanco", "NAME": "Q-eo"},
          box(-75.10, -15.10, -74.99, -15.05)),
     ]},

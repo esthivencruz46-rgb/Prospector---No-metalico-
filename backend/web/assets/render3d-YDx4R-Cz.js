@@ -1,4 +1,4 @@
-import{a as zo,c as Xa}from"./index-DgeoHyvq.js";/**
+import{a as zo,c as Xa}from"./index-D2i7v42I.js";/**
  * @license
  * Copyright 2010-2024 Three.js Authors
  * SPDX-License-Identifier: MIT

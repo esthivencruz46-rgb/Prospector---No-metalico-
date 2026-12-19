@@ -169,6 +169,8 @@ export interface ResultadoBusqueda {
   rmi: RegistroRMI[];
   escala_usada: "50K" | "100K" | null;
   motivo_escala: string;
+  /** versión de la regla de la carta (19/12/2026: 50K por área + 100K en los huecos); sin ella se vuelve a buscar */
+  regla_carta?: string;
   cobertura_50k: boolean;
   afloramientos: Afloramiento[];
   resumen: { rmi: number; clase_A: number; clase_B: number; clase_C: number; ha_favorables: number };

@@ -335,6 +335,11 @@ def hojas_100k() -> list[dict]:
 
 
 # --------------------------------------------------------- GEOLOGÍA
+# versión de la regla de la carta (50K por área cubierta + 100K en los huecos): la app vuelve a buscar la geología de
+# los análisis guardados con otra versión (sin gastar Sentinel-2)
+REGLA_CARTA = "2026-12-19"
+
+
 def buscar_geologia(material: str, pol: Polygon, escala: str) -> dict:
     """Polígonos de la escala dada dentro del área, clasificados. Devuelve
     {"cobertura": bool, "afloramientos": [...], "n_poligonos": int}."""
@@ -478,7 +483,19 @@ def buscar(material: str, anillo: list) -> dict:
         except Exception:  # noqa: BLE001
             pass
         g100 = None
-        if not g50["cobertura"]:
+        # REGLA DE LA CARTA (corrección del usuario, 19/12/2026: «cuando no hay geología 50K en una zona se debe usar la
+        # 100K»; caso 19k2-NE con dolomita: la hoja vecina solo TOCABA el borde y la cuadrícula quedaba «con 50K» y vacía).
+        # La 50K cuenta por ÁREA cubierta (líneas sobre el borde no cuentan); lo que no cubre, si es ≥ 1 ha y ≥ 1 % del
+        # área, se completa con la 100K recortada a ese hueco (nunca encima de la 50K).
+        cubierto50 = g50.get("_todos") if g50["cobertura"] else None
+        ha_area = area_ha(pol)
+        ha_50 = area_ha(cubierto50) if cubierto50 is not None and not cubierto50.is_empty else 0.0
+        if ha_50 < 0.5:
+            cubierto50 = None
+            g50 = {**g50, "cobertura": False}
+        resto = pol if cubierto50 is None else _limpiar(pol.difference(cubierto50.buffer(0)))
+        ha_resto = area_ha(resto) if resto is not None and not resto.is_empty else 0.0
+        if ha_resto >= max(1.0, 0.01 * ha_area):
             try:
                 g100 = buscar_geologia(material, pol, "100K")
             except ErrorBusqueda:
@@ -495,20 +512,39 @@ def buscar(material: str, anillo: list) -> dict:
         except Exception as e:  # noqa: BLE001
             avisos.append(f"No se pudo calcular las áreas libres ({type(e).__name__}).")
 
-    if g50["cobertura"]:
-        if g50["afloramientos"]:
-            escala, geo = "50K", g50
-            motivo_escala = "Carta 1:50 000 (hay hoja 1:50 000: no se usa la 1:100 000)."
-        else:
-            escala, geo = None, {"afloramientos": []}
-            motivo_escala = "La carta 1:50 000 no muestra zonas silíceas aquí (con hoja 1:50 000 no se usa la 1:100 000)."
-    elif g100 and g100["afloramientos"]:
-        escala, geo = "100K", g100
+    # zonas de la 100K SOLO en lo que la 50K no cubre
+    z100: list = []
+    if g100 and g100.get("afloramientos"):
+        for a in g100["afloramientos"]:
+            gz = shape_geojson(a["geometria"])
+            if cubierto50 is not None:
+                gz = _limpiar(gz.difference(cubierto50.buffer(0)))
+            if gz is None or gz.is_empty or area_ha(gz) < 0.5:
+                continue
+            c_ = gz.representative_point()
+            z100.append({**a, "area_ha": round(area_ha(gz), 1), "partes": len(getattr(gz, "geoms", [gz])),
+                         "centro": [round(c_.x, 6), round(c_.y, 6)], "geometria": _geojson(gz)})
+    z50 = g50["afloramientos"] if g50["cobertura"] else []
+    pct50 = round(100 * ha_50 / ha_area, 1) if ha_area else 0.0
+    if z50 and z100:
+        escala = "50K" if ha_50 >= ha_area / 2 else "100K"
+        motivo_escala = (f"Carta 1:50 000 donde existe ({pct50} % del área) y 1:100 000 en el resto (la 50K no cubre "
+                         f"{round(100 - pct50, 1)} %): cada zona dice de qué carta sale.")
+    elif z50:
+        escala = "50K"
+        motivo_escala = ("Carta 1:50 000 (cubre toda el área: no se usa la 1:100 000)." if ha_resto < max(1.0, 0.01 * ha_area)
+                         else f"Carta 1:50 000 ({pct50} % del área); en el resto la 1:100 000 no muestra zonas de interés.")
+    elif z100:
+        escala = "100K"
         motivo_escala = ("La 1:50 000 no respondió; se usó la 1:100 000." if g50.get("error")
-                         else "La carta 1:50 000 no cubre esta área: se usó la 1:100 000.")
+                         else "No hay carta 1:50 000 en esta área: se usó la 1:100 000." if not g50["cobertura"]
+                         else f"La 1:50 000 cubre {pct50} % del área sin zonas de interés; en el resto se usó la 1:100 000.")
     else:
-        escala, geo = None, {"afloramientos": []}
-        motivo_escala = "No hay hoja 1:50 000 y la 1:100 000 no muestra zonas silíceas aquí."
+        escala = None
+        motivo_escala = ("No hay zonas de interés en la carta 1:50 000 ni en la 1:100 000 del área." if g100 is not None
+                         else "La carta 1:50 000 no muestra zonas de interés aquí.")
+    afl = sorted(z50 + z100, key=lambda x: ({"A": 0, "B": 1, "C": 2}[x["clase"]], -x["area_ha"]))
+    geo = {"afloramientos": afl}
 
     # ¿cuánto de cada zona favorable cae en un área protegida o restringida?
     if areas:
@@ -546,6 +582,7 @@ def buscar(material: str, anillo: list) -> dict:
         "centro": [round(c.x, 6), round(c.y, 6)],
         "rmi": rmi,
         "escala_usada": escala, "motivo_escala": motivo_escala,
+        "regla_carta": REGLA_CARTA,
         "cobertura_50k": g50["cobertura"],
         "afloramientos": geo["afloramientos"],
         # la 1:100 000 ya NO se usa junto a la 50K (regla del usuario, 23/11/2026): se deja vacío por compatibilidad
