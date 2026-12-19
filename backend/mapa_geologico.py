@@ -128,6 +128,12 @@ def generar(sur: float, oeste: float, norte: float, este: float, escala: str = "
     if geo is None:
         raise RuntimeError("GEOCATMIN no entregó la imagen de la geología.")
     mapa = Image.alpha_composite(mapa, _opacidad(geo, 0.85))
+    # FALLAS Y PLIEGUES (18/12/2026, pedido del usuario): capas 2 y 3 de la 50K, dibujadas por GEOCATMIN
+    estructural = escala == "50K"
+    if estructural:
+        lin = _exportar(f"{g.BASE}/{cfg['servicio']}/MapServer/export", bbox, epsg, (W, H), layers="show:2,3")
+        if lin is not None:
+            mapa = Image.alpha_composite(mapa, lin)
     restringidas = _exportar(f"{g.BASE}/{restr.SERVICIO}/MapServer/export", bbox, epsg, (W, H),
                              layers="show:" + ",".join(map(str, restr.CAPAS_MAPA)))
     if restringidas is not None:
@@ -235,6 +241,22 @@ def generar(sur: float, oeste: float, norte: float, este: float, escala: str = "
             ocupado.append(bb)
             mapa_d.text((x, y), etq, font=f_rot, fill=(17, 24, 39), anchor="mm", stroke_width=3, stroke_fill=(255, 255, 255))
 
+    # RUMBO Y BUZAMIENTO (18/12/2026): puntos de observación de la 50K girados según el rumbo (= lámina geológica)
+    n_rb = 0
+    if estructural:
+        try:
+            import estructuras
+            from laminas import _dibujar_rumbos
+
+            class _Marco:
+                @staticmethod
+                def geo_px(lon, lat):
+                    return a_px(*a_utm.transform(lon, lat))
+            n_rb = _dibujar_rumbos(mapa_d, _Marco, estructuras.en_recuadro(sur, oeste, norte, este)["puntos"],
+                                   (oeste, sur, este, norte))
+        except Exception:  # noqa: BLE001  (sin rumbos la lámina sale igual)
+            n_rb = 0
+
     # lo que los contactos dibujaron fuera del marco se borra (el recuadro geográfico no coincide exacto con el UTM)
     blanco = (255, 255, 255)
     for r_ in ([0, 0, CW, MS - 1], [0, MS + H + 1, MI + W + GAP - 2, CH], [0, 0, MI - 1, CH], [MI + W + 1, 0, MI + W + GAP - 2, CH]):
@@ -285,7 +307,7 @@ def generar(sur: float, oeste: float, norte: float, este: float, escala: str = "
     for u in leyenda:
         lineas = textwrap.wrap(u["lito"], 62)[:2]
         alto = 26 + 18 * len(lineas) + 10
-        if ly + alto > limite - 160:
+        if ly + alto > limite - (250 if estructural else 160):
             break
         d.rectangle([lx, ly + 2, lx + 44, ly + 26], fill=u["color"], outline=gris)
         cab = " · ".join(x for x in (u["etiqueta"], u["nombre"]) if x)[:60] or "(sin nombre)"
@@ -304,6 +326,15 @@ def generar(sur: float, oeste: float, norte: float, este: float, escala: str = "
     d.line([(lx, ly + 12), (lx + 44, ly + 12)], fill=rojo, width=4)
     d.text((lx + 56, ly + 2), "Cuadrícula 1:25 000 analizada", fill=negro, font=f_txt)
     ly += 40
+    if estructural:
+        d.line([(lx, ly + 12), (lx + 44, ly + 12)], fill=negro, width=4)
+        d.line([(lx + 22, ly + 12), (lx + 22, ly + 24)], fill=negro, width=4)
+        d.text((lx + 30, ly + 20), "45", fill=negro, font=f_mini, anchor="lm")
+        d.text((lx + 56, ly + 2), f"Rumbo y buzamiento de estrato · {n_rb} medidas (INGEMMET 1:50 000)", fill=negro, font=f_txt)
+        ly += 34
+        d.line([(lx, ly + 12), (lx + 44, ly + 12)], fill=negro, width=2)
+        d.text((lx + 56, ly + 2), "Falla · pliegue (símbolos de INGEMMET)", fill=negro, font=f_txt)
+        ly += 40
     d.text((lx, ly), "Áreas protegidas / restringidas (INGEMMET)", fill=negro, font=f_sub_n)
     ly += 30
     if not areas:
