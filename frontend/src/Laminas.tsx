@@ -156,7 +156,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
   const esConc = celda.escala === "CONC" && !!celda.poligono;
   const areaTxt = esConc ? `concesión ${celda.nombre}` : `cuadrícula ${celda.codigo}`;
   const celdaReq = { codigo: celda.codigo, sur: celda.sur, oeste: celda.oeste, norte: celda.norte, este: celda.este,
-    ...(esConc ? { poligono: celda.poligono, nombre: celda.nombre } : {}) };
+    ...(esConc ? { poligono: celda.poligono, nombre: celda.nombre, base: celda.base } : {}) };
   const ha = (cl: string) => Math.round(res.afloramientos.filter((a) => a.clase === cl).reduce((s, a) => s + a.area_ha, 0));
   const kmFab = Math.round(Math.hypot((celda.norte + celda.sur) / 2 - fabrica[0], ((celda.oeste + celda.este) / 2 - fabrica[1]) * Math.cos(fabrica[0] * Math.PI / 180)) * 111.2);
   const datosBase: [string, string][] = [

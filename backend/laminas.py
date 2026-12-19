@@ -711,8 +711,10 @@ def generar(p: dict) -> bytes:
         # curvas de nivel (normales y maestras cada 5) a doble resolución
         intervalo = next(v for v in (10, 20, 25, 50, 100, 200) if v >= (zmax - zmin) / 40)
         rgba = np.dstack([np.clip(rgb, 0, 255).astype(np.uint8), np.full(z.shape, 255, np.uint8)])
-        img = Image.fromarray(rgba, "RGBA").resize((z.shape[1] * 2, z.shape[0] * 2), Image.BILINEAR)
-        zz = np.asarray(Image.fromarray(zf).resize((z.shape[1] * 2, z.shape[0] * 2), Image.BILINEAR))
+        # áreas chicas (análisis por concesión: ~35 × 35 celdas del DEM) se suavizan más para que no salgan escalones
+        fx = max(2, math.ceil(900 / max(z.shape)))
+        img = Image.fromarray(rgba, "RGBA").resize((z.shape[1] * fx, z.shape[0] * fx), Image.BICUBIC)
+        zz = np.asarray(Image.fromarray(zf).resize((z.shape[1] * fx, z.shape[0] * fx), Image.BICUBIC))
         lv = np.floor(zz / intervalo)
         borde_c = np.zeros(zz.shape, bool)
         borde_c[:, 1:] |= lv[:, 1:] != lv[:, :-1]
@@ -723,7 +725,7 @@ def generar(p: dict) -> bytes:
         maestra[1:, :] |= lm[1:, :] != lm[:-1, :]
         a_img = np.asarray(img).copy()
         a_img[borde_c] = (92, 64, 40, 255)
-        maestra = np.asarray(Image.fromarray((maestra * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))) > 0
+        maestra = np.asarray(Image.fromarray((maestra * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3 if fx <= 3 else 5))) > 0
         a_img[maestra] = (60, 36, 18, 255)
         img = Image.fromarray(a_img, "RGBA")
         bb_dem = (o0, n0 - z.shape[0] * PXd, o0 + z.shape[1] * PXd, n0)
@@ -735,10 +737,11 @@ def generar(p: dict) -> bytes:
         img_m.putalpha(Image.fromarray(np.minimum(np.asarray(img_m.getchannel("A")), np.asarray(corte))))
         mapa = Image.alpha_composite(mapa, img_m)
         # rótulos de cota en las maestras (espaciados)
-        ys, xs = np.nonzero(maestra[::6, ::6])
+        pas = 3 * fx
+        ys, xs = np.nonzero(maestra[::pas, ::pas])
         tomados: list = []
-        for yy, xx in zip(ys * 6, xs * 6):
-            lon, lat = o0 + (xx / 2) * PXd, n0 - (yy / 2) * PXd
+        for yy, xx in zip(ys * pas, xs * pas):
+            lon, lat = o0 + (xx / fx) * PXd, n0 - (yy / fx) * PXd
             if not (o < lon < e and s < lat < n):
                 continue
             px_, py_ = mr.geo_px(lon, lat)
@@ -998,7 +1001,7 @@ def generar(p: dict) -> bytes:
     # ---- lugares citados por los boletines y canteras con química (evidencia_bib.puntos, 29/11/2026)
     if tipo == "lugares" and celda:
         import evidencia_bib as ev
-        pts = ev.puntos(celda.get("codigo", ""), p.get("material") or "arena_silicea")
+        pts = ev.puntos(celda.get("base") or celda.get("codigo", ""), p.get("material") or "arena_silicea")
         col_niv = {"alta": (22, 163, 74), "media": (217, 119, 6), "baja": (120, 120, 120), None: (37, 99, 235)}
         f_n = _fuente(15, True)
         for q in pts:
@@ -1327,7 +1330,7 @@ def descripcion_geologica(p: dict) -> bytes:
     lam = Image.new("RGB", (LW, LH), BLANCO)
     d = ImageDraw.Draw(lam)
     f9, f10, f10b, f11b, f13b = _fuente(15), _fuente(17), _fuente(17, True), _fuente(19, True), _fuente(23, True)
-    titulo = f"DESCRIPCIÓN DE LAS UNIDADES GEOLÓGICAS · CUADRÍCULA {celda.get('codigo', '')}"
+    titulo = f"DESCRIPCIÓN DE LAS UNIDADES GEOLÓGICAS · {nombre_area(celda).upper()}"
     p = {**p, "subtitulo": ""}
     d.rectangle([M, M, LW - M, M + 64], outline=NEGRO, width=3)
     d.text((LW / 2, M + 32), titulo, font=f13b, fill=NEGRO, anchor="mm")

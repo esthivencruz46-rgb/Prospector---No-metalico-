@@ -18,6 +18,11 @@ import numpy as np
 import laminas
 
 
+def _cod(c: dict) -> str:
+    """Cuadrícula 1:25 000 para buscar boletines y supermaduras: en el análisis por concesión, la del centro (`base`)."""
+    return c.get("base") or c.get("codigo", "")
+
+
 def _num(v, k=1) -> str:
     return f"{v:,.{k}f}".replace(",", " ").replace(".", ",")
 
@@ -38,9 +43,13 @@ def _corto(unidad: str) -> str:
 def portada(p: dict) -> bytes:
     c = p["celda"]
     gms = laminas.gms
+    # análisis por concesión (19/12/2026): el objeto es la concesión, no la cuadrícula
+    inicio = (f"Evaluar SOLO la concesión {c['nombre']} ({c['codigo'].removeprefix('C-')}; el análisis se recorta a su polígono; "
+              f"cuadrícula 1:25 000 {c.get('base') or '—'}, hoja 1:100 000 " if c.get("poligono") and c.get("nombre")
+              else f"Evaluar la cuadrícula 1:25 000 {c['codigo']} (hoja 1:50 000 {c['codigo'].split('-')[0]}, hoja 1:100 000 ")
     secc = [
         {"titulo": "Objeto",
-         "parrafos": [f"Evaluar la cuadrícula 1:25 000 {c['codigo']} (hoja 1:50 000 {c['codigo'].split('-')[0]}, hoja 1:100 000 "
+         "parrafos": [inicio +
                       f"{p.get('hoja100') or '—'}; {gms(c['norte'], True)} – {gms(c['sur'], True)}, {gms(c['oeste'], False)} – "
                       f"{gms(c['este'], False)}) como fuente de {p.get('materia') or 'arena silícea'}"
                       f"{' para ' + p['empresa'] if p.get('empresa') else ''}: geología de interés, limpieza superficial vista por "
@@ -102,13 +111,13 @@ def antecedentes(p: dict) -> bytes:
     import supermaduras as sm
     c = p["celda"]
     d = sm.datos()
-    en = sm.en_celda(c["codigo"])
+    en = sm.en_celda(_cod(c))
     U = {u["id"]: u for u in d["unidades"]}
     B = d.get("boletines", {})
     # hoja 1:100 000 de la cuadrícula y sus vecinas (fila ±1, columna ±1; alfabeto de la Carta Nacional)
     import re as _re
     ALF = "abcdefghijklmnñopqrstuvxyz"
-    mm = _re.match(r"(\d+)([a-zñ])", c["codigo"])
+    mm = _re.match(r"(\d+)([a-zñ])", _cod(c))
     fila, col = int(mm.group(1)), ALF.index(mm.group(2))
     hojas = {f"{f}{ALF[k]}" for f in (fila - 1, fila, fila + 1) for k in (col - 1, col, col + 1) if 0 <= k < len(ALF)}
     hoja = f"{fila}{ALF[col]}"
@@ -152,7 +161,7 @@ def antecedentes(p: dict) -> bytes:
                      "parrafos": ["La cuadrícula no tiene unidades supermaduras registradas en el informe de boletines (51 boletines de "
                                   "INGEMMET). La evaluación se apoya solo en la carta geológica y en el satélite."]})
     import evidencia_bib
-    evid = evidencia_bib._json().get(c["codigo"]) or {}
+    evid = evidencia_bib._json().get(_cod(c)) or {}
     if evid:
         orden = sorted(evid.items(), key=lambda kv: (_orden_cita(kv[1]), -kv[1]["n_paginas"]))[:5]
         for _, e in orden:
@@ -190,7 +199,7 @@ def unidades(p: dict) -> bytes:
     U = {u["id"]: u for u in d.get("unidades", [])}
     B = d.get("boletines", {})
     ALF = "abcdefghijklmnñopqrstuvxyz"
-    mm = _re.match(r"(\d+)([a-zñ])", c["codigo"])
+    mm = _re.match(r"(\d+)([a-zñ])", _cod(c))
     fila, col = int(mm.group(1)), ALF.index(mm.group(2))
     hojas = {f"{f}{ALF[k]}" for f in (fila - 1, fila, fila + 1) for k in (col - 1, col, col + 1) if 0 <= k < len(ALF)}
     hoja_de = lambda cod: (_re.match(r"(\d+[a-zñ])", str(cod)) or [None, ""])[1]  # noqa: E731
@@ -239,7 +248,7 @@ def unidades(p: dict) -> bytes:
                 vin.append("Química|: sin canteras analizadas de esta unidad en la hoja 1:100 000 ni en las vecinas.")
         else:
             vin.append("Boletines|: no figura entre las unidades supermaduras de los 51 boletines revisados; solo la carta la describe.")
-        e_bib = evidencia_bib.para_unidad(c["codigo"], u.get("nombre", ""))
+        e_bib = evidencia_bib.para_unidad(_cod(c), u.get("nombre", ""))
         if e_bib:
             usados.update(e_bib.get("boletines", []))
             vin.append(f"Biblioteca|: {_texto_biblioteca(e_bib)}")
@@ -294,12 +303,12 @@ def estratigrafia(p: dict) -> bytes:
     columna estratigráfica del boletín que más unidades de la cuadrícula nombra."""
     import evidencia_bib as ev
     c = p["celda"]
-    nombres = [u.get("nombre", "") for u in (p.get("unidades") or [])] or list(ev.celda(c["codigo"]).keys())
+    nombres = [u.get("nombre", "") for u in (p.get("unidades") or [])] or list(ev.celda(_cod(c)).keys())
     secc = []
     usados: set[str] = set()
     vin_u = []
     for nom in nombres[:6]:
-        e = ev.para_unidad(c["codigo"], nom)
+        e = ev.para_unidad(_cod(c), nom)
         if not e:
             continue
         est = e.get("estratigrafia") or {}
@@ -315,7 +324,7 @@ def estratigrafia(p: dict) -> bytes:
                  "parrafos": ["Oraciones de los boletines de INGEMMET que cubren la cuadrícula sobre el espesor, las relaciones de "
                               "contacto y la edad de cada unidad (lectura automática del texto; confirmar en el PDF)."],
                  "vinetas": vin_u or ["Los boletines de la biblioteca no dan espesor, contactos ni edad de estas unidades."]})
-    pts = ev.puntos(c["codigo"], p.get("material") or "arena_silicea")
+    pts = ev.puntos(_cod(c), p.get("material") or "arena_silicea")
     if pts:
         niv = {"alta": "apta", "media": "media", "baja": "baja", "no": "no apta"}
         secc.append({"titulo": "Canteras y lugares citados en la cuadrícula",
@@ -335,7 +344,7 @@ def estratigrafia(p: dict) -> bytes:
     else:
         secc.append({"titulo": "Canteras y lugares citados en la cuadrícula",
                      "parrafos": ["Ningún boletín de la biblioteca ubica una cantera o un lugar con roca silícea dentro de la cuadrícula."]})
-    cols = ev.columnas(c["codigo"], nombres, maximo=1)
+    cols = ev.columnas(_cod(c), nombres, maximo=1)
     if cols:
         col = cols[0]
         usados.add(col["codigo"])
