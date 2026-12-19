@@ -2110,8 +2110,9 @@ export default function App() {
     const sat = modo !== "geo";
     setCapas((c) => ({
       ...c, resultados: geo, geo50: false, geo100: false,
-      geo50_si: geo && !formacionSel && res?.escala_usada !== "100K",
-      geo100_si: geo && !formacionSel && res?.escala_usada === "100K",
+      // la capa 1:50 000 ya trae la 1:100 000 en los huecos sin hoja 50K (19/12/2026)
+      geo50_si: geo && !formacionSel,
+      geo100_si: false,
       // satélite: se respeta lo que ya estaba superpuesto; si no había nada, la vista por defecto
       ...(!sat ? soloVista(null) : vistasActivas.length ? {} : soloVista(vistaPorDefecto(s2))),
     }));
@@ -2128,7 +2129,7 @@ export default function App() {
     // se ve la geología silícea de la escala usada (no todas las unidades: menos ruido);
     // con una formación elegida en el catálogo se deja solo esa
     setCapas((c) => ({ ...c, resultados: true, geo50: false, geo100: false,
-      geo50_si: !formacionSel && r.escala_usada !== "100K", geo100_si: !formacionSel && r.escala_usada === "100K" }));
+      geo50_si: !formacionSel, geo100_si: false }));
   }
 
   async function buscar(areaBusqueda: number[][] | null = area): Promise<ResultadoBusqueda | null> {
@@ -2470,7 +2471,7 @@ export default function App() {
       )}
       <Mapa
         ref={mapaRef}
-        sqlInteres={{ sql50: materiaSel.sql50, sql100: materiaSel.sql100 }}
+        sqlInteres={{ sql50: materiaSel.sql50, sql100: materiaSel.sql100, id: materiaSel.id }}
         geologiaLocal={geologiaLocal}
         sinInternet={!enLinea}
         onCursor={(la, lo) => setCursor([la, lo])}

@@ -18,11 +18,11 @@ export const AYUDA_CAPAS: Record<string, Ayuda> = {
   geo50_si: {
     para: "Ver de un vistazo, en toda la región, dónde aflora roca silícea (cuarcita, arenisca o arena cuarzosa), ANTES de elegir qué cuadrícula analizar.",
     uso: "Aleja el zoom y busca manchas grandes cerca de la fábrica o de una vía; luego toca la cuadrícula que las contiene. Tócala para ver la unidad.",
-    ojo: "Filtro amplio por texto: incluye unidades mixtas (p. ej. andesita con arenisca cuarzosa). Los colores son de INGEMMET, uno por unidad, no A/B/C.",
+    ojo: "Donde no hay hoja 1:50 000, la misma capa muestra sola la 1:100 000 (menos detalle; sin internet, desde zoom 10). Filtro amplio por texto: incluye unidades mixtas (p. ej. andesita con arenisca cuarzosa). Los colores son de INGEMMET, uno por unidad, no A/B/C.",
   },
   geo100_si: {
-    para: "Lo mismo, a escala 1:100 000: cubre las zonas donde aún no hay carta 1:50 000.",
-    uso: "Úsala si en una zona no aparece nada con la 50K.",
+    para: "Toda la carta 1:100 000, también debajo de la 1:50 000.",
+    uso: "Para comparar las dos escalas. Las zonas sin hoja 1:50 000 ya salen con la capa 1:50 000 (que completa con la 1:100 000).",
     ojo: "Menos detalle: los polígonos son más grandes y generalizados.",
   },
   estructuras: {

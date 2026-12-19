@@ -107,11 +107,14 @@ def compilar(d: dict) -> tuple[dict, list[dict]]:
         "motivos_b": r".*\(CLASE B\)",   # rocas de clase B: bajan de A a B al final
         "sql50": " OR ".join(x for x in (_sql_frases(["LITOLOGIA", "DESCRIP"], interes),
                                           _sql_frases(["UNIDAD"], formaciones)) if x) or "1=0",
-        "sql100": _sql_frases(["DESCRIP"], interes) or "1=0",
+        # la 1:100 000 (capa 6) también trae UNIDAD: las formaciones de interés van en las dos escalas (19/12/2026:
+        # el Grupo Pucará de 19k2-NE no salía en la capa del mapa porque su descripción solo dice «calizas…»)
+        "sql100": " OR ".join(x for x in (_sql_frases(["DESCRIP"], interes),
+                                           _sql_frases(["UNIDAD"], formaciones)) if x) or "1=0",
     }
     items = [{"id": slug(f), "nombre": f.title(), "tipo": "Formación", "edad": "", "region": "",
               "descripcion": "Formación de interés (definida por el usuario).",
-              "patron": regex_frase(f), "sql50": _sql_frases(["UNIDAD"], [f]), "sql100": None} for f in formaciones]
+              "patron": regex_frase(f), "sql50": _sql_frases(["UNIDAD"], [f]), "sql100": _sql_frases(["UNIDAD"], [f])} for f in formaciones]
     items += [{"id": "roca_" + slug(f), "nombre": f.capitalize(), "tipo": "Roca", "edad": "", "region": "Todo el Perú",
                "descripcion": f"Clase {k}: polígonos cuya litología o descripción dice «{f.lower()}».",
                "patron": regex_frase(f), "sql50": _sql_frases(["LITOLOGIA", "DESCRIP"], [f]),

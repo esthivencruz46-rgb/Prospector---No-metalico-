@@ -554,6 +554,9 @@ export const api = {
   /** URL de la lámina de áreas libres de una vista del mapa (PNG transparente). */
   urlLibres: (b: { oeste: number; sur: number; este: number; norte: number }, ancho: number, alto: number, modo: "mapa" | "prioridad" = "mapa") =>
     `${API_URL}/libres/imagen?oeste=${b.oeste.toFixed(4)}&sur=${b.sur.toFixed(4)}&este=${b.este.toFixed(4)}&norte=${b.norte.toFixed(4)}&ancho=${ancho}&alto=${alto}${modo === "prioridad" ? "&modo=prioridad" : ""}`,
+  /** Rocas de interés de la 1:100 000 solo donde la 1:50 000 no tiene geología (complemento de la capa del mapa). */
+  urlComplemento100: (b: { oeste: number; sur: number; este: number; norte: number }, ancho: number, alto: number, material?: string) =>
+    `${API_URL}/geologia/complemento100?oeste=${b.oeste.toFixed(4)}&sur=${b.sur.toFixed(4)}&este=${b.este.toFixed(4)}&norte=${b.norte.toFixed(4)}&ancho=${ancho}&alto=${alto}${material ? `&material=${encodeURIComponent(material)}` : ""}`,
   bibliografia: (b: { sur: number; oeste: number; norte: number; este: number }) =>
     pedir<Bibliografia>(`/bibliografia?sur=${b.sur}&oeste=${b.oeste}&norte=${b.norte}&este=${b.este}`, undefined, 90000),
   /** Lámina PNG del mapa geológico de la cuadrícula (con leyenda). */

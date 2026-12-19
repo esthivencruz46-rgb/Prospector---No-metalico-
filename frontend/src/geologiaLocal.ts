@@ -151,6 +151,119 @@ export class CapaGeoLocal extends L.Layer {
   }
 }
 
+/** SIN INTERNET: rocas de interés de la 1:100 000 (clase A/B/C guardada) SOLO donde no hay ningún polígono de la
+ *  1:50 000 (19/12/2026: en las zonas sin hoja 50K la capa quedaba vacía). Se pinta en un canvas del tamaño de la
+ *  vista: primero la 100K y luego se BORRA todo lo que cubre la 50K (relleno + borde de 4 px para cerrar resquicios).
+ *  Desde zoom 10, como la 1:50 000 local. */
+export class CapaGeoLocalHuecos extends L.Layer {
+  private lienzo: HTMLCanvasElement | null = null;
+  private turno = 0;
+  constructor(private opacidad: number, private panel = "geologiaSi") { super(); }
+
+  onAdd(m: L.Map): this {
+    const c = L.DomUtil.create("canvas", "huecos-100k") as HTMLCanvasElement;
+    c.style.position = "absolute";
+    c.style.pointerEvents = "none";
+    c.style.opacity = String(this.opacidad);
+    m.getPane(this.panel)!.appendChild(c);
+    this.lienzo = c;
+    m.on("moveend", this.dibujar, this);
+    m.on("zoomstart", this.ocultar, this);
+    this.dibujar();
+    return this;
+  }
+
+  onRemove(m: L.Map): this {
+    m.off("moveend", this.dibujar, this);
+    m.off("zoomstart", this.ocultar, this);
+    this.turno++;
+    this.lienzo?.remove();
+    this.lienzo = null;
+    return this;
+  }
+
+  setOpacity(o: number): this {
+    this.opacidad = o;
+    if (this.lienzo) this.lienzo.style.opacity = String(o);
+    return this;
+  }
+
+  private ocultar() { if (this.lienzo) this.lienzo.style.visibility = "hidden"; }
+
+  private async dibujar() {
+    const m = (this as any)._map as L.Map | undefined;
+    const c = this.lienzo;
+    if (!m || !c) return;
+    const turno = ++this.turno;
+    if (m.getZoom() < 10) { c.style.visibility = "hidden"; return; }
+    const idx = await leerIndice();
+    if (!idx || turno !== this.turno) return;
+    const b = m.getBounds().pad(0.05), paso = idx.paso;
+    const hojas = (escala: string) => {
+      const hay = new Set(idx.hojas[escala] || []), out: string[] = [];
+      for (let ix = Math.floor(b.getWest() / paso); ix <= Math.floor(b.getEast() / paso); ix++)
+        for (let iy = Math.floor(b.getSouth() / paso); iy <= Math.floor(b.getNorth() / paso); iy++)
+          if (hay.has(`${ix}_${iy}`)) out.push(`${ix}_${iy}`);
+      return out;
+    };
+    const [d100, d50] = await Promise.all([
+      Promise.all(hojas("100K").map((h) => leerHoja("100K", h))),
+      Promise.all(hojas("50K").map((h) => leerHoja("50K", h))),
+    ]);
+    if (turno !== this.turno || !this.lienzo) return;
+    const tam = m.getSize(), r = Math.min(2, window.devicePixelRatio || 1);
+    c.width = Math.round(tam.x * r); c.height = Math.round(tam.y * r);
+    c.style.width = `${tam.x}px`; c.style.height = `${tam.y}px`;
+    L.DomUtil.setPosition(c, m.containerPointToLayerPoint([0, 0]));
+    const ctx = c.getContext("2d")!;
+    ctx.setTransform(r, 0, 0, r, 0, 0);
+    ctx.clearRect(0, 0, tam.x, tam.y);
+    // cada polígono = lista de partes y cada parte = anillos (exterior + huecos), como en ponerHoja
+    const trazar = (partes: string[][]) => {
+      ctx.beginPath();
+      for (const a of partes.flat()) {
+        decodificar(a).forEach(([la, lo], i) => {
+          const p = m.latLngToContainerPoint([la, lo]);
+          if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y);
+        });
+        ctx.closePath();
+      }
+    };
+    const dentro = (partes: string[][]) => {   // descarte rápido por el recuadro de los anillos exteriores
+      let s = 90, n = -90, w = 180, e = -180;
+      for (const parte of partes)
+        for (const [la, lo] of decodificar(parte[0])) { s = Math.min(s, la); n = Math.max(n, la); w = Math.min(w, lo); e = Math.max(e, lo); }
+      return !(n < b.getSouth() || s > b.getNorth() || e < b.getWest() || w > b.getEast());
+    };
+    let hay = 0;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.strokeStyle = "#3f3f46"; ctx.lineWidth = 0.6;
+    for (const d of d100) {
+      if (!d) continue;
+      for (const [, iu, anillos] of d.p) {
+        const u = d.u[iu];
+        if (!u[5] || !dentro(anillos)) continue;
+        trazar(anillos);
+        ctx.fillStyle = u[4]; ctx.fill("evenodd"); ctx.stroke();
+        hay++;
+      }
+    }
+    if (hay) {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = "#000"; ctx.strokeStyle = "#000"; ctx.lineWidth = 4; ctx.lineJoin = "round";
+      for (const d of d50) {
+        if (!d) continue;
+        for (const [, , anillos] of d.p) {
+          if (!dentro(anillos)) continue;
+          trazar(anillos); ctx.fill("evenodd"); ctx.stroke();
+        }
+      }
+      ctx.globalCompositeOperation = "source-over";
+    }
+    c.style.visibility = "visible";
+  }
+}
+
 /** Capa de geología que usa GEOCATMIN en línea y la copia de la app sin conexión. */
 export class CapaGeoHibrida extends L.Layer {
   private local: CapaGeoLocal;

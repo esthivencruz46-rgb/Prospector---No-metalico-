@@ -4,7 +4,7 @@ import { dynamicMapLayer } from "esri-leaflet";
 import { CapaEstructuras } from "./estructuras";
 import "leaflet/dist/leaflet.css";
 import "./esriParche"; // evita errores al apagar capas GEOCATMIN mientras cargan
-import { CapaGeoHibrida } from "./geologiaLocal";
+import { CapaGeoHibrida, CapaGeoLocalHuecos } from "./geologiaLocal";
 import { api, type Ruta, type Afloramiento, type Formacion, type ResultadoSentinel, type StatSentinel } from "./api";
 import type { ResultadoC100 } from "./cuadriculas100";
 import { celda25, celdasEnVista, distanciaKm, esquinasC100, formatoKm, gms, utm, utmAGeo, type Celda, type Cuadricula100 } from "./geo";
@@ -55,8 +55,8 @@ export type IdCapa =
  *  aparte: ver App.tsx VISTAS_S2). */
 export const CAPAS: { id: IdCapa; nombre: string; nota?: string; grupo: "geo" | "ref" | "derechos" | "s2" }[] = [
   { id: "resultados", nombre: "Zonas favorables A/B/C", nota: "de la cuadrícula analizada", grupo: "geo" },
-  { id: "geo50_si", nombre: "Rocas silíceas · 1:50 000", nota: "cuarcita, arenisca y arena cuarzosa", grupo: "geo" },
-  { id: "geo100_si", nombre: "Rocas silíceas · 1:100 000", nota: "úsala donde la 1:50 000 no muestra nada", grupo: "geo" },
+  { id: "geo50_si", nombre: "Rocas silíceas · 1:50 000", nota: "cuarcita, arenisca y arena cuarzosa · donde no hay hoja 1:50 000, la 1:100 000", grupo: "geo" },
+  { id: "geo100_si", nombre: "Rocas silíceas · 1:100 000", nota: "toda la 1:100 000, también bajo la 1:50 000 (para comparar)", grupo: "geo" },
   { id: "estructuras", nombre: "Rumbo y buzamiento · fallas", nota: "estratos de la carta 1:50 000 · zoom ≥ 11", grupo: "geo" },
   { id: "geo50", nombre: "Mapa geológico completo · 1:50 000", nota: "todas las rocas (contexto)", grupo: "geo" },
   { id: "geo100", nombre: "Mapa geológico completo · 1:100 000", grupo: "geo" },
@@ -174,9 +174,85 @@ class CapaLibres extends L.Layer {
   }
 }
 
+/** Rocas de interés de la 1:100 000 SOLO donde no hay geología 1:50 000 (imagen armada en el servidor:
+ *  GEOCATMIN 100K con el filtro de la materia prima, recortada a lo que la 50K no cubre). Va junto a «Rocas de
+ *  interés · 1:50 000» para que las zonas sin hoja 50K no queden vacías (pedido del usuario, 19/12/2026). */
+class CapaComplemento100 extends L.Layer {
+  private imagen: L.ImageOverlay | null = null;
+  private espera: number | undefined;
+  private pedido = 0;
+  constructor(private material: string | undefined, private opacidad: number, private panel = "geologiaSi") { super(); }
+  setMaterial(m: string | undefined) {
+    if (m === this.material) return;
+    this.material = m;
+    if (this._map) this.actualizar();
+  }
+  setOpacity(o: number) { this.opacidad = o; this.imagen?.setOpacity(o); return this; }
+  onAdd(m: L.Map) { m.on("moveend", this.programar, this); this.actualizar(); return this; }
+  onRemove(m: L.Map) {
+    m.off("moveend", this.programar, this);
+    window.clearTimeout(this.espera);
+    this.pedido++;
+    if (this.imagen) m.removeLayer(this.imagen);
+    this.imagen = null;
+    return this;
+  }
+  private programar() { window.clearTimeout(this.espera); this.espera = window.setTimeout(() => this.actualizar(), 350); }
+  private actualizar() {
+    const m = this._map;
+    if (!m) return;
+    const vista = m.getBounds();
+    if (!vista.intersects(LIMITES_PERU)) { if (this.imagen) { m.removeLayer(this.imagen); this.imagen = null; } return; }
+    const b = L.latLngBounds(
+      [Math.max(vista.getSouth(), LIMITES_PERU.getSouth()), Math.max(vista.getWest(), LIMITES_PERU.getWest())],
+      [Math.min(vista.getNorth(), LIMITES_PERU.getNorth()), Math.min(vista.getEast(), LIMITES_PERU.getEast())]);
+    const a = m.latLngToContainerPoint(b.getNorthWest()), z = m.latLngToContainerPoint(b.getSouthEast());
+    const ancho = Math.round(z.x - a.x), alto = Math.round(z.y - a.y);
+    if (ancho < 8 || alto < 8) return;
+    const url = api.urlComplemento100({ oeste: b.getWest(), sur: b.getSouth(), este: b.getEast(), norte: b.getNorth() },
+      Math.min(ancho, 2048), Math.min(alto, 2048), this.material);
+    const n = ++this.pedido;
+    const nueva = L.imageOverlay(url, b, { pane: this.panel, opacity: this.opacidad, interactive: false });
+    const listo = (ok: boolean) => {
+      if (n !== this.pedido || !this._map || !ok) { m.removeLayer(nueva); return; }
+      if (this.imagen) m.removeLayer(this.imagen);
+      this.imagen = nueva;
+    };
+    nueva.once("load", () => listo(true)).once("error", () => listo(false)).addTo(m);
+  }
+}
+
+/** «Rocas de interés · 1:50 000» = la 1:50 000 (GEOCATMIN directo o copia de la app) + la 1:100 000 en los huecos
+ *  sin hoja 50K (servidor en línea; sin internet, la copia de la app recortada en el navegador). */
+class CapaInteres extends L.Layer {
+  private huecosLocal: CapaGeoLocalHuecos;
+  private local = false;
+  constructor(public cincuenta: CapaGeoHibrida, private huecos: CapaComplemento100, opacidad: number) {
+    super();
+    this.huecosLocal = new CapaGeoLocalHuecos(opacidad, "geologiaSi");
+  }
+  private complemento(): L.Layer { return this.local ? this.huecosLocal : this.huecos; }
+  onAdd(m: L.Map) { this.complemento().addTo(m); this.cincuenta.addTo(m); return this; }
+  onRemove(m: L.Map) {
+    for (const c of [this.cincuenta, this.huecos, this.huecosLocal] as L.Layer[]) if (m.hasLayer(c)) m.removeLayer(c);
+    return this;
+  }
+  usarLocal(si: boolean) {
+    this.cincuenta.usarLocal(si);
+    if (si === this.local) return;
+    const m = (this as any)._map as L.Map | undefined;
+    if (m) m.removeLayer(this.complemento());
+    this.local = si;
+    if (m) this.complemento().addTo(m);
+  }
+  setOpacity(o: number) { this.cincuenta.setOpacity(o); this.huecos.setOpacity(o); this.huecosLocal.setOpacity(o); return this; }
+  setLayerDefs(defs: unknown) { this.cincuenta.setLayerDefs(defs); return this; }
+  setMaterial(id: string | undefined) { this.huecos.setMaterial(id); }
+}
+
 interface Props {
   /** filtro SQL de las «rocas de interés» de la materia prima elegida (sin él: las silíceas) */
-  sqlInteres?: { sql50?: string; sql100?: string };
+  sqlInteres?: { sql50?: string; sql100?: string; id?: string };
   /** true = la geología se dibuja con la copia guardada en la app (sin internet o INGEMMET caído) */
   geologiaLocal?: boolean;
   /** sin internet: fondo con departamentos y provincias guardados en la app (el satélite no carga) */
@@ -479,7 +555,8 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
       geo100: new CapaGeoHibrida(geo100, "100K", false, op("geo100")),
       geo50: new CapaGeoHibrida(geo50, "50K", false, op("geo50")),
       geo100_si: new CapaGeoHibrida(geo100_si, "100K", true, op("geo100_si"), "geologiaSi"),
-      geo50_si: new CapaGeoHibrida(geo50_si, "50K", true, op("geo50_si"), "geologiaSi"),
+      geo50_si: new CapaInteres(new CapaGeoHibrida(geo50_si, "50K", true, op("geo50_si"), "geologiaSi"),
+        new CapaComplemento100(p.sqlInteres?.id, op("geo50_si")), op("geo50_si")),
       estructuras: new CapaEstructuras(),
       restringidas: restringidasYForestales,
       areas_libres: new CapaLibres(),
@@ -891,7 +968,8 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     if (!c) return;
     c.geo50_si?.setLayerDefs?.({ 7: p.sqlInteres?.sql50 || sqlSilice(["LITOLOGIA", "DESCRIP"]) });
     c.geo100_si?.setLayerDefs?.({ 6: p.sqlInteres?.sql100 || sqlSilice(["DESCRIP"]) });
-  }, [p.sqlInteres?.sql50, p.sqlInteres?.sql100]);
+    c.geo50_si?.setMaterial?.(p.sqlInteres?.id);
+  }, [p.sqlInteres?.sql50, p.sqlInteres?.sql100, p.sqlInteres?.id]);
 
   // ---- cuadrículas de 100 ha sobre lo libre + petitorios propuestos (pane «petitorio»)
   const capaC100 = useRef<L.LayerGroup | null>(null);

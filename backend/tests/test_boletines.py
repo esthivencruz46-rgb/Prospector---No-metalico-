@@ -242,3 +242,20 @@ def test_via_cercana_fuera_del_peru():
     from fastapi.testclient import TestClient
     import main
     assert TestClient(main.app).get("/via_cercana?lat=40&lon=-3").status_code == 422
+
+
+def test_complemento100_fuera_del_peru():
+    """GET /geologia/complemento100 (rocas de interés 1:100 000 donde no hay 1:50 000): fuera del Perú → 422."""
+    from fastapi.testclient import TestClient
+    import main
+    assert TestClient(main.app).get("/geologia/complemento100?oeste=-3&sur=40&este=-2&norte=41").status_code == 422
+
+
+def test_sql100_incluye_formaciones_de_interes():
+    """La 1:100 000 trae UNIDAD: las formaciones de interés de una materia prima del usuario filtran también la
+    capa 1:100 000 del mapa (Grupo Pucará de 19k2-NE con la dolomita, 19/12/2026)."""
+    import materias_primas
+    cfg, items = materias_primas.compilar({"nombre": "Prueba", "clases": {"A": ["dolomía"], "B": [], "C": []},
+                                           "formaciones": ["Grupo Pucará"], "descartar": []})
+    assert "UNIDAD" in cfg["sql100"] and "PUCAR" in cfg["sql100"]
+    assert all(i["sql100"] for i in items if i["tipo"] == "Formación")

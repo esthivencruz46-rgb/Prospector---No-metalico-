@@ -47,6 +47,7 @@ import barrido
 import bibliografia
 import concesiones_info
 import geocatmin_rmi
+import geologia_mapa
 import libres
 import mapa_geologico
 import materias_primas  # carga las materias primas creadas en la app (datos/materias_primas.json)
@@ -896,6 +897,19 @@ def libres_imagen(oeste: float, sur: float, este: float, norte: float, ancho: in
         raise HTTPException(status_code=502, detail=f"GEOCATMIN no respondió ({type(e).__name__}).") from e
     # una hora en caché del navegador: INGEMMET actualiza el catastro a diario
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/geologia/complemento100")
+def geologia_complemento100(oeste: float, sur: float, este: float, norte: float, ancho: int = 1024, alto: int = 768,
+                            material: str | None = None):
+    """PNG: rocas de interés de la 1:100 000 SOLO donde la 1:50 000 no tiene geología (capa «Rocas de interés»)."""
+    if not (-25 < sur < norte < 5 and -90 < oeste < este < -60):
+        raise HTTPException(status_code=422, detail="Vista fuera del Perú.")
+    try:
+        png = geologia_mapa.complemento_100k(oeste, sur, este, norte, ancho, alto, material)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"GEOCATMIN no respondió ({e}).") from e
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "public, max-age=21600"})
 
 
 class CeldaBarrido(BaseModel):
