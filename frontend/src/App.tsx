@@ -361,6 +361,11 @@ function enlaceIr(lat: number, lon: number): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lon.toFixed(6)}&travelmode=driving`;
 }
 
+/** Enlace de Google Maps «cómo llegar» de un punto a otro (p. ej. del punto marcado a la planta). */
+function enlaceRuta(lat1: number, lon1: number, lat2: number, lon2: number): string {
+  return `https://www.google.com/maps/dir/?api=1&origin=${lat1.toFixed(6)},${lon1.toFixed(6)}&destination=${lat2.toFixed(6)},${lon2.toFixed(6)}&travelmode=driving`;
+}
+
 /** Copia al portapapeles; si la API no está (WebView antiguo), con un textarea temporal. */
 async function copiarTexto(t: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(t); return true; } catch { /* respaldo */ }
@@ -3154,15 +3159,31 @@ export default function App() {
         const c = celdaEn(punto.lat, punto.lon, "25K");
         const kmPlanta = distanciaKm(fabrica[0], fabrica[1], punto.lat, punto.lon);
         const rel = concesion ? puntoYPoligono(punto.lat, punto.lon, concesion.geometria) : null;
-        const txt = `${punto.lat.toFixed(6)}, ${punto.lon.toFixed(6)} · ${gms(punto.lat, true)} ${gms(punto.lon, false)} · UTM ${u.zona} S E ${Math.round(u.este)} N ${Math.round(u.norte)}`;
+        const latlon = `${punto.lat.toFixed(6)}, ${punto.lon.toFixed(6)}`;
+        const utmTxt = `${u.zona}S ${Math.round(u.este)} ${Math.round(u.norte)}`;
+        const irAqui = enlaceIr(punto.lat, punto.lon);
+        const aPlanta = enlaceRuta(punto.lat, punto.lon, fabrica[0], fabrica[1]);
+        const copiar = (t: string, que: string) => void copiarTexto(t).then((ok) => setAviso(ok ? `${que} copiado.` : "No se pudo copiar: mantén presionado el texto y cópialo."));
+        const fila = (eti: string, valor: string, que: string, abrir?: string) => (
+          <div className="fila-copia">
+            <span className="eti">{eti}</span>
+            <input readOnly value={valor} onFocus={(e) => e.currentTarget.select()} aria-label={eti} />
+            {abrir && <a href={abrir} target="_blank" rel="noopener noreferrer" title="Abrir en Google Maps"><MapPin size={14} /></a>}
+            <button onClick={() => copiar(valor, que)}>Copiar</button>
+          </div>
+        );
         return (
           <div className="panel-ruta panel-punto">
             <button className="cerrar" onClick={() => { setPunto(null); mapaRef.current?.marcarLugar(null); }} aria-label="Quitar el punto">×</button>
             <b className="tit"><MapPin size={15} /> Punto</b>
+            <div className="copias-punto">
+              {fila("Mi ubicación → punto", irAqui, "Enlace", irAqui)}
+              {fila("Punto → planta", aPlanta, "Enlace", aPlanta)}
+              {fila("Latitud, longitud", latlon, "Coordenada")}
+              {fila(`UTM WGS84 (zona ${u.zona} S)`, utmTxt, "UTM")}
+              <button className="copiar-todo" onClick={() => copiar(`Ir al punto: ${irAqui}\nDel punto a la planta: ${aPlanta}\nLat, lon: ${latlon}\nUTM WGS84: ${utmTxt}`, "Todo")}>Copiar todo</button>
+            </div>
             <div className="coord-punto">
-              <span><span className="eti">Grados</span> <span className="mono">{punto.lat.toFixed(6)}, {punto.lon.toFixed(6)}</span></span>
-              <span><span className="eti">GMS</span> <span className="mono">{gms(punto.lat, true)} · {gms(punto.lon, false)}</span></span>
-              <span><span className="eti">UTM WGS84</span> <span className="mono">{u.zona} S · E {Math.round(u.este)} · N {Math.round(u.norte)}</span></span>
               <span><span className="eti">Cuadrícula</span> <button className="enlace mono" onClick={() => { if (tieneTierra(c)) setCeldaSel(c); mapaRef.current?.irAPunto(punto.lat, punto.lon, 14); }}>{c.codigo}</button>
                 <span className="tenue"> · {formatoKm(kmPlanta)} en línea recta de la planta</span></span>
               {punto.supuesto && <small className="nota alerta">{punto.supuesto}</small>}
@@ -3173,18 +3194,8 @@ export default function App() {
                   : <>A <b>{rel.km < 1 ? `${Math.round(rel.km * 1000)} m` : formatoKm(rel.km)}</b> del borde de <b>{concesion.nombre}</b> ({concesion.codigo}).</>}
               </p>
             )}
-            <div className="ir-maps">
-              <a className="btn-maps" href={enlaceIr(punto.lat, punto.lon)} target="_blank" rel="noopener noreferrer"><MapPin size={14} /> Ir desde mi ubicación (Google Maps)</a>
-              <div className="enlace-copiar">
-                <input readOnly value={enlaceIr(punto.lat, punto.lon)} onFocus={(e) => e.currentTarget.select()} aria-label="Enlace de Google Maps" />
-                <button onClick={() => void copiarTexto(enlaceIr(punto.lat, punto.lon)).then((ok) => setAviso(ok ? "Enlace copiado: pégalo en WhatsApp, correo o donde quieras." : "No se pudo copiar: mantén presionado el enlace y cópialo."))}>Copiar enlace</button>
-              </div>
-              <small className="nota">Al abrirlo, Google Maps traza el camino desde donde esté quien lo abra (su GPS).</small>
-            </div>
             <div className="acciones-punto">
               <button onClick={() => void calcularRuta(punto.lat, punto.lon)}><Truck size={14} /> Ruta desde la planta</button>
-              <a href={`https://www.google.com/maps/search/?api=1&query=${punto.lat.toFixed(6)},${punto.lon.toFixed(6)}`} target="_blank" rel="noreferrer">Ver punto</a>
-              <button onClick={() => void copiarTexto(`${txt} · ${enlaceIr(punto.lat, punto.lon)}`).then((ok) => setAviso(ok ? "Coordenadas y enlace copiados." : "No se pudo copiar."))}>Copiar coordenadas</button>
             </div>
             <div className="cab-conc-punto">
               <b>Derechos mineros en el punto o cerca</b>

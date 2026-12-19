@@ -1512,3 +1512,11 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .enlace-copiar input { flex: 1; min-width: 0; font: 11px var(--mono, monospace); padding: 6px 8px; border-radius: 8px; border: 1px solid var(--linea, #334155); background: rgba(0,0,0,.25); color: inherit; }
 .enlace-copiar button { white-space: nowrap; padding: 6px 10px; font-size: 12px; }
 .ir-maps .btn-maps { background: var(--acento, #5aa9e6); color: #06121d; border-color: transparent; }
+.copias-punto { display: grid; gap: 6px; margin: 8px 0; }
+.fila-copia { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 6px; align-items: center; }
+.fila-copia .eti { grid-column: 1 / -1; }
+.fila-copia input { min-width: 0; font: 12px var(--mono, monospace); padding: 6px 8px; border-radius: 8px; border: 1px solid var(--linea, #334155); background: rgba(0,0,0,.25); color: inherit; }
+.fila-copia a { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--acento, #5aa9e6); }
+.fila-copia button, .copiar-todo { padding: 6px 10px; font-size: 12px; white-space: nowrap; }
+.copiar-todo { justify-self: end; }
+.fila-copia a { color: var(--acento, #5aa9e6); }
