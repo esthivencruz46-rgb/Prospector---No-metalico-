@@ -208,6 +208,8 @@ interface Props {
   destino: { lat: number; lon: number } | null; // línea fábrica → destino
   ruta?: Ruta | null;                          // ruta fábrica → destino, por tramos (pista / trocha / a pie)
   /** canteras con química y lugares que citan los boletines en la cuadrícula (números de BoletinesCelda) */
+  /** MEDIR (19/12/2026): punto elegido y la vía más cercana de cada fuente (la primera = la más cercana) */
+  medicion?: { lat: number; lon: number; vias: { lat: number; lon: number; m: number; tipo: string; nombre: string }[] } | null;
   puntosBoletin?: { n: number; clase: string; nombre: string; lat: number; lon: number; nivel: string | null; unidad: string;
     detalle: string; ref: string; cita: string }[];
   /** concesiones elegidas por el usuario (03/12/2026): solo el borde, cian, con su nombre */
@@ -670,6 +672,33 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
         .addTo(g);
     }
   }, [p.celdaSel, p.resaltado, p.destino, p.fabrica, p.capas.fabrica, p.ruta]);
+
+  // ---- MEDIR: punto → vía más cercana (línea discontinua con los metros; la más cercana resaltada)
+  const capaMedir = useRef<L.LayerGroup | null>(null);
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    if (!m.getPane("medir")) m.createPane("medir").style.zIndex = "655";
+    capaMedir.current?.remove();
+    const md = p.medicion;
+    if (!md) { capaMedir.current = null; return; }
+    const g = L.layerGroup();
+    const fmt = (x: number) => (x >= 1000 ? `${(x / 1000).toLocaleString("es-PE", { maximumFractionDigits: 2 })} km` : `${x} m`);
+    md.vias.forEach((v, i) => {
+      const linea: L.LatLngExpression[] = [[md.lat, md.lon], [v.lat, v.lon]];
+      L.polyline(linea, { pane: "medir", color: "#0b1118", weight: i === 0 ? 7 : 4, opacity: 0.8, interactive: false }).addTo(g);
+      L.polyline(linea, { pane: "medir", color: i === 0 ? "#facc15" : "#e2e8f0", weight: i === 0 ? 4 : 2, dashArray: "8 6", interactive: false }).addTo(g);
+      L.circleMarker([v.lat, v.lon], { pane: "medir", radius: i === 0 ? 6 : 4, color: "#0b1118", weight: 2, fillColor: i === 0 ? "#facc15" : "#e2e8f0", fillOpacity: 1 })
+        .bindTooltip(`${v.tipo}${v.nombre ? ` ${v.nombre}` : ""} · ${fmt(v.m)}`).addTo(g);
+      if (i === 0) {
+        L.marker([(md.lat + v.lat) / 2, (md.lon + v.lon) / 2], { pane: "medir", interactive: false, keyboard: false,
+          icon: L.divIcon({ className: "etq-medir", html: `<span>${fmt(v.m)}</span>`, iconSize: [0, 0] }) }).addTo(g);
+      }
+    });
+    L.circleMarker([md.lat, md.lon], { pane: "medir", radius: 7, color: "#0b1118", weight: 2, fillColor: "#f97316", fillOpacity: 1, interactive: false }).addTo(g);
+    g.addTo(m);
+    capaMedir.current = g;
+  }, [p.medicion]);
 
   // ---- lugares citados por los boletines (29/11/2026): círculo por aptitud para vidrio, cuadrado cobre = cantera
   const capaBol = useRef<L.LayerGroup | null>(null);

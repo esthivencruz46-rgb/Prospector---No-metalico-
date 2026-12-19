@@ -504,6 +504,8 @@ export const api = {
     pedir<{ puntos: PuntoEstructural[]; total: number; incompleto: boolean; fuente: string }>(
       `/estructuras?sur=${sur.toFixed(4)}&oeste=${oeste.toFixed(4)}&norte=${norte.toFixed(4)}&este=${este.toFixed(4)}`, undefined, 60000),
   visor3d: (geometria: unknown) => pedir<DatosVisor3D>("/visor3d", { geometria }, 180000),
+  viaCercana: (lat: number, lon: number, km = 5) =>
+    pedir<{ lat: number; lon: number; km_busqueda: number; vias: ViaCercana[]; nota: string }>(`/via_cercana?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&km=${km}`, undefined, 60000),
   distancia: (lat1: number, lon1: number, lat2: number, lon2: number) =>
     pedir<DistanciaCarretera>(`/distancia?lat1=${lat1.toFixed(6)}&lon1=${lon1.toFixed(6)}&lat2=${lat2.toFixed(6)}&lon2=${lon2.toFixed(6)}`, undefined, 60000),
   concesionesCerca: (lat: number, lon: number, km = 2) =>
@@ -641,3 +643,6 @@ export interface DatosVisor3D {
   texturas: { satelite?: string; geologia?: string; estructuras?: string; curvas?: string };
   avisos: string[]; fuente: string;
 }
+
+/** GET /via_cercana: tramo más cercano de cada red (MTC por clase y OpenStreetMap), con la distancia en línea recta. */
+export interface ViaCercana { fuente: string; tipo: string; nombre: string; superficie: string; estado: string; m: number; lat: number; lon: number }

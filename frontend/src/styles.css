@@ -1557,3 +1557,13 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .analizar-conc button small { opacity: .75; font-size: 11px; }
 .analizar-conc .primario { background: var(--acento, #5aa9e6); color: #06121d; border-color: transparent; font-weight: 600; }
 .analizar-conc .primario small { color: #06121d; opacity: .75; }
+
+/* Medir: distancia a la carretera más cercana */
+.etq-medir span { display: inline-block; transform: translate(-50%, -50%); background: #facc15; color: #0b1118; font: 700 12px var(--mono, monospace); padding: 2px 7px; border-radius: 6px; border: 1px solid #0b1118; white-space: nowrap; }
+.medida-kpi { display: grid; margin: 8px 0 4px; }
+.medida-kpi .mono { font-size: 26px; font-weight: 700; color: #facc15; }
+.lista-vias { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; }
+.lista-vias li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; font-size: 13px; padding: 4px 0; border-bottom: 1px solid var(--linea, #1f2937); }
+.lista-vias li small { display: block; color: var(--suave, #94a3b8); font-size: 11px; }
+.lista-vias li.mas-cerca b { color: #facc15; }
+.lista-vias a { color: var(--acento, #5aa9e6); display: grid; place-items: center; }

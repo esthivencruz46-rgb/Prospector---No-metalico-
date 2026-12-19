@@ -6,7 +6,7 @@ import {
   api, MATERIALES_RESPALDO,
   type Afloramiento, type Bibliografia, type Concesion, type Curvas, type FilaBarrido, type Formacion, type Ruta, type TipoTramo, type Tonelaje, type HojaFormacion, type Material,
   type ResultadoBusqueda, type ResultadoSentinel, type StatSentinel, API_URL, cambiarServidor,
-  type ConcesionBreve, type ConcesionCerca, type DistanciaCarretera, type ConcesionElegida, type GeologiaConcesion, type LugarBuscado, lecturasZonas } from "./api";
+  type ConcesionBreve, type ConcesionCerca, type DistanciaCarretera, type ViaCercana, type ConcesionElegida, type GeologiaConcesion, type LugarBuscado, lecturasZonas } from "./api";
 import { AYUDA_CAPAS, GUIA_PASOS } from "./ayudaCapas";
 import EditorMaterias from "./EditorMaterias";
 import Laminas from "./Laminas";
@@ -26,7 +26,7 @@ import PanelConcesion, { CLAVE_CONCESION, colorUnidad, concesionGuardada, csvGeo
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
-  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3 } from "lucide-react";
+  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3 } from "lucide-react";
 import { componerPrioridadSilice, mascaraZonas, type PrioridadLibre } from "./prioridadLibre";
 import {
   borrarAdjunto, borrarAnalisis, borrarTodosLosAnalisis, codigosConAnalisis, elegirRaiz, escritorApp, escritorLaptop,
@@ -1482,6 +1482,15 @@ export default function App() {
   // para ir directo desde donde estoy, para copiarlo y pegarlo»): el próximo toque/clic en el mapa = el punto.
   const [modoPunto, setModoPunto] = useState(false);
   const [ver3d, setVer3d] = useState(false);
+  // MEDIR (19/12/2026, pedido del usuario: «medir la distancia desde el punto que yo deseo hasta una carretera cercana»)
+  const [modoMedir, setModoMedir] = useState(false);
+  const [medida, setMedida] = useState<{ lat: number; lon: number; estado: "cargando" | "ok" | "error"; vias: ViaCercana[]; error?: string } | null>(null);
+  function medirEn(lat: number, lon: number) {
+    setMedida({ lat, lon, estado: "cargando", vias: [] });
+    api.viaCercana(lat, lon)
+      .then((r) => setMedida((m) => (m && m.lat === lat && m.lon === lon ? { ...m, estado: "ok", vias: r.vias } : m)))
+      .catch((e) => setMedida((m) => (m && m.lat === lat && m.lon === lon ? { ...m, estado: "error", error: (e as Error).message } : m)));
+  }
   // km por carretera y tiempo (18/12/2026, pedido del usuario): de MI ubicación (GPS) al punto y del punto a la planta
   type EstDist = { estado: "cargando" } | { estado: "ok"; d: DistanciaCarretera } | { estado: "error"; texto: string };
   const [distPunto, setDistPunto] = useState<{ clave: string; yo: EstDist; planta: EstDist } | null>(null);
@@ -2274,6 +2283,7 @@ export default function App() {
     if (verPetitorio && pet.eligiendo && pet.activo) { pet.alternarCuadricula(cuadricula100En(lat, lng)); return; }
     if (eligiendoC100) { alternarMiC100(lat, lng); return; }
     if (modoPunto) { marcarPuntoMapa(lat, lng); return; }
+    if (modoMedir) { medirEn(lat, lng); return; }
     if (modoRuta) {
       setModoRuta(false);
       calcularRuta(lat, lng);
@@ -2294,6 +2304,7 @@ export default function App() {
     if (verPetitorio && pet.eligiendo && pet.activo) { if (tactil) pet.alternarCuadricula(cuadricula100En(lat, lng)); return; }
     if (eligiendoC100) { if (tactil) alternarMiC100(lat, lng); return; }
     if (modoPunto) { if (tactil) marcarPuntoMapa(lat, lng); return; }
+    if (modoMedir) { if (tactil) medirEn(lat, lng); return; }
     if (modoRuta) {   // en el celular el toque simple llega aquí
       setModoRuta(false);
       calcularRuta(lat, lng);
@@ -2347,7 +2358,8 @@ export default function App() {
         petitorio={petitorioMapa}
         cuadriculas100={c100Final}
         c100Eligiendo={eligiendoC100}
-        marcandoPunto={modoPunto}
+        marcandoPunto={modoPunto || modoMedir}
+        medicion={medida?.estado === "ok" ? { lat: medida.lat, lon: medida.lon, vias: medida.vias } : medida ? { lat: medida.lat, lon: medida.lon, vias: [] } : null}
         c100Mios={misC100}
         area={area}
         afloramientos={afloramientosMapa}
@@ -2375,7 +2387,7 @@ export default function App() {
         curvas={curvas && curvas !== "cargando" && curvasDe === celdaArea?.codigo ? curvas : null}
         onClickMapa={clicMapa}
         onEnfocar={enfocarEn}
-        onVerTodo={() => { if (!modoRuta && !modoPunto) setFocoCelda(null); }}
+        onVerTodo={() => { if (!modoRuta && !modoPunto && !modoMedir) setFocoCelda(null); }}
       />
 
       {foco && !celdaSel && !sugerir && (
@@ -3117,7 +3129,10 @@ export default function App() {
           onClick={() => { setVerBarrido((v) => !v); setVerSuper(false); setVerCapas(false); }}><Radar size={20} /></button>
         <button title="Marcar un punto: tócalo en el mapa y te da el enlace de Google Maps para ir desde donde estés" aria-label="Marcar punto"
           className={modoPunto ? "activo-ruta" : ""}
-          onClick={() => { setModoPunto((v) => !v); setModoRuta(false); setCeldaSel(null); }}><MapPinPlus size={20} /></button>
+          onClick={() => { setModoPunto((v) => !v); setModoRuta(false); setModoMedir(false); setCeldaSel(null); }}><MapPinPlus size={20} /></button>
+        <button title="Medir: toca un punto y te da la distancia a la carretera más cercana" aria-label="Medir distancia a la carretera"
+          className={modoMedir ? "activo-ruta" : ""}
+          onClick={() => { setModoMedir((v) => { if (v) setMedida(null); return !v; }); setModoPunto(false); setModoRuta(false); setCeldaSel(null); }}><Ruler size={20} /></button>
         <button title="Ruta por carretera: toca un punto del mapa" aria-label="Ruta por carretera" className={modoRuta ? "activo-ruta" : ""}
           onClick={() => { setModoRuta((v) => !v); setModoPunto(false); setCeldaSel(null); }}><Route size={20} /></button>
         <button title="Petitorio minero: pasos y cuadrículas de 100 ha" aria-label="Petitorio minero" className={verPetitorio ? "secundario activo" : "secundario"}
@@ -3219,6 +3234,46 @@ export default function App() {
         </div>
       )}
 
+      {modoMedir && (
+        <div className="banda-ruta banda-punto">
+          <Ruler size={15} /> <b>Toca un punto</b> <small>(distancia a la carretera más cercana; cada toque mide de nuevo)</small>
+          <button onClick={() => { setModoMedir(false); setMedida(null); }}>Terminar</button>
+        </div>
+      )}
+      {medida && (() => {
+        const fmt = (x: number) => (x >= 1000 ? `${(x / 1000).toLocaleString("es-PE", { maximumFractionDigits: 2 })} km` : `${x} m`);
+        const u = utm(medida.lat, medida.lon);
+        const v0 = medida.vias[0];
+        return (
+          <div className="panel-ruta panel-medir">
+            <button className="cerrar" onClick={() => { setMedida(null); setModoMedir(false); }} aria-label="Cerrar medición">×</button>
+            <b className="tit"><Ruler size={15} /> Distancia a la carretera</b>
+            <small className="mono tenue">Punto {medida.lat.toFixed(6)}, {medida.lon.toFixed(6)} · UTM {u.zona}S {Math.round(u.este)} {Math.round(u.norte)}</small>
+            {medida.estado === "cargando" ? <p className="nota">Buscando la vía más cercana (MTC y OpenStreetMap)…</p>
+              : medida.estado === "error" ? <p className="nota alerta">No se pudo medir: {medida.error}</p>
+              : !v0 ? <p className="nota">No hay ninguna vía a 5 km o menos.</p>
+              : (
+                <>
+                  <div className="medida-kpi"><span className="mono">{fmt(v0.m)}</span><small>en línea recta hasta {v0.tipo.toLowerCase()}{v0.nombre ? ` ${v0.nombre}` : ""}</small></div>
+                  <ul className="lista-vias">
+                    {medida.vias.map((v, i) => (
+                      <li key={i} className={i === 0 ? "mas-cerca" : ""}>
+                        <span><b>{v.tipo}</b>{v.nombre ? ` · ${v.nombre}` : ""}<small>{[v.superficie, v.estado, v.fuente].filter(Boolean).join(" · ")}</small></span>
+                        <span className="mono">{fmt(v.m)}</span>
+                        <a href={`https://www.google.com/maps/dir/?api=1&origin=${medida.lat.toFixed(6)},${medida.lon.toFixed(6)}&destination=${v.lat.toFixed(6)},${v.lon.toFixed(6)}&travelmode=walking`}
+                          target="_blank" rel="noopener noreferrer" title="Ver el tramo en Google Maps"><MapPin size={13} /></a>
+                      </li>
+                    ))}
+                  </ul>
+                  <button className="copiar-todo" onClick={() => void copiarTexto(`Punto ${medida.lat.toFixed(6)}, ${medida.lon.toFixed(6)} (UTM ${u.zona}S ${Math.round(u.este)} ${Math.round(u.norte)})\n`
+                    + medida.vias.map((v) => `${v.tipo}${v.nombre ? ` ${v.nombre}` : ""}: ${fmt(v.m)} en línea recta (${v.fuente})`).join("\n"))
+                    .then((ok) => setAviso(ok ? "Medición copiada." : "No se pudo copiar."))}>Copiar</button>
+                  <small className="nota">En línea recta hasta el tramo más cercano de cada vía, no por camino. Red vial oficial del MTC (GEOCATMIN) y OpenStreetMap (incluye trochas).</small>
+                </>
+              )}
+          </div>
+        );
+      })()}
       {modoPunto && (
         <div className="banda-ruta banda-punto">
           <MapPinPlus size={15} /> <b>Toca en el mapa el punto</b> <small>(enlace de Google Maps para llegar)</small>
@@ -3227,7 +3282,7 @@ export default function App() {
       )}
 
       {/* ---------- punto escrito por coordenadas (16/12/2026) ---------- */}
-      {punto && !(verRuta && destino) && (() => {
+      {punto && !(verRuta && destino) && !medida && (() => {
         const u = utm(punto.lat, punto.lon);
         const c = celdaEn(punto.lat, punto.lon, "25K");
         const kmPlanta = distanciaKm(fabrica[0], fabrica[1], punto.lat, punto.lon);

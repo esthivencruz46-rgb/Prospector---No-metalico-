@@ -235,3 +235,10 @@ def test_area_concesion_en_laminas():
     assert laminas.nombre_area({"codigo": "27k4-NE"}) == "cuadrícula 27k4-NE"
     with pytest.raises(RuntimeError):
         laminas.vista3d_pagina({"titulo": "x", "celda": c, "vistas": []})
+
+
+def test_via_cercana_fuera_del_peru():
+    """GET /via_cercana (medir la distancia a la carretera): fuera del Perú → 422 sin consultar GEOCATMIN ni Valhalla."""
+    from fastapi.testclient import TestClient
+    import main
+    assert TestClient(main.app).get("/via_cercana?lat=40&lon=-3").status_code == 422

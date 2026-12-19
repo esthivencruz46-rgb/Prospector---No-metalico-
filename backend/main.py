@@ -984,6 +984,16 @@ def ruta(lat1: float, lon1: float, lat2: float, lon2: float):
         raise HTTPException(status_code=502, detail=f"El servicio de rutas no respondió ({type(e).__name__}).") from e
 
 
+@app.get("/via_cercana")
+def via_cercana(lat: float, lon: float, km: float = 5.0):
+    """Distancia en línea recta del punto a la vía más cercana: red vial del MTC (GEOCATMIN) y OpenStreetMap."""
+    import vias
+    try:
+        return vias.cercana(lat, lon, km)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
 @app.get("/distancia")
 def distancia_carretera(lat1: float, lon1: float, lat2: float, lon2: float):
     """Km por carretera y minutos aproximados en auto entre dos puntos del Perú (panel del punto)."""
