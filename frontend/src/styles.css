@@ -1503,3 +1503,12 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .leaflet-geologiaSi-pane img, .leaflet-geologiaSi-pane canvas {
   filter: drop-shadow(1px 0 0 #000) drop-shadow(-1px 0 0 #000) drop-shadow(0 1px 0 #000) drop-shadow(0 -1px 0 #000);
 }
+
+/* Marcar punto → enlace de Google Maps desde la ubicación de quien lo abra */
+.banda-punto { background: rgba(6, 40, 70, .94); border-color: var(--acento); }
+.ir-maps { display: grid; gap: 6px; margin: 8px 0 4px; }
+.ir-maps .btn-maps { justify-content: center; padding: 8px 10px; font-weight: 600; }
+.enlace-copiar { display: flex; gap: 6px; }
+.enlace-copiar input { flex: 1; min-width: 0; font: 11px var(--mono, monospace); padding: 6px 8px; border-radius: 8px; border: 1px solid var(--linea, #334155); background: rgba(0,0,0,.25); color: inherit; }
+.enlace-copiar button { white-space: nowrap; padding: 6px 10px; font-size: 12px; }
+.ir-maps .btn-maps { background: var(--acento, #5aa9e6); color: #06121d; border-color: transparent; }

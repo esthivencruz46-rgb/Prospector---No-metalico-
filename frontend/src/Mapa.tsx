@@ -220,6 +220,8 @@ interface Props {
   cuadriculas100?: ResultadoC100 | null;
   /** modo «Mi petitorio»: grilla completa de 1 km sobre la cuadrícula y los cuadrados que eligió el usuario */
   c100Eligiendo?: boolean;
+  /** marcando un punto: el toque va directo al punto, sin abrir fichas de las capas */
+  marcandoPunto?: boolean;
   c100Mios?: Cuadricula100[];
   /** curvas de nivel (Copernicus DEM) de la cuadrícula: imagen + límites */
   curvas?: { png: string; sur: number; oeste: number; norte: number; este: number } | null;
@@ -302,7 +304,7 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
   const verGrillaRef = useRef(p.capas.cuadricula);
   const eligiendoRef = useRef(false);
   onClickRef.current = p.onClickMapa;
-  eligiendoRef.current = !!p.c100Eligiendo;
+  eligiendoRef.current = !!p.c100Eligiendo || !!p.marcandoPunto;
   const onEnfocarRef = useRef(p.onEnfocar);
   const onVerTodoRef = useRef(p.onVerTodo);
   onEnfocarRef.current = p.onEnfocar;
@@ -863,9 +865,9 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     const g = capaC100.current;
     g.clearLayers();
     // mientras el usuario elige cuadrados, las zonas y demás capas no toman el clic (Leaflet lo detiene al abrir su ficha)
-    m.getContainer().classList.toggle("eligiendo-c100", !!p.c100Eligiendo);
+    m.getContainer().classList.toggle("eligiendo-c100", !!p.c100Eligiendo || !!p.marcandoPunto);
     const sinFichas = () => m.closePopup();
-    if (p.c100Eligiendo) { m.closePopup(); m.on("popupopen", sinFichas); }
+    if (p.c100Eligiendo || p.marcandoPunto) { m.closePopup(); m.on("popupopen", sinFichas); }
     const r = p.cuadriculas100;
     if (!r) return () => { m.off("popupopen", sinFichas); };
     const eligiendo = !!p.c100Eligiendo;
@@ -912,7 +914,7 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
         icon: L.divIcon({ className: x.propio ? "etq-pet propio" : "etq-pet", html: `<span>${txt}</span>`, iconSize: [0, 0] }) }).addTo(g);
     }
     return () => { m.off("popupopen", sinFichas); };
-  }, [p.cuadriculas100, p.c100Eligiendo, p.c100Mios]);
+  }, [p.cuadriculas100, p.c100Eligiendo, p.c100Mios, p.marcandoPunto]);
 
   // ---- cuadrículas de petitorio (100 ha = 1 km × 1 km, vértices en múltiplos de 1 000 m UTM WGS84)
   const capaPetitorio = useRef<L.LayerGroup | null>(null);
