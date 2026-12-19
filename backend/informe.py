@@ -62,7 +62,7 @@ def portada(p: dict) -> bytes:
                            "cuadrícula y no reemplazan el muestreo ni el análisis de laboratorio. Verificar en campo y en INGEMMET "
                            f"antes de cualquier petitorio. Fecha de elaboración: {date.today():%d/%m/%Y}."}},
     ]
-    return laminas.pagina_texto({**_base(p), "titulo": f"Informe de prospección · cuadrícula {c['codigo']}",
+    return laminas.pagina_texto({**_base(p), "titulo": f"Informe de prospección · {laminas.nombre_area(c)}",
                                  "fuente": "INGEMMET · ESA Copernicus · SERFOR", "lamina": "—", "secciones": secc})
 
 
@@ -169,7 +169,7 @@ def antecedentes(p: dict) -> bytes:
     if bol:
         secc.append({"titulo": "Boletines consultados", "nueva_columna": not en.get("fotos"),
                      "vinetas": [f"Bol. {k}|: {B[k].get('autores', '')} ({B[k].get('anio') or 's. f.'}). {B[k].get('titulo', '')}." for k in bol]})
-    return laminas.pagina_texto({**_base(p), "titulo": f"Antecedentes bibliográficos · cuadrícula {c['codigo']}",
+    return laminas.pagina_texto({**_base(p), "titulo": f"Antecedentes bibliográficos · {laminas.nombre_area(c)}",
                                  "fuente": "INGEMMET · boletines Serie A y Serie B", "secciones": secc})
 
 
@@ -281,7 +281,7 @@ def unidades(p: dict) -> bytes:
     if bol:
         secc.append({"titulo": "Boletines citados",
                      "vinetas": [f"Bol. {k}|: {B[k].get('autores', '')} ({B[k].get('anio') or 's. f.'}). {B[k].get('titulo', '')}." for k in bol]})
-    return laminas.pagina_texto({**_base(p), "titulo": f"Análisis bibliográfico de las unidades elegidas · cuadrícula {c['codigo']}",
+    return laminas.pagina_texto({**_base(p), "titulo": f"Análisis bibliográfico de las unidades elegidas · {laminas.nombre_area(c)}",
                                  "fuente": "INGEMMET · carta geológica y boletines Serie A y Serie B", "secciones": secc})
 
 
@@ -350,7 +350,7 @@ def estratigrafia(p: dict) -> bytes:
     if bol:
         secc.append({"titulo": "Boletines citados",
                      "vinetas": [f"Bol. {k}|: {B[k].get('autores', '')} ({B[k].get('anio') or 's. f.'}). {B[k].get('titulo', '')}." for k in bol]})
-    return laminas.pagina_texto({**_base(p), "titulo": f"Estratigrafía y lugares citados en los boletines · cuadrícula {c['codigo']}",
+    return laminas.pagina_texto({**_base(p), "titulo": f"Estratigrafía y lugares citados en los boletines · {laminas.nombre_area(c)}",
                                  "fuente": "INGEMMET · boletines Serie A y Serie B (biblioteca: texto y OCR)", "secciones": secc})
 
 
@@ -454,5 +454,5 @@ def analisis(p: dict) -> bytes:
                "TiO₂) y granulometría, antes de cualquier petitorio. Los índices satelitales son relativos y no reemplazan el "
                "análisis de laboratorio.")
     secc.append({"titulo": "Síntesis", "parrafos": par})
-    return laminas.pagina_texto({**_base(p), "titulo": f"Análisis de las capas · cuadrícula {c['codigo']}",
+    return laminas.pagina_texto({**_base(p), "titulo": f"Análisis de las capas · {laminas.nombre_area(c)}",
                                  "fuente": "Sentinel-2 · INGEMMET · Copernicus DEM", "secciones": secc})

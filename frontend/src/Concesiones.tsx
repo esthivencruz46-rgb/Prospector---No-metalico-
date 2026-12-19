@@ -3,7 +3,7 @@
 // dibuja (solo el borde, cian) en el mapa y, si el usuario marca la casilla al generar, en las láminas y el informe PDF.
 // Nada más cambia. Siempre en vivo: al abrir la app se vuelve a consultar si tiene más de 24 h.
 import { useState } from "react";
-import { Download, Layers, MapPin, PenLine, Pickaxe, RefreshCw, Trash2, X, Box } from "lucide-react";
+import { Download, Layers, MapPin, PenLine, Pickaxe, RefreshCw, Trash2, X, Box, Scan } from "lucide-react";
 import type { ConcesionElegida, GeologiaConcesion } from "./api";
 
 export const CLAVE_CONCESION = "prospector-rmi:concesion";
@@ -116,6 +116,9 @@ export default function PanelConcesion(p: {
   onManual: (d: { nombre: string; codigo: string; zona: number; datum: string; vertices: number[][] }) => Promise<void>;
   /** visor 3D de la concesión (19/12/2026) */
   onVer3D: () => void;
+  /** analizar SOLO la concesión (su polígono), con o sin Sentinel-2 (19/12/2026) */
+  onAnalizar: (conSentinel: boolean) => void;
+  analizando: boolean;
 }) {
   const c = p.concesion;
   const [form, setForm] = useState(false);
@@ -159,6 +162,10 @@ export default function PanelConcesion(p: {
           <div className="fila-exp">
             <button onClick={p.onEncuadrar}><MapPin size={14} /> Ver en el mapa</button>
             <button className="btn-3d" onClick={p.onVer3D}><Box size={14} /> Ver en 3D</button>
+          </div>
+          <div className="analizar-conc">
+            <button className="primario" disabled={p.analizando} onClick={() => p.onAnalizar(true)}><Scan size={14} /> Analizar la concesión <small>geología + Sentinel-2</small></button>
+            <button disabled={p.analizando} onClick={() => p.onAnalizar(false)}>Solo geología <small>sin créditos</small></button>
             {!c.manual && <button onClick={p.onActualizar} disabled={p.actualizando}><RefreshCw size={14} className={p.actualizando ? "gira" : ""} /> {p.actualizando ? "Consultando…" : "Actualizar"}</button>}
             <button onClick={p.onQuitar}><Trash2 size={14} /> Quitar</button>
           </div>

@@ -1238,6 +1238,7 @@ export default function App() {
 
   function registrarCelda(c: Celda, r: ResultadoBusqueda, s: ResultadoSentinel | null) {
     recordar(c.codigo, r, s);
+    if (c.escala === "CONC") return;   // las concesiones no van a «Mis cuadrículas» ni a las carpetas
     const resumen: ResumenCelda = {
       codigo: c.codigo, fecha: new Date().toISOString(),
       A: r.resumen.clase_A, B: r.resumen.clase_B, C: r.resumen.clase_C,
@@ -2130,6 +2131,30 @@ export default function App() {
     if (completo && libresViejos(r)) refrescarLibres(c);
   }
 
+  /** ANÁLISIS DE UNA CONCESIÓN (19/12/2026, pedido del usuario: «analizar solo una concesión, no todo el área de una
+   *  geología; menos sobrecarga; sus láminas más locales»): el mismo flujo que una cuadrícula pero el área es el
+   *  POLÍGONO de la concesión (geología recortada, Sentinel-2 con percentiles solo dentro, libres, láminas e informe). */
+  function celdaDeConcesion(k: ConcesionElegida): Celda | null {
+    const rings = (k.geometria.type === "Polygon" ? [k.geometria.coordinates as number[][][]]
+      : k.geometria.type === "MultiPolygon" ? (k.geometria.coordinates as number[][][][]) : []).map((p) => p[0]).filter(Boolean);
+    if (!rings.length) return null;
+    // anillo exterior del polígono mayor (las concesiones casi siempre son un solo polígono)
+    const area = (r: number[][]) => Math.abs(r.reduce((t, [x, y], i) => { const [x2, y2] = r[(i + 1) % r.length]; return t + x * y2 - x2 * y; }, 0));
+    const anillo = rings.sort((a, b) => area(b) - area(a))[0].map(([x, y]) => [x, y]);
+    const [o, s0, e, n] = k.bbox;
+    const base = celdaEn((s0 + n) / 2, (o + e) / 2, "25K");
+    return { codigo: `C-${k.codigo}`, hoja100: base.hoja100, escala: "CONC", sur: s0, oeste: o, norte: n, este: e,
+      poligono: anillo, nombre: k.nombre, base: base.codigo };
+  }
+  async function analizarConcesion(conSentinel: boolean) {
+    if (!concesion) return;
+    const c = celdaDeConcesion(concesion);
+    if (!c) return setAviso("La concesión no tiene polígono.");
+    if (tactil) setVerConc(false);
+    setHoja("media");
+    await analizarCelda(c, conSentinel);
+  }
+
   const libresViejos = (r: ResultadoBusqueda) => {
     const t = r.libres?.consultado ? Date.parse(r.libres.consultado) : NaN;
     return !(t > Date.now() - DIAS_LIBRES * 86400000);
@@ -2824,7 +2849,10 @@ export default function App() {
       )}
 
       {verLaminas && celdaArea && res && (
-        <Laminas key={verLaminas} informe={verLaminas === "informe"} celda={celdaArea} concesion={tocaCelda(concesion, celdaArea.codigo) ? concesion : null} res={res} s2={s2Laminas} materia={materiaSel.nombre} materiaId={materiaSel.id}
+        <Laminas key={verLaminas} informe={verLaminas === "informe"} celda={celdaArea}
+          concesion={celdaArea.escala === "CONC" || tocaCelda(concesion, celdaArea.codigo) ? concesion : null}
+          concesion3d={concesion && (celdaArea.escala === "CONC" || tocaCelda(concesion, celdaArea.codigo)) ? concesion : null}
+          analisis3d={obtenerAnalisis} geologia3d={geoConcVigente?.estado === "ok" ? geoConcVigente.datos : undefined} res={res} s2={s2Laminas} materia={materiaSel.nombre} materiaId={materiaSel.id}
           ambitoUnidades={indicesPorUnidad && capasUnidad ? [...unidadesPrio] : null} fabrica={fabrica} opacidades={opac}
           mejorZona={(() => {
             if (!prioLibre) return null;
@@ -2930,6 +2958,8 @@ export default function App() {
           onCsvGeologia={(d) => void guardarArchivo(new Blob([csvGeologia(d)], { type: "text/csv;charset=utf-8" }), `Geologia_${d.codigo}_${d.nombre.replace(/[^\w-]+/g, "_")}.csv`)}
           onQuitar={() => setConcesion(null)}
           onVer3D={() => { setVer3d(true); if (tactil) setVerConc(false); }}
+          onAnalizar={(conS2) => void analizarConcesion(conS2)}
+          analizando={fase === "buscando" || cargandoS2}
           onActualizar={() => actualizarConcesion(false)}
           onEncuadrar={() => { if (concesion) encuadrarConcesion(concesion); if (tactil) setVerConc(false); }}
           onIrCelda={(codigo) => {
@@ -3607,15 +3637,16 @@ export default function App() {
             </div>
             {celdaArea && (
               <div className="nav-celda">
-                <span className="cod">{celdaArea.codigo}</span>
-                <div className="flechas" role="group" aria-label="Ir a la cuadrícula vecina">
+                <span className="cod">{celdaArea.escala === "CONC" ? <><Pickaxe size={14} /> {celdaArea.nombre}</> : celdaArea.codigo}</span>
+                {celdaArea.escala !== "CONC" && <div className="flechas" role="group" aria-label="Ir a la cuadrícula vecina">
                   {([["O", "◀", "oeste"], ["N", "▲", "norte"], ["S", "▼", "sur"], ["E", "▶", "este"]] as const).map(([r, f, nombre]) => (
                     <button key={r} title={`Cuadrícula al ${nombre}`}
                       disabled={fase === "buscando" || cargandoS2 || !vecina(celdaArea, r)} onClick={() => irAVecina(r)}>{f}</button>
                   ))}
-                </div>
-                <button title="Guardar en carpeta" className={enCarpeta.has(celdaArea.codigo) ? "estrella on" : "estrella"}
-                  onClick={() => setGuardando(celdaArea)}><Star size={15} /></button>
+                </div>}
+                {celdaArea.escala === "CONC" ? <small className="tenue">análisis solo dentro de la concesión</small>
+                  : <button title="Guardar en carpeta" className={enCarpeta.has(celdaArea.codigo) ? "estrella on" : "estrella"}
+                  onClick={() => setGuardando(celdaArea)}><Star size={15} /></button>}
               </div>
             )}
             {celdaArea && (
@@ -3623,7 +3654,7 @@ export default function App() {
                 <button title={vig.vigila(`c:${celdaArea.codigo}`) ? "Vigilada: avisos si cambia el catastro (tocar para dejar de vigilar)" : "Vigilar el catastro de esta cuadrícula"}
                   className={vig.vigila(`c:${celdaArea.codigo}`) ? "interruptor on" : "interruptor"}
                   onClick={() => (vig.vigila(`c:${celdaArea.codigo}`) ? vig.quitar(`c:${celdaArea.codigo}`)
-                    : vig.agregar({ id: `c:${celdaArea.codigo}`, tipo: "cuadricula", nombre: celdaArea.codigo, anillo: celdaComoPoligono(celdaArea), propio: false }))}>
+                    : vig.agregar({ id: `c:${celdaArea.codigo}`, tipo: "cuadricula", nombre: celdaArea.nombre ?? celdaArea.codigo, anillo: celdaComoPoligono(celdaArea), propio: false }))}>
                   <Eye size={15} /> <span>Vigilar</span>
                 </button>
                 {!res.soloSatelite && res.libres && (
@@ -3660,11 +3691,11 @@ export default function App() {
               </div>
             )}
             {celdaArea && conLectura && (
-              <MateriaCelda material={materiaSel.id} codigo={celdaArea.codigo}
+              <MateriaCelda material={materiaSel.id} codigo={celdaArea.base ?? celdaArea.codigo}
                 onRanking={() => { setVerRanking(true); setVerSuper(false); setVerBarrido(false); setVerPetitorio(false); setVerCapas(false); }} />
             )}
             {celdaArea && esSilice && (
-              <SupermadurasCelda codigo={celdaArea.codigo}
+              <SupermadurasCelda codigo={celdaArea.base ?? celdaArea.codigo}
                 onAbrir={(u) => { setSuperUnidad(u); setVerSuper(true); setVerRanking(false); setVerBarrido(false); setVerPetitorio(false); setVerCapas(false); }} />
             )}
             <div className="resumen" onClick={() => setHoja((h) => (h === "cerrada" ? "media" : "cerrada"))}>
@@ -3903,7 +3934,7 @@ export default function App() {
                   <p className="nota">Ninguna unidad elegida: marca arriba la formación o el depósito que quieres en la Prioridad libre.</p>
                 ) : null}
                 {celdaArea && !res.soloSatelite && (
-                  <BoletinesCelda codigo={celdaArea.codigo} materia={materiaId} unidades={[...new Set(res.afloramientos.map((a) => a.unidad))]}
+                  <BoletinesCelda codigo={celdaArea.base ?? celdaArea.codigo} materia={materiaId} unidades={[...new Set(res.afloramientos.map((a) => a.unidad))]}
                     onPuntos={setPuntosBol} onIr={(q) => mapaRef.current?.irAPunto(q.lat, q.lon, 15)} />
                 )}
                 {res.libres ? (() => {
@@ -3912,7 +3943,7 @@ export default function App() {
                   return (
                     <details className="libres-celda plegable" open={verCatastro} onToggle={(e) => setVerCatastro((e.target as HTMLDetailsElement).open)}>
                       <summary>
-                        <b>Catastro de la cuadrícula</b>
+                        <b>{celdaArea?.escala === "CONC" ? "Catastro de la concesión y su entorno" : "Catastro de la cuadrícula"}</b>
                         <small>{(L_.util_pct ?? L_.libre_pct).toLocaleString("es-PE")} % utilizable · {L_.n_concesiones} derecho{L_.n_concesiones === 1 ? "" : "s"}
                           {L_.concesiones.some((k) => k.indicio_silice?.nivel === "alto") ? " · no metálica sobre roca cuarzosa" : ""}</small>
                       </summary>

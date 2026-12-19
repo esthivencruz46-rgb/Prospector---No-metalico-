@@ -603,6 +603,7 @@ class PeticionLamina(BaseModel):
     cuadriculas100: list[dict] = []    # [{zona, e, n (km, esquina SO), libre, libreR, conc, ext, noApto}]
     petitorios: list[dict] = []        # [{n, zona, cuadriculas[…], vertices[{este, norte}], libre, conc…}]
     material: str = ""                 # id de la materia prima activa (lugares citados por los boletines); vacío = sílice
+    vistas: list[dict] = []            # lámina «vista3d»: [{png (data URL), titulo}] dibujadas en la app (three.js)
 
 
 def _lamina_png(q: dict) -> bytes:
@@ -611,7 +612,7 @@ def _lamina_png(q: dict) -> bytes:
     import laminas
     armar = {"geologia_desc": laminas.descripcion_geologica, "texto": laminas.pagina_texto, "portada": informe.portada,
              "antecedentes": informe.antecedentes, "unidades": informe.unidades, "estratigrafia": informe.estratigrafia,
-             "analisis": informe.analisis}.get(q.get("tipo"), laminas.generar)
+             "analisis": informe.analisis, "vista3d": laminas.vista3d_pagina}.get(q.get("tipo"), laminas.generar)
     return armar(q)
 
 

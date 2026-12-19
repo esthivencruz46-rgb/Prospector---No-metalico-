@@ -7,47 +7,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Box, Loader2, X } from "lucide-react";
-import { api, type ConcesionElegida, type DatosVisor3D, type GeologiaConcesion, type ResultadoSentinel } from "./api";
+import { type ConcesionElegida, type DatosVisor3D, type GeologiaConcesion, type ResultadoSentinel } from "./api";
 import { colorUnidad } from "./Concesiones";
 import { puntoYPoligono } from "./geo";
-
-type IdCapa3D = "geologia" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "curvas" | "estructuras";
-const CAPAS_3D: { id: IdCapa3D; nombre: string; s2?: boolean; opac: number }[] = [
-  { id: "geologia", nombre: "Geología (INGEMMET)", opac: 0.55 },
-  { id: "ndvi", nombre: "NDVI (vegetación)", s2: true, opac: 0.7 },
-  { id: "bsi", nombre: "BSI (suelo desnudo)", s2: true, opac: 0.7 },
-  { id: "ferruginosas", nombre: "Anomalías ferruginosas", s2: true, opac: 0.7 },
-  { id: "arcillas", nombre: "Arcillas", s2: true, opac: 0.7 },
-  { id: "curvas", nombre: "Curvas de nivel", opac: 0.9 },
-  { id: "estructuras", nombre: "Fallas · rumbo y buzamiento", opac: 1 },
-];
-const CLAVE = "prospector-rmi:visor3d";
-
-interface Recorte { img: HTMLImageElement; bbox: [number, number, number, number] }
-
-function cargarImg(src: string): Promise<HTMLImageElement> {
-  return new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = src; });
-}
-
-/** color de altitud (verde → crema → café → blanco) */
-function hipso(t: number): [number, number, number] {
-  const p: [number, [number, number, number]][] = [[0, [86, 140, 92]], [0.3, [170, 196, 128]], [0.55, [226, 214, 150]],
-    [0.8, [176, 128, 86]], [1, [240, 236, 230]]];
-  for (let i = 1; i < p.length; i++) {
-    if (t <= p[i][0]) {
-      const [a0, c0] = p[i - 1], [a1, c1] = p[i], u = (t - a0) / (a1 - a0);
-      return [0, 1, 2].map((k) => Math.round(c0[k] + (c1[k] - c0[k]) * u)) as [number, number, number];
-    }
-  }
-  return p[p.length - 1][1];
-}
-
-function anillos(geom: ConcesionElegida["geometria"]): number[][][] {
-  const c = geom.coordinates as unknown;
-  if (geom.type === "Polygon") return c as number[][][];
-  if (geom.type === "MultiPolygon") return (c as number[][][][]).flat();
-  return [];
-}
+import { CAPAS_3D, CLAVE_3D, cargarDatos3D, componerLienzo, construirMalla, luces, opcionesGuardadas,
+  type IdCapa3D, type Imgs3D, type S2Recortes } from "./render3d";
 
 export default function Visor3D(p: {
   concesion: ConcesionElegida;
@@ -62,15 +26,15 @@ export default function Visor3D(p: {
   const brujula = useRef<HTMLDivElement>(null);
   const [datos, setDatos] = useState<DatosVisor3D | null>(null);
   const [error, setError] = useState("");
-  const [imgs, setImgs] = useState<Partial<Record<"satelite" | "geologia" | "estructuras" | "curvas", HTMLImageElement>>>({});
-  const [s2, setS2] = useState<{ capas: Partial<Record<IdCapa3D, Recorte[]>>; celdas: string[] }>({ capas: {}, celdas: [] });
-  const guardado = (() => { try { return JSON.parse(localStorage.getItem(CLAVE) ?? "{}"); } catch { return {}; } })();
-  const [fondo, setFondo] = useState<"satelite" | "altitud">(guardado.fondo ?? "satelite");
-  const [on, setOn] = useState<Record<IdCapa3D, boolean>>({ geologia: true, ndvi: false, bsi: false, ferruginosas: false, arcillas: false, curvas: true, estructuras: true, ...(guardado.on ?? {}) });
-  const [opac, setOpac] = useState<Record<IdCapa3D, number>>(Object.fromEntries(CAPAS_3D.map((k) => [k.id, guardado.opac?.[k.id] ?? k.opac])) as Record<IdCapa3D, number>);
-  const [colGeo, setColGeo] = useState<"tabla" | "ingemmet">(guardado.colGeo ?? "tabla");
-  const [atenuar, setAtenuar] = useState<boolean>(guardado.atenuar ?? true);
-  const [exag, setExag] = useState<number>(guardado.exag ?? 1.5);
+  const [imgs, setImgs] = useState<Imgs3D>({});
+  const [s2, setS2] = useState<S2Recortes>({ capas: {}, celdas: [] });
+  const guardado = useMemo(opcionesGuardadas, []);
+  const [fondo, setFondo] = useState<"satelite" | "altitud">(guardado.fondo);
+  const [on, setOn] = useState<Record<IdCapa3D, boolean>>(guardado.on);
+  const [opac, setOpac] = useState<Record<IdCapa3D, number>>(guardado.opac);
+  const [colGeo, setColGeo] = useState<"tabla" | "ingemmet">(guardado.colGeo);
+  const [atenuar, setAtenuar] = useState<boolean>(guardado.atenuar);
+  const [exag, setExag] = useState<number>(guardado.exag);
   const [panel, setPanel] = useState(true);
   const [cota, setCota] = useState<string>("");
   const geoRef = useRef(p.geologia);
@@ -78,106 +42,25 @@ export default function Visor3D(p: {
   const tres = useRef<{ mesh: THREE.Mesh; tex: THREE.CanvasTexture; render: () => void } | null>(null);
 
   useEffect(() => {
-    try { localStorage.setItem(CLAVE, JSON.stringify({ fondo, on, opac, atenuar, exag, colGeo })); } catch { /* sin almacenamiento */ }
+    try { localStorage.setItem(CLAVE_3D, JSON.stringify({ fondo, on, opac, atenuar, exag, colGeo })); } catch { /* sin almacenamiento */ }
   }, [fondo, on, opac, atenuar, exag, colGeo]);
 
   // ---- datos del servidor + análisis guardados de las cuadrículas que toca
   useEffect(() => {
     let vivo = true;
-    api.visor3d(c.geometria).then(async (d) => {
+    cargarDatos3D(c, p.analisis).then((r) => {
       if (!vivo) return;
-      const e: typeof imgs = {};
-      for (const k of ["satelite", "geologia", "estructuras", "curvas"] as const) {
-        const u = d.texturas[k];
-        if (u) e[k] = await cargarImg(u).catch(() => undefined);
-      }
-      if (!vivo) return;
-      setImgs(e);
-      setDatos(d);
+      setImgs(r.imgs); setS2(r.s2); setDatos(r.datos);
     }).catch((err) => { if (vivo) setError((err as Error).message); });
-    (async () => {
-      const capas: Partial<Record<IdCapa3D, Recorte[]>> = {};
-      const usadas: string[] = [];
-      for (const cel of c.celdas ?? []) {
-        const a = await p.analisis(cel.codigo).catch(() => undefined);
-        const s = a?.s2;
-        if (!s?.disponible || !s.capas || !s.bbox) continue;
-        usadas.push(cel.codigo);
-        for (const k of ["ndvi", "bsi", "ferruginosas", "arcillas"] as const) {
-          const u = s.capas[k];
-          if (!u) continue;
-          const img = await cargarImg(u).catch(() => null);
-          if (img) (capas[k] ??= []).push({ img, bbox: s.bbox as [number, number, number, number] });
-        }
-      }
-      if (vivo) setS2({ capas, celdas: usadas });
-    })();
     return () => { vivo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c.codigo, c.consultado]);
 
   // ---- textura: un canvas con las capas encendidas
-  const lienzo = useMemo(() => {
-    if (!datos) return null;
-    const base = imgs.satelite ?? imgs.geologia;
-    const W = base?.naturalWidth ?? 1200, H = base?.naturalHeight ?? 1200;
-    const cv = document.createElement("canvas");
-    cv.width = W; cv.height = H;
-    const g = cv.getContext("2d")!;
-    const [o, s, e, n] = datos.bbox;
-    const px = (lon: number, lat: number): [number, number] => [(lon - o) / (e - o) * W, (n - lat) / (n - s) * H];
-    if (fondo === "satelite" && imgs.satelite) g.drawImage(imgs.satelite, 0, 0, W, H);
-    else {
-      const a = document.createElement("canvas");
-      a.width = datos.cols; a.height = datos.filas;
-      const ga = a.getContext("2d")!, id = ga.createImageData(datos.cols, datos.filas);
-      const r = Math.max(1, datos.zmax - datos.zmin);
-      datos.z.forEach((v, i) => { const [R, G, B] = hipso((v - datos.zmin) / r); id.data.set([R, G, B, 255], i * 4); });
-      ga.putImageData(id, 0, 0);
-      g.imageSmoothingEnabled = true;
-      g.drawImage(a, 0, 0, W, H);
-    }
-    for (const k of CAPAS_3D) {
-      if (!on[k.id]) continue;
-      g.globalAlpha = opac[k.id];
-      if (k.s2) {
-        for (const r of s2.capas[k.id] ?? []) {
-          const [x0, y0] = px(r.bbox[0], r.bbox[3]), [x1, y1] = px(r.bbox[2], r.bbox[1]);
-          g.drawImage(r.img, x0, y0, x1 - x0, y1 - y0);
-        }
-      } else {
-        const im = imgs[k.id as "geologia" | "curvas" | "estructuras"];
-        if (im) g.drawImage(im, 0, 0, W, H);
-        // unidades de la concesión con los colores de la tabla (INGEMMET pinta varias casi del mismo color)
-        if (k.id === "geologia" && colGeo === "tabla" && p.geologia) {
-          p.geologia.unidades.forEach((u, i) => {
-            const ruta = new Path2D();
-            for (const r of anillos(u.geometria as ConcesionElegida["geometria"]))
-              r.forEach(([lo, la], j) => { const [x, y] = px(lo, la); if (j) ruta.lineTo(x, y); else ruta.moveTo(x, y); });
-            g.globalAlpha = Math.min(1, opac.geologia + 0.15);
-            g.fillStyle = colorUnidad(i); g.fill(ruta, "evenodd");
-            g.globalAlpha = 0.9; g.strokeStyle = "rgba(20,20,20,0.9)"; g.lineWidth = 2; g.stroke(ruta);
-          });
-        }
-      }
-    }
-    g.globalAlpha = 1;
-    // fuera de la concesión, atenuado (pedido: «solo esa concesión»); borde cian con halo
-    const rings = anillos(c.geometria);
-    const camino = new Path2D();
-    for (const r of rings) r.forEach(([lo, la], i) => { const [x, y] = px(lo, la); if (i) camino.lineTo(x, y); else camino.moveTo(x, y); });
-    if (atenuar) {
-      const velo = new Path2D();
-      velo.rect(0, 0, W, H);
-      velo.addPath(camino);
-      g.fillStyle = "rgba(8, 12, 18, 0.55)";
-      g.fill(velo, "evenodd");
-    }
-    g.lineJoin = "round";
-    g.strokeStyle = "rgba(0,0,0,0.85)"; g.lineWidth = 9; g.stroke(camino);
-    g.strokeStyle = "#22d3ee"; g.lineWidth = 4; g.stroke(camino);
-    return cv;
-  }, [datos, imgs, s2, fondo, on, opac, atenuar, c.geometria, colGeo, p.geologia]);
+  const lienzo = useMemo(() => (datos
+    ? componerLienzo(datos, imgs, s2, { fondo, on, opac, atenuar, exag: 1, colGeo }, c.geometria, p.geologia) : null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  , [datos, imgs, s2, fondo, on, opac, atenuar, c.geometria, colGeo, p.geologia]);
 
   // ---- escena three.js (una vez por datos)
   useEffect(() => {
@@ -190,32 +73,14 @@ export default function Visor3D(p: {
     el.appendChild(renderer.domElement);
     const escena = new THREE.Scene();
     escena.background = new THREE.Color(0x0b1118);
-    const { filas, cols, ancho_m: Wm, alto_m: Hm } = datos;
-    const pos = new Float32Array(filas * cols * 3), uv = new Float32Array(filas * cols * 2);
-    for (let r = 0; r < filas; r++) for (let q = 0; q < cols; q++) {
-      const i = r * cols + q;
-      pos[i * 3] = -Wm / 2 + (q * Wm) / (cols - 1);
-      pos[i * 3 + 2] = -Hm / 2 + (r * Hm) / (filas - 1);           // fila 0 = norte = −Z (lejos)
-      uv[i * 2] = q / (cols - 1); uv[i * 2 + 1] = 1 - r / (filas - 1);
-    }
-    const ind: number[] = [];
-    for (let r = 0; r < filas - 1; r++) for (let q = 0; q < cols - 1; q++) {
-      const a = r * cols + q, b = a + 1, d = a + cols, e2 = d + 1;
-      ind.push(a, d, b, b, d, e2);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    geo.setIndex(ind);
+    const { ancho_m: Wm, alto_m: Hm } = datos;
+    const geo = construirMalla(datos, 0);
     const tex = new THREE.CanvasTexture(lienzo);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
     const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0, side: THREE.DoubleSide }));
     escena.add(mesh);
-    escena.add(new THREE.AmbientLight(0xffffff, 1.6));
-    const sol = new THREE.DirectionalLight(0xffffff, 1.6);
-    sol.position.set(-Wm, Math.max(Wm, Hm), -Hm);   // luz del noroeste, como el sombreado de los mapas
-    escena.add(sol);
+    luces(escena, Wm, Hm);
     const tam = Math.max(Wm, Hm);
     const cam = new THREE.PerspectiveCamera(45, el.clientWidth / el.clientHeight, tam / 500, tam * 20);
     cam.position.set(0, tam * 0.75, tam * 0.95);

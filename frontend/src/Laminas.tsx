@@ -10,13 +10,13 @@ const leyendaClases = (p0: number, menos: string, mas: string) => CLASES_COLOR.m
   const a = Math.round(100 * (p0 + ((1 - p0) * i) / 10)), b = Math.round(100 * (p0 + ((1 - p0) * (i + 1)) / 10));
   return { color, texto: `Clase ${i + 1} · P${a}–P${b}${i === 0 ? ` (${menos})` : i === 9 ? ` (${mas})` : ""}` };
 });
-import { api, despertarServidor, type Afloramiento, type ResultadoBusqueda, type ResultadoSentinel, type Ruta } from "./api";
+import { api, despertarServidor, type Afloramiento, type ConcesionElegida, type GeologiaConcesion, type ResultadoBusqueda, type ResultadoSentinel, type Ruta } from "./api";
 import { gms, type Celda } from "./geo";
 import { etiquetaPet, type ResultadoC100 } from "./cuadriculas100";
 import { guardarArchivo, pantallaEncendida, recordarInforme, tomarInforme } from "./guardar";
 
 type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "protegidas" | "concesiones" | "libres"
-  | "geologia_completa" | "geologia_desc" | "topografia" | "carta_nacional" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "petitorio" | "petitorio_vertices" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "analisis" | "geologia";
+  | "geologia_completa" | "geologia_desc" | "topografia" | "vista3d" | "carta_nacional" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "petitorio" | "petitorio_vertices" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "analisis" | "geologia";
 interface Props {
   celda: Celda;
   /** concesión elegida que toca la cuadrícula (03/12/2026): si el usuario marca la casilla, su borde va en las láminas */
@@ -53,6 +53,10 @@ interface Props {
   mejorZona?: { unidad: string; ha: number } | null;
   /** opacidad elegida por el usuario en el mapa (0–1) para las capas continuas */
   opacidades?: Partial<Record<string, number>>;
+  /** lámina «Vista 3D» (19/12/2026): concesión completa (polígono y cuadrículas), análisis guardados y su geología */
+  concesion3d?: ConcesionElegida | null;
+  analisis3d?: (codigo: string) => Promise<{ s2?: ResultadoSentinel | null } | undefined>;
+  geologia3d?: GeologiaConcesion;
   fabrica: [number, number];
   onCerrar: () => void;
 }
@@ -74,6 +78,7 @@ const NOMBRES: Record<Tipo, string> = {
   protegidas: "Áreas protegidas y restringidas", concesiones: "Concesiones mineras (catastro de INGEMMET)",
   libres: "Zonas libres para petitorio y aptas para cantera", geologia_completa: "Mapa geológico de la cuadrícula",
   geologia_desc: "Descripción de las unidades geológicas", topografia: "Mapa topográfico",
+  vista3d: "Vista 3D de la concesión (relieve con la geología y las capas del visor)",
   geologia_libre: "Geología elegida en zonas libres (sin filtros satelitales)",
   prioridad: "Prioridad libre de la geología elegida (∩ NDVI · ferruginosa · arcilla)",
   prioridad_ndvi: "Prioridad geología + NDVI (sin filtros de hierro ni arcilla)",
@@ -87,7 +92,7 @@ const NOMBRES: Record<Tipo, string> = {
   geologia: "Geología de interés (zonas A/B/C)",
 };
 
-export default function Laminas({ celda, concesion, res, s2, materia, materiaId, prioridadLibre, prioridadNdvi, geologiaLibre, petitorio100, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, onCerrar }: Props) {
+export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, concesion, res, s2, materia, materiaId, prioridadLibre, prioridadNdvi, geologiaLibre, petitorio100, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, onCerrar }: Props) {
   const porUnidad = !!ambitoUnidades?.length;
   const listaUds = (ambitoUnidades ?? []).map((u) => u.replace(/^Grupo [^-]+ - /, "")).join(", ");
   const [autor, setAutor] = useState(() => { try { return localStorage.getItem(CLAVE_AUTOR) ?? ""; } catch { return ""; } });
@@ -117,7 +122,8 @@ export default function Laminas({ celda, concesion, res, s2, materia, materiaId,
     protegidas: null, concesiones: null,          // los consulta el servidor en GEOCATMIN
     geologia_completa: res.soloSatelite ? "necesita la geología" : null,
     geologia_desc: res.soloSatelite ? "necesita la geología" : null,
-    topografia: null, carta_nacional: null,     // la Carta Nacional la baja el servidor de GEOCATMIN
+    topografia: null, carta_nacional: null,
+    vista3d: concesion3d && analisis3d ? null : "elige una concesión (el 3D es de la concesión)",     // la Carta Nacional la baja el servidor de GEOCATMIN
     antecedentes: res.soloSatelite ? "necesita la geología" : null,
     unidades: res.soloSatelite ? "necesita la geología" : !unidadesPrio?.length ? "elige unidades para la Prioridad libre" : null,
     lugares: null, estratigrafia: res.soloSatelite ? "necesita la geología" : null,   // los arma el servidor (boletines)
@@ -146,11 +152,16 @@ export default function Laminas({ celda, concesion, res, s2, materia, materiaId,
   const leyendaElegidas = [...new Map(res.afloramientos.filter((a) => selUds.has(a.unidad)).map((a) => [a.unidad, a])).values()]
     .map((a) => ({ color: a.clase === "A" ? "#dc2626" : a.clase === "B" ? "#f59e0b" : "#facc15", forma: "borde",
       texto: `Unidad analizada: ${a.unidad.replace(/^Grupo [^-]+ - /, "")}` }));
+  // ANÁLISIS POR CONCESIÓN (19/12/2026): el área es el polígono de la concesión, no la cuadrícula
+  const esConc = celda.escala === "CONC" && !!celda.poligono;
+  const areaTxt = esConc ? `concesión ${celda.nombre}` : `cuadrícula ${celda.codigo}`;
+  const celdaReq = { codigo: celda.codigo, sur: celda.sur, oeste: celda.oeste, norte: celda.norte, este: celda.este,
+    ...(esConc ? { poligono: celda.poligono, nombre: celda.nombre } : {}) };
   const ha = (cl: string) => Math.round(res.afloramientos.filter((a) => a.clase === cl).reduce((s, a) => s + a.area_ha, 0));
   const kmFab = Math.round(Math.hypot((celda.norte + celda.sur) / 2 - fabrica[0], ((celda.oeste + celda.este) / 2 - fabrica[1]) * Math.cos(fabrica[0] * Math.PI / 180)) * 111.2);
   const datosBase: [string, string][] = [
-    ["Cuadrícula 1:25 000", celda.codigo],
-    ["Hoja 1:50 000 · 1:100 000", `${celda.codigo.split("-")[0]} · ${celda.hoja100}`],
+    ...(esConc ? [["Área analizada", `Concesión ${celda.nombre} (${celda.codigo.replace(/^C-/, "")})`], ["Hoja 1:100 000", celda.hoja100]] as [string, string][]
+      : [["Cuadrícula 1:25 000", celda.codigo], ["Hoja 1:50 000 · 1:100 000", `${celda.codigo.split("-")[0]} · ${celda.hoja100}`]] as [string, string][]),
     ["Límite norte · sur", `${gms(celda.norte, true)} · ${gms(celda.sur, true)}`],
     ["Límite oeste · este", `${gms(celda.oeste, false)} · ${gms(celda.este, false)}`],
     ["Materia prima", materia],
@@ -176,8 +187,7 @@ export default function Laminas({ celda, concesion, res, s2, materia, materiaId,
   }
 
   async function peticionBase(t: Tipo): Promise<Record<string, unknown>> {
-    const base = { tipo: t, autor, empresa, proyecto, celda: { codigo: celda.codigo, sur: celda.sur, oeste: celda.oeste, norte: celda.norte, este: celda.este },
-      subtitulo: `Cuadrícula ${celda.codigo}` };
+    const base = { tipo: t, autor, empresa, proyecto, celda: celdaReq, subtitulo: esConc ? `Concesión ${celda.nombre}` : `Cuadrícula ${celda.codigo}` };
     switch (t) {
       case "geologia":
         return { ...base, titulo: `Mapa de geología de interés · ${materia}`, zonas: zonas(95), leyenda: leyendaZonas,
@@ -261,11 +271,18 @@ export default function Laminas({ celda, concesion, res, s2, materia, materiaId,
       case "carta_nacional":
         // CARTA NACIONAL del IGN (13/12/2026): base oficial del catastro minero; la concesión elegida y el petitorio
         // se dibujan encima como en las demás láminas
-        return { ...base, titulo: "Carta Nacional de la cuadrícula", subtitulo: "IGN 1:100 000 · escaneada y georreferenciada por INGEMMET",
+        return { ...base, titulo: esConc ? "Carta Nacional de la concesión" : "Carta Nacional de la cuadrícula", subtitulo: "IGN 1:100 000 · escaneada y georreferenciada por INGEMMET",
           fuente: "IGN · INGEMMET-GEOCATMIN (SERV_CARTA_IGN)", leyenda: [],
           datos: [...datosBase.slice(0, 2), ["Base", "Carta Nacional 1:100 000 del IGN (actualizada al 2011), referencia oficial del catastro minero"]] };
+      case "vista3d": {
+        // las vistas las dibuja el navegador con el mismo motor del visor 3D (three.js, sin pantalla)
+        const { vistas3D } = await import("./render3d");
+        const r = await vistas3D(concesion3d!, analisis3d!, geologia3d);
+        return { ...base, titulo: `Vista 3D · concesión ${concesion3d!.nombre}`, subtitulo: "", vistas: r.vistas, leyenda: r.leyenda, datos: r.datos,
+          fuente: "Copernicus DEM 30 m · INGEMMET (GEOCATMIN) · Esri · Sentinel-2" };
+      }
       case "topografia":
-        return { ...base, titulo: "Mapa topográfico de la cuadrícula", fuente: "Copernicus DEM GLO-30 (ESA) · INGEMMET",
+        return { ...base, titulo: esConc ? "Mapa topográfico de la concesión" : "Mapa topográfico de la cuadrícula", fuente: "Copernicus DEM GLO-30 (ESA) · INGEMMET",
           datos: datosBase.slice(0, 2) };
       case "antecedentes":
         return { ...base };
@@ -307,7 +324,10 @@ export default function Laminas({ celda, concesion, res, s2, materia, materiaId,
           prioridad_ndvi: prioridadNdvi ? { libre: prioridadNdvi.libre, negociable: prioridadNdvi.negociable, corte: P(c4.p_ndvi) } : {},
           petitorios: (petitorio100?.propuestas ?? []).map((x) => ({ n: x.n, nombre: etiquetaPet(x), propio: !!x.propio, zona: petitorio100!.zona, cuadriculas: x.cuadriculas.map((c) => ({ e: c.e, n: c.n })), libre: x.libre, libreR: x.libreR, conc: x.conc })),
           pct_valida: s2?.pct_area_valida ?? 0,
-          ha_celda: (celda.norte - celda.sur) * 111.32 * (celda.este - celda.oeste) * 111.32 * Math.cos(((celda.norte + celda.sur) / 2) * Math.PI / 180) * 100,
+          ha_celda: esConc && celda.poligono
+            ? Math.abs(celda.poligono.reduce((t, [x, y], i, r) => { const [x2, y2] = r[(i + 1) % r.length]; return t + x * y2 - x2 * y; }, 0)) / 2
+              * 111.32 * 111.32 * Math.cos(((celda.norte + celda.sur) / 2) * Math.PI / 180) * 100
+            : (celda.norte - celda.sur) * 111.32 * (celda.este - celda.oeste) * 111.32 * Math.cos(((celda.norte + celda.sur) / 2) * Math.PI / 180) * 100,
           ...(r_ ? { ruta_km: r_.km_total, ruta_pista: r_.resumen.pista, ruta_trocha: r_.resumen.trocha,
             ruta_camion: r_.camion ? `${r_.camion.nombre}. ${r_.camion.texto}` : "",
             ruta_destino: r_.punto_destino ? `${r_.punto_destino.lat.toFixed(5)}, ${r_.punto_destino.lon.toFixed(5)} · UTM ${r_.punto_destino.utm.texto} · ${r_.punto_destino.como_llegar ?? r_.punto_destino.maps}` : "" } : {}) };
@@ -319,7 +339,7 @@ export default function Laminas({ celda, concesion, res, s2, materia, materiaId,
         return { ...base, titulo: "Concesiones mineras (catastro de INGEMMET)",
           datos: datosBase.slice(0, 1), fuente: "INGEMMET · catastro minero (GEOCATMIN)" };
       case "geologia_completa":
-        return { ...base, titulo: `Mapa geológico de la cuadrícula (1:${res.escala_usada === "100K" ? "100 000" : "50 000"})`,
+        return { ...base, titulo: `Mapa geológico de la ${esConc ? "concesión" : "cuadrícula"} (1:${res.escala_usada === "100K" ? "100 000" : "50 000"})`,
           escala: res.escala_usada === "100K" ? "100K" : "50K", fuente: "INGEMMET · geología integrada (GEOCATMIN)" };
       case "geologia_desc":
         return { ...base, escala: res.escala_usada === "100K" ? "100K" : "50K" };
@@ -417,7 +437,7 @@ export default function Laminas({ celda, concesion, res, s2, materia, materiaId,
       case "petitorio_vertices": {
         const pc = petitorio100!;
         return { tipo: "texto", autor, empresa, proyecto, celda: base.celda, subtitulo: base.subtitulo,
-          titulo: `Petitorio propuesto en la cuadrícula ${celda.codigo}: cuadrículas y vértices`,
+          titulo: `Petitorio propuesto en la ${areaTxt}: cuadrículas y vértices`,
           secciones: [
             { titulo: "Cómo se armó", parrafos: [
               `Sobre la base «${pc.base}» se trazó la grilla del catastro minero de INGEMMET: cuadrados de 1 km × 1 km (100 ha) con vértices en múltiplos de 1 000 m, UTM WGS 84 zona ${pc.zona} S. En cada cuadrado se midieron las hectáreas libres (verde), libres en área restringida (turquesa), sobre concesiones, sobre derechos extinguidos y sobre chacras, poblados, vías o ríos.`,
@@ -467,7 +487,7 @@ export default function Laminas({ celda, concesion, res, s2, materia, materiaId,
         await despertarServidor(150000, ctrl.signal);
         setFase("Preparando las páginas…");
         const lista: Record<string, unknown>[] = [{ tipo: "portada", autor, empresa, proyecto, materia, hoja100: celda.hoja100,
-          celda: { codigo: celda.codigo, sur: celda.sur, oeste: celda.oeste, norte: celda.norte, este: celda.este },
+          celda: celdaReq,
           toma: s2?.imagen?.fecha_peru ? `del ${s2.imagen.fecha_peru} (hora de Perú), ${s2.imagen.nubes_cuadricula ?? "—"} % de nubes` : "—",
           contenido: juego.map((t) => NOMBRES[t]), total: String(juego.length).padStart(2, "0"),
           concesiones: usarConc ? [{ codigo: concesion!.codigo, nombre: concesion!.nombre, estado: concesion!.estado }] : [] }];
@@ -478,7 +498,7 @@ export default function Laminas({ celda, concesion, res, s2, materia, materiaId,
         const nombrePdf = `Informe_${celda.codigo}.pdf`;
         const iniciar = async () => {
           if (cancelado()) throw new Error("Cancelado.");
-          const r = await api.informeIniciar({ titulo: `Informe de prospección · cuadrícula ${celda.codigo}`, nombre: nombrePdf, paginas: lista });
+          const r = await api.informeIniciar({ titulo: `Informe de prospección · ${areaTxt}`, nombre: nombrePdf, paginas: lista });
           id = r.id;
           // el servidor sigue aunque el celular se apague: se recuerda para bajarlo al volver (App lo revisa al abrir)
           recordarInforme({ id, nombre: nombrePdf, codigo: celda.codigo, t: Date.now() });
@@ -542,7 +562,7 @@ export default function Laminas({ celda, concesion, res, s2, materia, materiaId,
       setEstado((e) => ({ ...e, portada: "generando" }));
       try {
         const blob = await api.lamina({ tipo: "portada", autor, empresa, proyecto, materia, hoja100: celda.hoja100,
-          celda: { codigo: celda.codigo, sur: celda.sur, oeste: celda.oeste, norte: celda.norte, este: celda.este },
+          celda: celdaReq,
           toma: s2?.imagen?.fecha_peru ? `del ${s2.imagen.fecha_peru} (hora de Perú), ${s2.imagen.nubes_cuadricula ?? "—"} % de nubes` : "—",
           contenido: juego.map((t) => NOMBRES[t]), total: String(juego.length).padStart(2, "0"),
           concesiones: usarConc ? [{ codigo: concesion!.codigo, nombre: concesion!.nombre, estado: concesion!.estado }] : [] });
@@ -569,7 +589,7 @@ export default function Laminas({ celda, concesion, res, s2, materia, materiaId,
     if ((formato === "pdf" || informe) && paginas.length) {
       setEstado((e) => ({ ...e, pdf: "generando" }));
       try {
-        bajar(await api.pdf(paginas, informe ? `Informe de prospección · cuadrícula ${celda.codigo}` : `Láminas · cuadrícula ${celda.codigo}`),
+        bajar(await api.pdf(paginas, informe ? `Informe de prospección · ${areaTxt}` : `Láminas · ${areaTxt}`),
           informe ? `Informe_${celda.codigo}.pdf` : `${celda.codigo}_laminas.pdf`);
         setEstado((e) => ({ ...e, pdf: "listo" }));
       } catch (err) {

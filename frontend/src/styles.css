@@ -1552,3 +1552,7 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .ley-3d { display: grid; gap: 3px; font-size: 12px; border-top: 1px solid var(--linea, #334155); padding-top: 6px; }
 .fila-ley-3d { display: grid; grid-template-columns: 12px 1fr auto; gap: 6px; align-items: center; }
 .fila-ley-3d i { width: 12px; height: 12px; border-radius: 2px; }
+.analizar-conc { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 6px 0 2px; }
+.analizar-conc button { display: flex; align-items: center; gap: 5px; justify-content: center; padding: 7px 10px; font-size: 13px; }
+.analizar-conc button small { opacity: .75; font-size: 11px; }
+.analizar-conc .primario { background: var(--acento, #5aa9e6); color: #06121d; border-color: transparent; font-weight: 600; }

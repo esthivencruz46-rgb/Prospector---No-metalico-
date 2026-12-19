@@ -220,3 +220,18 @@ def test_visor3d_valida_area():
     import main
     g = {"type": "Polygon", "coordinates": [[[-77, -12], [-76, -12], [-76, -11], [-77, -11], [-77, -12]]]}
     assert TestClient(main.app).post("/visor3d", json={"geometria": g}).status_code == 422
+
+
+def test_area_concesion_en_laminas():
+    """Análisis por concesión (19/12/2026): el contorno de las láminas es el polígono y el nombre dice «concesión»;
+    la página «vista3d» exige al menos una vista."""
+    import laminas
+    import pytest
+    pol = [[-76.02, -11.29], [-76.01, -11.29], [-76.015, -11.28]]
+    c = {"codigo": "C-1", "nombre": "YC018", "poligono": pol, "oeste": -76.02, "sur": -11.29, "este": -76.01, "norte": -11.28}
+    assert laminas._contorno_area(c, -76.02, -11.29, -76.01, -11.28) == [tuple(p) for p in pol]
+    assert len(laminas._contorno_area({"codigo": "27k4-NE"}, 0, 0, 1, 1)) == 64
+    assert laminas.nombre_area(c) == "concesión YC018"
+    assert laminas.nombre_area({"codigo": "27k4-NE"}) == "cuadrícula 27k4-NE"
+    with pytest.raises(RuntimeError):
+        laminas.vista3d_pagina({"titulo": "x", "celda": c, "vistas": []})

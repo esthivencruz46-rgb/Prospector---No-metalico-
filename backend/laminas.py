@@ -287,6 +287,22 @@ COLOR_ESTADO = {"titulado": (37, 99, 235), "en trámite (petitorio)": (124, 58, 
 COLOR_CONC_SEL = (0, 229, 255)        # cian: no lo usa ninguna otra capa de las láminas
 
 
+def _contorno_area(celda: dict, o: float, s: float, e: float, n: float, paso: int = 16) -> list[tuple]:
+    """Contorno del área analizada en lon/lat: el polígono de la concesión (análisis por concesión, 19/12/2026) o
+    el rectángulo de la cuadrícula con puntos intermedios (en UTM no es un rectángulo exacto)."""
+    pol = (celda or {}).get("poligono")
+    if pol and len(pol) >= 3:
+        return [(float(x), float(y)) for x, y in pol]
+    return ([(o + (e - o) * i / paso, s) for i in range(paso)] + [(e, s + (n - s) * i / paso) for i in range(paso)]
+            + [(e - (e - o) * i / paso, n) for i in range(paso)] + [(o, n - (n - s) * i / paso) for i in range(paso)])
+
+
+def nombre_area(celda: dict) -> str:
+    """«cuadrícula 27k4-NE» o «concesión YC018» (análisis por concesión)."""
+    c = celda or {}
+    return f"concesión {c['nombre']}" if c.get("poligono") and c.get("nombre") else f"cuadrícula {c.get('codigo', '')}"
+
+
 def _dibujar_rumbos(d: ImageDraw.ImageDraw, mr, pts: list[dict], caja) -> int:
     """Símbolo de rumbo y buzamiento girado: línea larga = rumbo, marca corta hacia donde buza (rumbo + 90°, regla de
     la mano derecha) y el ángulo al lado. Solo los puntos dentro de la cuadrícula; devuelve cuántos dibujó."""
@@ -601,9 +617,7 @@ def generar(p: dict) -> bytes:
             raise RuntimeError("GEOCATMIN no entregó la imagen de la geología.")
         # SOLO la cuadrícula (pedido del usuario): fuera de ella la geología no se pinta
         corte = Image.new("L", (mr.W, mr.H), 0)
-        paso = 16
-        borde_g = ([(o + (e - o) * i / paso, s) for i in range(paso)] + [(e, s + (n - s) * i / paso) for i in range(paso)]
-                   + [(e - (e - o) * i / paso, n) for i in range(paso)] + [(o, n - (n - s) * i / paso) for i in range(paso)])
+        borde_g = _contorno_area(celda, o, s, e, n)
         ImageDraw.Draw(corte).polygon([mr.geo_px(x, y) for x, y in borde_g], fill=255)
         img_c = img.copy()
         img_c.putalpha(Image.fromarray(np.minimum(np.asarray(img.getchannel("A")), np.asarray(corte))))
@@ -646,7 +660,7 @@ def generar(p: dict) -> bytes:
             srv_ley.append({"forma": "titulo", "texto": "ESTRUCTURAS (CARTA 1:50 000)"})
             srv_ley.append({"forma": "rumbo", "texto": "Rumbo y buzamiento de estrato (ángulo de buzamiento)"})
             srv_ley.append({"color": "#000000", "forma": "linea", "texto": "Falla · pliegue (símbolos de INGEMMET)"})
-            srv_datos.append(["Rumbo y buzamiento", f"{n_rb} medidas de INGEMMET en la cuadrícula" if n_rb else "sin medidas en la cuadrícula"])
+            srv_datos.append(["Rumbo y buzamiento", f"{n_rb} medidas de INGEMMET en el área" if n_rb else "sin medidas en el área"])
         grupo = None
         for u in p["_unidades_geo"]:
             g_txt = edad_txt(u) or "Edad no indicada"
@@ -716,9 +730,7 @@ def generar(p: dict) -> bytes:
         img_m = mr.reproyectar(img, "4326", bb_dem)
         # solo la cuadrícula
         corte = Image.new("L", (mr.W, mr.H), 0)
-        paso_c = 16
-        borde_g = ([(o + (e - o) * i / paso_c, s) for i in range(paso_c)] + [(e, s + (n - s) * i / paso_c) for i in range(paso_c)]
-                   + [(e - (e - o) * i / paso_c, n) for i in range(paso_c)] + [(o, n - (n - s) * i / paso_c) for i in range(paso_c)])
+        borde_g = _contorno_area(celda, o, s, e, n)
         ImageDraw.Draw(corte).polygon([mr.geo_px(x, y) for x, y in borde_g], fill=255)
         img_m.putalpha(Image.fromarray(np.minimum(np.asarray(img_m.getchannel("A")), np.asarray(corte))))
         mapa = Image.alpha_composite(mapa, img_m)
@@ -939,10 +951,7 @@ def generar(p: dict) -> bytes:
 
     # borde de la cuadrícula
     if celda:
-        paso = 16
-        borde = ([(o + (e - o) * i / paso, s) for i in range(paso)] + [(e, s + (n - s) * i / paso) for i in range(paso)]
-                 + [(e - (e - o) * i / paso, n) for i in range(paso)] + [(o, n - (n - s) * i / paso) for i in range(paso)])
-        pb = [mr.geo_px(x, y) for x, y in borde]
+        pb = [mr.geo_px(x, y) for x, y in _contorno_area(celda, o, s, e, n)]
         d.line(pb + [pb[0]], fill=(10, 10, 10), width=6)
         d.line(pb + [pb[0]], fill=(220, 38, 38), width=3)
 
@@ -1148,7 +1157,8 @@ def generar(p: dict) -> bytes:
     if p.get("zonas") and all(not z.get("relleno") for z in p["zonas"]):
         leyenda = [({**it, "forma": "borde"} if str(it.get("texto", "")).startswith("Zona ") else it) for it in leyenda]
     if celda:
-        leyenda.append({"color": "#dc2626", "texto": f"Cuadrícula 1:25 000 {celda.get('codigo', '')}", "forma": "borde"})
+        leyenda.append({"color": "#dc2626", "forma": "borde", "texto": f"Área analizada: concesión {celda['nombre']}" if celda.get("poligono")
+                        else f"Cuadrícula 1:25 000 {celda.get('codigo', '')}"})
     # arriba de todo: en láminas con leyendas largas (geología completa) lo del final se corta
     leyenda[:0] = [{"color": _hexc(COLOR_CONC_SEL), "forma": "borde", "texto": f"Concesión {c_['nombre']} ({c_['codigo']}) · {c_['estado']}"}
                    for c_ in con_sel]
@@ -1502,6 +1512,85 @@ def pagina_texto(p: dict) -> bytes:
         lug = f"{q['provincia']}, {q['departamento']}" if q["provincia"] != "—" else q["departamento"]
         zona = int((lo + 180) // 6) + 1
     _cajetin(lam, {**p, "subtitulo": ""}, titulo, lug, zona, "—")
+    buf = BytesIO()
+    lam.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+# ------------------------------------------------------------------ VISTA 3D (19/12/2026)
+def vista3d_pagina(p: dict) -> bytes:
+    """Lámina «Vista 3D de la concesión»: las vistas en perspectiva que dibuja la app (three.js, el mismo visor 3D)
+    llegan como PNG en `vistas` [{png, titulo}]; aquí se componen con la leyenda, los datos y el cajetín."""
+    lam = Image.new("RGB", (LW, LH), BLANCO)
+    d = ImageDraw.Draw(lam)
+    f_t, f_v, f10b, f9 = _fuente(26, True), _fuente(17, True), _fuente(17, True), _fuente(16)
+    titulo = p.get("titulo") or "Vista 3D"
+    d.rectangle([M, M, LW - M, M + 64], fill=TINTA)
+    d.rectangle([M, M + 64, LW - M, M + 69], fill=COBRE)
+    d.text((LW / 2, M + 32), titulo.upper(), font=f_t, fill=BLANCO, anchor="mm")
+    x0, y0, x1, y1 = M, M + 90, LW - M - COL - 24, LH - M - MEMBRETE - 20
+    vistas = []
+    for v in (p.get("vistas") or [])[:3]:
+        try:
+            vistas.append((_png_de(v["png"]).convert("RGB"), v.get("titulo", "")))
+        except Exception:  # noqa: BLE001
+            continue
+    if not vistas:
+        raise RuntimeError("No llegó ninguna vista 3D.")
+    cajas = [(x0, y0, x1, y1)] if len(vistas) == 1 else (
+        [(x0, y0, x1, y0 + int((y1 - y0) * 0.62) - 10)]
+        + [(x0 + k * ((x1 - x0) // (len(vistas) - 1)) + (10 if k else 0), y0 + int((y1 - y0) * 0.62) + 10,
+            x0 + (k + 1) * ((x1 - x0) // (len(vistas) - 1)) - (10 if k < len(vistas) - 2 else 0), y1) for k in range(len(vistas) - 1)])
+    for (im, rot), (a, b, c, e) in zip(vistas, cajas):
+        alto_rot = 30
+        im = im.copy()
+        im.thumbnail((c - a - 4, e - b - alto_rot - 4))
+        px_ = a + (c - a - im.width) // 2
+        lam.paste(im, (px_, b + alto_rot))
+        d.rectangle([a, b, c, e], outline=LINEA, width=1)
+        d.rectangle([a + 1, b + 1, c - 1, b + alto_rot - 2], fill=BANDA)
+        d.text((a + 12, b + alto_rot // 2), rot, font=f_v, fill=TINTA, anchor="lm")
+    # columna derecha: leyenda + datos
+    cx0, cx1, y = LW - M - COL, LW - M, M + 90
+    ley = p.get("leyenda") or []
+    alto = 52 + 34 * len(ley)
+    _panel(d, cx0, y, cx1, y + alto, "LEYENDA", f10b)
+    ly = y + 50
+    for it in ley:
+        col = _hex(it.get("color", "#888"))
+        if it.get("forma") == "borde":
+            d.rectangle([cx0 + 16, ly + 2, cx0 + 60, ly + 24], outline=col, width=4)
+        elif it.get("forma") == "linea":
+            d.line([(cx0 + 16, ly + 13), (cx0 + 60, ly + 13)], fill=col, width=5)
+        else:
+            d.rectangle([cx0 + 16, ly + 2, cx0 + 60, ly + 24], fill=col, outline=TINTA_S)
+        for i, l in enumerate(_envolver(it.get("texto", ""), f9, COL - 100, d)[:1]):
+            d.text((cx0 + 72, ly + 4), l, font=f9, fill=NEGRO)
+        ly += 34
+    y += alto + 14
+    datos = p.get("datos") or []
+    alto_d = 52 + 50 * len(datos)
+    _panel(d, cx0, y, cx1, y + alto_d, "DATOS", f10b)
+    dy = y + 50
+    for k, v in datos:
+        d.text((cx0 + 16, dy), str(k), font=f9, fill=GRIS)
+        for i, l in enumerate(_envolver(str(v), f10b, COL - 40, d)[:1]):
+            d.text((cx0 + 16, dy + 20), l, font=f10b, fill=NEGRO)
+        dy += 50
+    y += alto_d + 14
+    nota = ("Vista en perspectiva (sin escala) del relieve Copernicus DEM 30 m con las capas indicadas sobre la superficie. "
+            "La exageración vertical aumenta las pendientes aparentes. Información referencial: verificar en campo.")
+    for i, l in enumerate(_envolver(nota, _fuente(14), COL - 10, d)):
+        if y + 20 * i < LH - M - MEMBRETE - 30:
+            d.text((cx0 + 4, y + 20 * i), l, font=_fuente(14), fill=GRIS)
+    ce = p.get("celda") or {}
+    lug, zona = "—", 18
+    if ce.get("sur") is not None:
+        la, lo = (ce["sur"] + ce["norte"]) / 2, (ce["oeste"] + ce["este"]) / 2
+        q = lugar(la, lo)
+        lug = f"{q['provincia']}, {q['departamento']}" if q["provincia"] != "—" else q["departamento"]
+        zona = int((lo + 180) // 6) + 1
+    _cajetin(lam, p, titulo, lug, zona, "Sin escala (perspectiva)")
     buf = BytesIO()
     lam.save(buf, format="PNG", optimize=True)
     return buf.getvalue()

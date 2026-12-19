@@ -47,10 +47,15 @@ const LON_ORIGEN = -81.5;
 export const ALFABETO = "abcdefghijklmnñopqrstuvxyz";
 
 export interface Celda {
-  codigo: string;          // p. ej. "27k4-NE" (25K) o "27k4" (50K)
+  codigo: string;          // p. ej. "27k4-NE" (25K) o "27k4" (50K); «C-010013523» = análisis de una concesión
   hoja100: string;         // "27-k"
-  escala: "50K" | "25K";
+  escala: "50K" | "25K" | "CONC";
   sur: number; oeste: number; norte: number; este: number;
+  /** análisis por CONCESIÓN (19/12/2026): su polígono (anillo exterior lon/lat) y nombre; el área ya no es el rectángulo */
+  poligono?: number[][];
+  nombre?: string;
+  /** cuadrícula 1:25 000 donde cae el centro (boletines, supermaduras, materia prima) */
+  base?: string;
 }
 
 function hoja100(lat: number, lon: number) {
@@ -188,6 +193,7 @@ export function parsearUbicacion(texto: string): Ubicacion | null {
 
 /** Anillo [[lng, lat], …] de la celda, para usarla como área de búsqueda. */
 export function celdaComoPoligono(c: Celda): number[][] {
+  if (c.poligono && c.poligono.length >= 3) return c.poligono;
   return [[c.oeste, c.sur], [c.este, c.sur], [c.este, c.norte], [c.oeste, c.norte]];
 }
 
