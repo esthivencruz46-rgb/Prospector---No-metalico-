@@ -512,8 +512,19 @@ export const api = {
     pedir<DistanciaCarretera>(`/distancia?lat1=${lat1.toFixed(6)}&lon1=${lon1.toFixed(6)}&lat2=${lat2.toFixed(6)}&lon2=${lon2.toFixed(6)}`, undefined, 60000),
   concesionesCerca: (lat: number, lon: number, km = 2) =>
     pedir<{ celda: string | null; km: number; total: number; concesiones: ConcesionCerca[] }>(`/concesiones/cerca?lat=${lat}&lon=${lon}&km=${km}`, undefined, 60000),
-  concesionManual: (d: { nombre: string; codigo: string; zona: number; datum: string; vertices: number[][] }) =>
+  concesionManual: (d: { nombre: string; codigo: string; zona: number; datum: string; vertices: number[][]; estado?: string; origen?: string }) =>
     pedir<ConcesionElegida>("/concesiones/manual", d, 60000),
+  /** consulta pública de SIDEMCAT (20/12/2026): derechos por nombre o código, también extinguidos */
+  sidemcatBuscar: (q: string) =>
+    pedir<{ resultados: { codigo: string; nombre: string; situacion: string; estado: string; tipo: string }[] }>(`/sidemcat/buscar?q=${encodeURIComponent(q)}`, undefined, 60000),
+  /** reporte PDF de SIDEMCAT de un derecho → vértices */
+  sidemcatReporte: (codigo: string) =>
+    pedir<{ nombre: string; codigo: string; zona: number; datum: string; vertices: number[][]; estado: string; avisos: string[] }>(
+      `/sidemcat/reporte/${encodeURIComponent(codigo)}`, undefined, 120000),
+  /** lee el reporte PDF de SIDEMCAT que el usuario descargó (20/12/2026): solo llena el formulario */
+  leerPdfSidemcat: (pdfBase64: string) =>
+    pedir<{ nombre: string; codigo: string; zona: number; datum: string; vertices: number[][]; estado: string; avisos: string[] }>(
+      "/concesiones/leer_pdf", { pdf: pdfBase64 }, 90000),
   concesionGeologiaPoligono: (c: ConcesionElegida, material: string) =>
     pedir<GeologiaConcesion>("/concesiones/geologia", { concesion: { codigo: c.codigo, nombre: c.nombre, estado: c.estado, ha_total: c.ha_total, geometria: c.geometria, fuente: c.fuente }, material }, 120000),
   concesionGeologia: (codigo: string, material: string) =>

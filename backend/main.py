@@ -38,7 +38,7 @@ def _cargar_env_local() -> None:
 
 _cargar_env_local()
 
-from fastapi import FastAPI, HTTPException, Response  # noqa: E402
+from fastapi import FastAPI, HTTPException, Query, Response  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field
@@ -441,6 +441,8 @@ class PeticionConcManual(BaseModel):
     zona: int = 18
     datum: str = "WGS84"
     vertices: list[list[float]] = Field(..., min_length=3, max_length=200)
+    estado: str = ""
+    origen: str = ""
 
 
 @app.post("/concesiones/manual")
@@ -450,9 +452,60 @@ def concesion_manual(p: PeticionConcManual):
     if any(len(v) != 2 for v in p.vertices):
         raise HTTPException(422, "Cada vértice debe tener Este y Norte.")
     try:
-        return concesion.manual(p.nombre, p.codigo, p.zona, p.datum, p.vertices)
+        c = concesion.manual(p.nombre, p.codigo, p.zona, p.datum, p.vertices)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
+    if p.estado:
+        c["estado"] = p.estado[:60]
+    if p.origen:
+        c["fuente"] = f"{p.origen[:60]} ({c['datum']} zona {c['zona']} S)"
+    return c
+
+
+@app.get("/sidemcat/buscar")
+def sidemcat_buscar(q: str = Query(..., min_length=2, max_length=80)):
+    """Busca derechos mineros en la consulta pública de SIDEMCAT (también extinguidos que ya no están en GEOCATMIN)."""
+    import sidemcat
+    try:
+        return {"resultados": sidemcat.buscar(q)}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"SIDEMCAT no respondió: {e}") from e
+
+
+@app.get("/sidemcat/reporte/{codigo}")
+def sidemcat_reporte(codigo: str):
+    """Reporte PDF de SIDEMCAT de un derecho → nombre, código, zona, datum, vértices y situación."""
+    import sidemcat
+    try:
+        return sidemcat.reporte(codigo)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"SIDEMCAT no respondió: {e}") from e
+
+
+class PeticionPdfSidemcat(BaseModel):
+    pdf: str = Field(..., max_length=22_000_000)  # base64, ≤ ~16 MB
+
+
+@app.post("/concesiones/leer_pdf")
+def concesion_leer_pdf(p: PeticionPdfSidemcat):
+    """Lee el reporte PDF de SIDEMCAT que el usuario descargó y devuelve nombre, código, zona, datum y vértices
+    para llenar el formulario de concesión por coordenadas (20/12/2026). No consulta SIDEMCAT."""
+    import base64
+    import binascii
+
+    import sidemcat
+    try:
+        datos = base64.b64decode(p.pdf.split(",", 1)[-1], validate=False)
+    except (binascii.Error, ValueError) as e:
+        raise HTTPException(422, "No se pudo leer el archivo.") from e
+    try:
+        return sidemcat.leer(datos)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(422, f"No se pudo abrir el PDF: {e}") from e
 
 
 class PeticionGeoConc(BaseModel):
@@ -598,6 +651,7 @@ class PeticionLamina(BaseModel):
     ruta_trocha: float = 0
     ruta_camion: str = ""             # veredicto de acceso para camión (rutas._resumen_camion)
     ruta_destino: str = ""            # coordenadas del punto de destino (grados y UTM)
+    ruta_inicio: str = ""             # coordenadas del punto de inicio = la planta (grados y UTM)
     unidades: list[dict] = []          # unidades elegidas para la Prioridad (página «unidades» del informe)
     concesiones: list[dict] = []       # concesiones elegidas por el usuario: [{codigo, nombre, estado, geometria}] → solo el borde
     # cuadrículas de 100 ha (1 km UTM, como el catastro) con sus ha y petitorios propuestos (lámina «petitorio»)

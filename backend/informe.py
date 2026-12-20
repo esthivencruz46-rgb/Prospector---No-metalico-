@@ -436,6 +436,8 @@ def analisis(p: dict) -> bytes:
                    f"({_num(p.get('ruta_pista') or 0, 0)} km asfaltados, {_num(p.get('ruta_trocha') or 0, 0)} km de trocha).")
         if p.get("ruta_camion"):
             vin.append(f"Camión|: {p['ruta_camion']}")
+        if p.get("ruta_inicio"):
+            vin.append(f"Punto de inicio (planta)|: {p['ruta_inicio']}")
         if p.get("ruta_destino"):
             vin.append(f"Punto de destino|: {p['ruta_destino']}")
     for pt in (p.get("petitorios") or [])[:4]:

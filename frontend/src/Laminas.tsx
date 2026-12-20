@@ -11,7 +11,7 @@ const leyendaClases = (p0: number, menos: string, mas: string) => CLASES_COLOR.m
   return { color, texto: `Clase ${i + 1} · P${a}–P${b}${i === 0 ? ` (${menos})` : i === 9 ? ` (${mas})` : ""}` };
 });
 import { api, despertarServidor, type Afloramiento, type ConcesionElegida, type GeologiaConcesion, type ResultadoBusqueda, type ResultadoSentinel, type Ruta } from "./api";
-import { gms, type Celda } from "./geo";
+import { gms, utm, type Celda } from "./geo";
 import { etiquetaPet, type ResultadoC100 } from "./cuadriculas100";
 import { guardarArchivo, pantallaEncendida, recordarInforme, tomarInforme } from "./guardar";
 
@@ -331,6 +331,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
             : (celda.norte - celda.sur) * 111.32 * (celda.este - celda.oeste) * 111.32 * Math.cos(((celda.norte + celda.sur) / 2) * Math.PI / 180) * 100,
           ...(r_ ? { ruta_km: r_.km_total, ruta_pista: r_.resumen.pista, ruta_trocha: r_.resumen.trocha,
             ruta_camion: r_.camion ? `${r_.camion.nombre}. ${r_.camion.texto}` : "",
+            ruta_inicio: `${FABRICA_NOMBRE}: ${fabrica[0].toFixed(5)}, ${fabrica[1].toFixed(5)} · UTM ${(() => { const u = utm(fabrica[0], fabrica[1]); return `${Math.round(u.este)} E · ${Math.round(u.norte)} N · zona ${u.zona}${u.hemisferio} (WGS84)`; })()}`,
             ruta_destino: r_.punto_destino ? `${r_.punto_destino.lat.toFixed(5)}, ${r_.punto_destino.lon.toFixed(5)} · UTM ${r_.punto_destino.utm.texto} · ${r_.punto_destino.como_llegar ?? r_.punto_destino.maps}` : "" } : {}) };
       }
       case "protegidas":

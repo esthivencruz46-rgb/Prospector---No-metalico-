@@ -387,3 +387,42 @@ button.enlace:hover:not(:disabled) { color: #9ad3ff; }
   background: rgba(251, 191, 36, .07); border: 1px solid rgba(251, 191, 36, .28); color: #fde68a; }
 .por-que-cero svg { flex: none; margin-top: 2px; color: #86efac; }
 .por-que-cero button.enlace { padding: 0; font-size: 12px; }
+
+/* botón «Leer el reporte PDF de SIDEMCAT» (formulario de concesión por coordenadas) */
+.btn-pdf-sidemcat{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;cursor:pointer;padding:7px 12px;border-radius:9px;
+  border:1px solid color-mix(in srgb,var(--acento) 45%,transparent);background:color-mix(in srgb,var(--acento) 14%,transparent);
+  color:var(--texto,#e6edf5);font-size:13px;font-weight:600}
+.btn-pdf-sidemcat:hover{background:color-mix(in srgb,var(--acento) 24%,transparent)}
+.btn-pdf-sidemcat.cargando{opacity:.65;cursor:progress}
+.sid-busca{display:flex;gap:6px}
+.sid-busca input{flex:1;min-width:0}
+.sid-lista{list-style:none;margin:0;padding:0;max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.sid-lista button{width:100%;text-align:left;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;padding:7px 9px}
+.sid-lista .sid-ext{color:#fca5a5;font-weight:700}
+.sid-lista .sid-vig{color:#86efac;font-weight:700}
+
+/* Mis puntos de campo (20/12/2026) */
+.flotantes button[aria-label="Guardar mi punto"] { --tono: #fb7185; }
+.panel-puntos{position:fixed;top:calc(var(--cab) + 12px);right:76px;width:min(380px,calc(100vw - 96px));max-height:calc(100vh - var(--cab) - 40px);
+  overflow:auto;z-index:1060;display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:14px;
+  background:color-mix(in srgb,var(--fondo) 88%,transparent);backdrop-filter:var(--desenfoque,blur(14px));border:1px solid var(--linea);box-shadow:var(--sombra)}
+.panel-puntos .titulo{display:flex;justify-content:space-between;align-items:center}
+.panel-puntos .titulo b{display:flex;align-items:center;gap:6px}
+.panel-puntos .guardar-aqui{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;font-size:14px}
+.lista-puntos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.lista-puntos li{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-radius:10px;border:1px solid var(--linea);border-left:3px solid #fb7185}
+.lista-puntos li.hecho{border-left-color:#4ade80}
+.cab-punto{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
+.n-punto{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:6px;background:#fb7185;color:#1a0a0e;font-weight:800;font-size:12px}
+.lista-puntos li.hecho .n-punto{background:#4ade80}
+.nota-punto{width:100%;font-size:13px}
+.acc-punto{display:flex;flex-wrap:wrap;gap:5px}
+.acc-punto button{display:inline-flex;align-items:center;gap:4px;padding:5px 9px;font-size:12.5px}
+.acc-punto .peligro{color:#fca5a5}
+.mi-punto{background:none;border:0}
+.mi-punto span{display:grid;place-items:center;width:24px;height:24px;border-radius:50% 50% 50% 3px;
+  background:#fb7185;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.mi-punto span{font:800 11px/1 Inter,sans-serif;color:#1a0a0e}
+.mi-punto.hecho span{background:#4ade80}
+.guardar-marcado{display:inline-flex;align-items:center;gap:4px;align-self:flex-start}
+@media (max-width:760px){.panel-puntos{left:8px;right:64px;width:auto}}

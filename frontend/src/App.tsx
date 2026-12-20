@@ -12,6 +12,7 @@ import EditorMaterias from "./EditorMaterias";
 import Laminas from "./Laminas";
 import { aptitudVidrio, NIVEL_TEXTO, type AptitudVidrio } from "./vidrio";
 import { fechaGeologiaLocal, revisarConexion } from "./geologiaLocal";
+import PanelPuntosGuardados, { leerGps, usePuntosGuardados, type PuntoGuardado } from "./PuntosGuardados";
 import ExportarSIG from "./ExportarSIG";
 import CortesS2, { type CapaCorte, type FocoCorte } from "./CortesS2";
 import { aplicarCortes, usarMateriaCortes, capasConCorte, conNdviBsi, siliceLimpiaPorUnidad, type ResultadoUnidad, cortesDe, cortesGuardados, guardarCortes, mismosCortes, recalculable, sinCapasViejas } from "./cortes";
@@ -26,7 +27,7 @@ import PanelConcesion, { CLAVE_CONCESION, colorUnidad, concesionGuardada, csvGeo
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
-  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera } from "lucide-react";
+  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera, BookmarkPlus } from "lucide-react";
 import { componerPrioridadSilice, mascaraZonas, type PrioridadLibre } from "./prioridadLibre";
 import {
   borrarAdjunto, borrarAnalisis, borrarTodosLosAnalisis, codigosConAnalisis, elegirRaiz, escritorApp, escritorLaptop,
@@ -1499,6 +1500,39 @@ export default function App() {
   // MARCAR PUNTO (18/12/2026, pedido del usuario: «un botón para señalar el punto y que genere un enlace de Maps
   // para ir directo desde donde estoy, para copiarlo y pegarlo»): el próximo toque/clic en el mapa = el punto.
   const [modoPunto, setModoPunto] = useState(false);
+  // puntos de campo guardados (20/12/2026): se guardan sin internet y se analizan después
+  const misPuntos = usePuntosGuardados();
+  const [verPuntos, setVerPuntos] = useState(false);
+  const [leyendoGps, setLeyendoGps] = useState(false);
+  async function guardarPuntoAqui() {
+    setLeyendoGps(true);
+    try {
+      const pos = await leerGps();
+      const n = misPuntos.agregar({ lat: pos.coords.latitude, lon: pos.coords.longitude, prec: pos.coords.accuracy,
+        alt: pos.coords.altitude, origen: "gps" });
+      setUbicacion([n.lat, n.lon]);
+      setAviso(`Punto guardado: ${n.lat.toFixed(6)}, ${n.lon.toFixed(6)} (±${Math.round(pos.coords.accuracy)} m)${enLinea ? "" : " · sin internet: analízalo cuando tengas señal"}.`);
+      setVerPuntos(true);
+    } catch (e) {
+      if (ubicacion) {
+        misPuntos.agregar({ lat: ubicacion[0], lon: ubicacion[1], origen: "gps", nota: "última ubicación conocida (el GPS no respondió)" });
+        setAviso(`${(e as Error).message} Se guardó tu última ubicación conocida.`);
+        setVerPuntos(true);
+      } else setAviso((e as Error).message);
+    }
+    setLeyendoGps(false);
+  }
+  function irAPuntoGuardado(x: PuntoGuardado) {
+    setVerPuntos(false);
+    irACoordenada({ lat: x.lat, lon: x.lon } as PuntoEscrito, `${x.lat.toFixed(6)}, ${x.lon.toFixed(6)}`);
+  }
+  function analizarPuntoGuardado(x: PuntoGuardado) {
+    irAPuntoGuardado(x);
+    const c = celdaEn(x.lat, x.lon, "25K");
+    if (!c || !tieneTierra(c)) { setAviso("El punto está fuera de las cuadrículas del Perú."); return; }
+    misPuntos.cambiar(x.id, { analizado: new Date().toISOString() });
+    void analizarCelda(c, true);
+  }
   const [ver3d, setVer3d] = useState(false);
   // MEDIR (19/12/2026, pedido del usuario: «medir la distancia desde el punto que yo deseo hasta una carretera cercana»)
   const [modoMedir, setModoMedir] = useState(false);
@@ -2484,6 +2518,7 @@ export default function App() {
         cuadriculas100={c100Final}
         c100Eligiendo={eligiendoC100}
         marcandoPunto={modoPunto || modoMedir}
+        puntosGuardados={misPuntos.puntos}
         medicion={medida?.estado === "ok" ? { lat: medida.lat, lon: medida.lon, vias: medida.vias } : medida ? { lat: medida.lat, lon: medida.lon, vias: [] } : null}
         c100Mios={misC100}
         area={area}
@@ -3088,6 +3123,13 @@ export default function App() {
             geologia={geoConcVigente?.estado === "ok" ? geoConcVigente.datos : undefined} />
         </Suspense>
       )}
+      {verPuntos && (
+        <PanelPuntosGuardados puntos={misPuntos.puntos} enLinea={enLinea} guardando={leyendoGps}
+          onGuardarAqui={() => void guardarPuntoAqui()} onIr={irAPuntoGuardado} onAnalizar={analizarPuntoGuardado}
+          onCambiar={misPuntos.cambiar} onQuitar={misPuntos.quitar}
+          onCopiar={(tx) => void copiarTexto(tx).then((ok) => setAviso(ok ? "Coordenadas copiadas." : "No se pudo copiar."))}
+          onCerrar={() => setVerPuntos(false)} />
+      )}
       {verConc && (
         <PanelConcesion concesion={concesion} actualizando={actConc}
           geo={geoConcVigente} materiaNombre={materiaSel.nombre} onGeologia={calcularGeoConc}
@@ -3282,6 +3324,10 @@ export default function App() {
         <button aria-label="Marcar punto" data-desc="Toca el mapa: enlaces de Google Maps y coordenadas"
           className={modoPunto ? "activo-ruta" : ""}
           onClick={() => { setModoPunto((v) => !v); setModoRuta(false); setModoMedir(false); setCeldaSel(null); }}><MapPinPlus size={20} /></button>
+        <button aria-label="Guardar mi punto" data-desc="Guarda dónde estás (sirve sin internet) para analizarlo después"
+          className={verPuntos ? "activo" : ""} onClick={() => setVerPuntos((v) => !v)}>
+          <BookmarkPlus size={20} />{misPuntos.puntos.some((x) => !x.analizado) && <span className="insignia">{misPuntos.puntos.filter((x) => !x.analizado).length}</span>}
+        </button>
         <button aria-label="Medir distancia a la carretera" data-desc="Distancia en línea recta a la vía más cercana"
           className={modoMedir ? "activo-ruta" : ""}
           onClick={() => { setModoMedir((v) => { if (v) setMedida(null); return !v; }); setModoPunto(false); setModoRuta(false); setCeldaSel(null); }}><Ruler size={20} /></button>
@@ -3484,6 +3530,10 @@ export default function App() {
           <div className="panel-ruta panel-punto">
             <button className="cerrar" onClick={() => { setPunto(null); mapaRef.current?.marcarLugar(null); }} aria-label="Quitar el punto">×</button>
             <b className="tit"><MapPin size={15} /> Punto</b>
+            <button className="enlace guardar-marcado" onClick={() => {
+              misPuntos.agregar({ lat: punto.lat, lon: punto.lon, origen: "mapa" });
+              setAviso("Punto guardado en «Mis puntos de campo».");
+            }}><BookmarkPlus size={13} /> Guardar este punto</button>
             <div className="copias-punto">
               {fila("Mi ubicación → punto", irAqui, "Enlace", irAqui, distPunto?.yo)}
               {fila("Punto → planta", aPlanta, "Enlace", aPlanta, distPunto?.planta)}

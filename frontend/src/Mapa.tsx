@@ -292,6 +292,8 @@ interface Props {
   /** canteras con química y lugares que citan los boletines en la cuadrícula (números de BoletinesCelda) */
   /** MEDIR (19/12/2026): punto elegido y la vía más cercana de cada fuente (la primera = la más cercana) */
   medicion?: { lat: number; lon: number; vias: { lat: number; lon: number; m: number; tipo: string; nombre: string }[] } | null;
+  /** puntos de campo guardados por el usuario (20/12/2026) */
+  puntosGuardados?: { lat: number; lon: number; fecha: string; nota: string; analizado?: string }[];
   puntosBoletin?: { n: number; clase: string; nombre: string; lat: number; lon: number; nivel: string | null; unidad: string;
     detalle: string; ref: string; cita: string }[];
   /** concesiones elegidas por el usuario (03/12/2026): solo el borde, cian, con su nombre */
@@ -782,6 +784,28 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     g.addTo(m);
     capaMedir.current = g;
   }, [p.medicion]);
+
+  // ---- puntos de campo guardados (20/12/2026): banderita cobre numerada
+  const capaMisPuntos = useRef<L.LayerGroup | null>(null);
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    if (!m.getPane("misPuntos")) m.createPane("misPuntos").style.zIndex = "650";
+    capaMisPuntos.current?.remove();
+    const pts = p.puntosGuardados ?? [];
+    if (!pts.length) { capaMisPuntos.current = null; return; }
+    const g = L.layerGroup();
+    const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+    pts.forEach((q, i) => {
+      L.marker([q.lat, q.lon], {
+        pane: "misPuntos", keyboard: false,
+        icon: L.divIcon({ className: `mi-punto ${q.analizado ? "hecho" : ""}`, html: `<span>${pts.length - i}</span>`, iconSize: [26, 26], iconAnchor: [13, 26] }),
+      }).bindPopup(`<b>Punto ${pts.length - i}</b><br/>${q.lat.toFixed(6)}, ${q.lon.toFixed(6)}<br/><small>${new Date(q.fecha).toLocaleString("es-PE")}</small>${q.nota ? `<br/>${esc(q.nota)}` : ""}`)
+        .addTo(g);
+    });
+    g.addTo(m);
+    capaMisPuntos.current = g;
+  }, [p.puntosGuardados]);
 
   // ---- lugares citados por los boletines (29/11/2026): círculo por aptitud para vidrio, cuadrado cobre = cantera
   const capaBol = useRef<L.LayerGroup | null>(null);

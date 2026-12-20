@@ -3,8 +3,8 @@
 // dibuja (solo el borde, cian) en el mapa y, si el usuario marca la casilla al generar, en las láminas y el informe PDF.
 // Nada más cambia. Siempre en vivo: al abrir la app se vuelve a consultar si tiene más de 24 h.
 import { useState } from "react";
-import { Download, Layers, MapPin, PenLine, Pickaxe, RefreshCw, Trash2, X, Box, Scan } from "lucide-react";
-import type { ConcesionElegida, GeologiaConcesion } from "./api";
+import { Download, Layers, MapPin, PenLine, Pickaxe, RefreshCw, Trash2, X, Box, Scan, FileText, Search } from "lucide-react";
+import { api, type ConcesionElegida, type GeologiaConcesion } from "./api";
 
 export const CLAVE_CONCESION = "prospector-rmi:concesion";
 
@@ -58,9 +58,54 @@ export function leerVertices(texto: string): { vertices: number[][]; error: stri
 }
 
 function FormCoordenadas({ onDibujar, onCancelar }: {
-  onDibujar: (d: { nombre: string; codigo: string; zona: number; datum: string; vertices: number[][] }) => Promise<void>;
+  onDibujar: (d: { nombre: string; codigo: string; zona: number; datum: string; vertices: number[][]; estado?: string; origen?: string }) => Promise<void>;
   onCancelar: () => void;
 }) {
+  const [leyendo, setLeyendo] = useState(false);
+  const [avisosPdf, setAvisosPdf] = useState<string[]>([]);
+  const [deReporte, setDeReporte] = useState<{ estado: string } | null>(null);
+  const [qSid, setQSid] = useState("");
+  const [sid, setSid] = useState<{ estado: "buscando" | "ok" | "error"; lista?: { codigo: string; nombre: string; situacion: string; estado: string; tipo: string }[]; error?: string } | null>(null);
+  const [trayendo, setTrayendo] = useState<string | null>(null);
+  const buscarSid = async () => {
+    if (qSid.trim().length < 2) return;
+    setSid({ estado: "buscando" });
+    try { setSid({ estado: "ok", lista: (await api.sidemcatBuscar(qSid.trim())).resultados }); }
+    catch (e) { setSid({ estado: "error", error: (e as Error).message }); }
+  };
+  /** reporte de SIDEMCAT → si se leyó sin dudas se dibuja de una vez; si hay avisos, llena el formulario para revisar */
+  const traerSid = async (codigo: string) => {
+    setTrayendo(codigo); setErr(null); setAvisosPdf([]);
+    try {
+      const d = await api.sidemcatReporte(codigo);
+      setNombre(d.nombre); setCodigo(d.codigo); setZona(d.zona); setDatum(d.datum);
+      setTexto(d.vertices.map((v, i) => `${i + 1}  ${v[0]}  ${v[1]}`).join("\n"));
+      setDeReporte({ estado: d.estado });
+      if (d.avisos.length || d.vertices.length < 3) setAvisosPdf([...d.avisos, "Revisa los datos y pulsa «Dibujar el borde»."]);
+      else await onDibujar({ nombre: d.nombre, codigo: d.codigo, zona: d.zona, datum: d.datum, vertices: d.vertices,
+        estado: d.estado || "según SIDEMCAT", origen: "SIDEMCAT (reporte del derecho minero)" });
+    } catch (e) { setErr((e as Error).message); }
+    setTrayendo(null);
+  };
+  const leerPdf = async (f: File) => {
+    setLeyendo(true); setErr(null); setAvisosPdf([]);
+    try {
+      if (f.size > 16 * 1024 * 1024) throw new Error("El PDF pasa de 16 MB.");
+      const b64 = await new Promise<string>((ok, mal) => {
+        const r = new FileReader();
+        r.onload = () => ok(String(r.result)); r.onerror = () => mal(new Error("No se pudo leer el archivo."));
+        r.readAsDataURL(f);
+      });
+      const d = await api.leerPdfSidemcat(b64);
+      if (d.nombre) setNombre(d.nombre);
+      if (d.codigo) setCodigo(d.codigo);
+      setZona(d.zona); setDatum(d.datum);
+      setTexto(d.vertices.map((v, i) => `${i + 1}  ${v[0]}  ${v[1]}`).join("\n"));
+      setAvisosPdf(d.avisos);
+      setDeReporte({ estado: d.estado });
+    } catch (e) { setErr((e as Error).message); }
+    setLeyendo(false);
+  };
   const [nombre, setNombre] = useState("");
   const [codigo, setCodigo] = useState("");
   const [zona, setZona] = useState(18);
@@ -73,6 +118,34 @@ function FormCoordenadas({ onDibujar, onCancelar }: {
     <div className="form-coord">
       <b><PenLine size={14} /> Concesión por coordenadas UTM</b>
       <small className="tenue">Para derechos que ya no están en GEOCATMIN: escribe o pega (de Excel) los vértices, uno por fila: <span className="mono">Este Norte</span>.</small>
+      <div className="sid-busca">
+        <input value={qSid} onChange={(e) => setQSid(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void buscarSid(); }}
+          placeholder="Nombre o código en SIDEMCAT (también extinguidas)" aria-label="Buscar en SIDEMCAT" />
+        <button className="primario" disabled={qSid.trim().length < 2 || sid?.estado === "buscando"} onClick={() => void buscarSid()}>
+          <Search size={14} /> {sid?.estado === "buscando" ? "Buscando…" : "SIDEMCAT"}</button>
+      </div>
+      {sid?.estado === "error" && <small className="nota alerta">{sid.error}</small>}
+      {sid?.estado === "ok" && (sid.lista!.length === 0 ? <small className="tenue">SIDEMCAT no encontró ese nombre o código.</small> : (
+        <ul className="sid-lista">
+          {sid.lista!.map((r) => (
+            <li key={r.codigo}>
+              <button disabled={!!trayendo} onClick={() => void traerSid(r.codigo)}>
+                <b>{r.nombre}</b> <span className="mono">{r.codigo}</span>
+                <small className={r.situacion === "EXTINGUIDO" ? "sid-ext" : "sid-vig"}>{r.situacion}</small>
+                <small className="tenue">{r.estado}</small>
+                {trayendo === r.codigo && <small> · leyendo el reporte…</small>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ))}
+      <small className="tenue">Toca un derecho: la app pide su reporte a SIDEMCAT, toma los vértices y dibuja el borde con su nombre. Si no responde, descarga el reporte (lupa) y súbelo:</small>
+      <label className={`btn-pdf-sidemcat ${leyendo ? "cargando" : ""}`}>
+        <FileText size={14} /> {leyendo ? "Leyendo el PDF…" : "Leer el reporte PDF de SIDEMCAT"}
+        <input type="file" accept="application/pdf,.pdf" hidden disabled={leyendo}
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) leerPdf(f); }} />
+      </label>
+      {avisosPdf.map((a, i) => <small key={i} className="nota alerta">{a}</small>)}
       <div className="fila-coord">
         <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre (p. ej. SANTA ROSA I)" aria-label="Nombre" />
         <input value={codigo} onChange={(e) => setCodigo(e.target.value)} placeholder="Código (opcional)" aria-label="Código" />
@@ -90,7 +163,10 @@ function FormCoordenadas({ onDibujar, onCancelar }: {
         <button className="primario" disabled={enviando || !!v.error || v.vertices.length < 3}
           onClick={async () => {
             setEnviando(true); setErr(null);
-            try { await onDibujar({ nombre, codigo, zona, datum, vertices: v.vertices }); } catch (e) { setErr((e as Error).message); }
+            try {
+              await onDibujar({ nombre, codigo, zona, datum, vertices: v.vertices,
+                ...(deReporte ? { estado: deReporte.estado || "según reporte SIDEMCAT", origen: "Reporte SIDEMCAT (PDF) leído por la app" } : {}) });
+            } catch (e) { setErr((e as Error).message); }
             setEnviando(false);
           }}>{enviando ? "Dibujando…" : "Dibujar el borde"}</button>
         <button onClick={onCancelar}>Cancelar</button>
@@ -113,7 +189,7 @@ export default function PanelConcesion(p: {
   onGeologia: () => void;
   onCsvGeologia: (d: GeologiaConcesion) => void;
   /** concesión ingresada por sus vértices UTM */
-  onManual: (d: { nombre: string; codigo: string; zona: number; datum: string; vertices: number[][] }) => Promise<void>;
+  onManual: (d: { nombre: string; codigo: string; zona: number; datum: string; vertices: number[][]; estado?: string; origen?: string }) => Promise<void>;
   /** visor 3D de la concesión (19/12/2026) */
   onVer3D: () => void;
   /** analizar SOLO la concesión (su polígono), con o sin Sentinel-2 (19/12/2026) */

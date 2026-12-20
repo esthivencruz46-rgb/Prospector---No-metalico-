@@ -563,14 +563,22 @@ def _acceso_ruta(lam: Image.Image, d: ImageDraw.ImageDraw, ruta: dict, x0: int, 
     else:
         d.text((tx, yy), "Sin dato (vuelva a trazar la ruta)", font=_fuente(13), fill=GRIS)
         yy += 20
-    yy += 6
-    d.text((tx, yy), "DESTINO", font=_fuente(15, True), fill=NEGRO)
-    yy += 21
-    for l in (f"{pd['lat']:.5f}, {pd['lon']:.5f}  ({gms(pd['lat'], True)} · {gms(pd['lon'], False)})",
-              f"UTM {pd['utm']['este']} E · {pd['utm']['norte']} N · zona {pd['utm']['zona']}"):
-        for l2 in _envolver(l, _fuente(13), ancho, d)[:2]:
-            d.text((tx, yy), l2, font=_fuente(13), fill=NEGRO)
-            yy += 17
+    # coordenadas del INICIO (la planta) y del DESTINO (punto de interés), en grados y UTM (20/12/2026)
+    puntos = []
+    if "lat" in o:
+        pi = rutas.punto(o["lat"], o["lon"])
+        puntos.append((f"INICIO · {o.get('nombre') or 'planta'}".upper(), pi))
+    puntos.append(("DESTINO · PUNTO DE INTERÉS", pd))
+    for tit, pt in puntos:
+        yy += 6
+        for l2 in _envolver(tit, _fuente(14, True), ancho, d)[:1]:
+            d.text((tx, yy), l2, font=_fuente(14, True), fill=NEGRO)
+        yy += 20
+        for l in (f"{pt['lat']:.5f}, {pt['lon']:.5f}  ({gms(pt['lat'], True)} · {gms(pt['lon'], False)})",
+                  f"UTM {pt['utm']['este']} E · {pt['utm']['norte']} N · zona {pt['utm']['zona']}"):
+            for l2 in _envolver(l, _fuente(13), ancho, d)[:2]:
+                d.text((tx, yy), l2, font=_fuente(13), fill=NEGRO)
+                yy += 17
 
 
 def generar(p: dict) -> bytes:
@@ -1228,7 +1236,7 @@ def generar(p: dict) -> bytes:
         alto_nota = 19 * len(lin) + 10          # la nota va al pie: lo demás termina antes
         alto_acc = 0
         if tabla is not None:
-            alto_acc = 236                       # recuadro «acceso y ubicación» (camión, coordenadas, QR de Google Maps)
+            alto_acc = 300                       # recuadro «acceso y ubicación» (camión, coordenadas, QR de Google Maps)
             alto_nota += alto_acc
             _panel(d, cx0, y, cx1, y_fin_col, "TRAMOS DE LA RUTA", f10b)
             ty = y + 48
