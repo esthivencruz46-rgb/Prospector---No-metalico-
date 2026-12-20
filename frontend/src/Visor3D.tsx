@@ -11,7 +11,7 @@ import { type ConcesionElegida, type DatosVisor3D, type GeologiaConcesion, type 
 import { colorUnidad } from "./Concesiones";
 import { puntoYPoligono } from "./geo";
 import { CAPAS_3D, CLAVE_3D, cargarDatos3D, componerLienzo, construirMalla, luces, opcionesGuardadas,
-  type IdCapa3D, type Imgs3D, type S2Recortes } from "./render3d";
+  escalaGeo, type IdCapa3D, type Imgs3D, type S2Recortes } from "./render3d";
 
 export default function Visor3D(p: {
   concesion: ConcesionElegida;
@@ -219,7 +219,7 @@ export default function Visor3D(p: {
             </div>
           )}
           <small className="nota">
-            Cotas {datos.zmin.toLocaleString("es-PE")}–{datos.zmax.toLocaleString("es-PE")} m · curvas cada {datos.intervalo} m · geología {datos.escala_geologia === "50K" ? "1:50 000" : "1:100 000"}
+            Cotas {datos.zmin.toLocaleString("es-PE")}–{datos.zmax.toLocaleString("es-PE")} m · curvas cada {datos.intervalo} m · geología {escalaGeo(datos.escala_geologia)}
             {datos.rumbos ? ` · ${datos.rumbos} rumbos` : ""}.{" "}
             {hayS2 ? (s2.celdas[0].startsWith("C-") ? "NDVI, BSI, ferruginosas y arcillas del análisis de la concesión (percentiles solo dentro de ella)."
               : `NDVI, BSI, ferruginosas y arcillas de ${s2.celdas.join(", ")} (análisis guardado; si la concesión sale de esa cuadrícula, esa parte queda sin índice).`)

@@ -3,7 +3,7 @@
 // el render SIN pantalla de varias vistas en perspectiva (19/12/2026, pedido del usuario: «el visor 3D también en la
 // lámina del PDF»).
 import * as THREE from "three";
-import { api, type ConcesionElegida, type DatosVisor3D, type GeologiaConcesion, type ResultadoSentinel } from "./api";
+import { api, codigoAnalisisConcesion, type ConcesionElegida, type DatosVisor3D, type GeologiaConcesion, type ResultadoSentinel } from "./api";
 import { colorUnidad } from "./Concesiones";
 
 export type IdCapa3D = "geologia" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "curvas" | "estructuras";
@@ -61,6 +61,11 @@ export function hipso(t: number): [number, number, number] {
   return p[p.length - 1][1];
 }
 
+/** «50K» · «100K» · «50K+100K» (la 100K solo donde no hay hoja 1:50 000) → texto */
+export function escalaGeo(e: string): string {
+  return e === "50K" ? "1:50 000" : e === "100K" ? "1:100 000" : "1:50 000 y 1:100 000 donde no hay 50K";
+}
+
 export function anillos(geom: { type: string; coordinates: unknown }): number[][][] {
   const c = geom.coordinates as unknown;
   if (geom.type === "Polygon") return c as number[][][];
@@ -84,7 +89,7 @@ export async function recortesS2(c: ConcesionElegida, analisis: (codigo: string)
   const capas: S2Recortes["capas"] = {};
   const usadas: string[] = [];
   // primero el análisis de LA CONCESIÓN (percentiles solo dentro de ella); si no hay, los de sus cuadrículas
-  const propio = `C-${c.codigo}`;
+  const propio = codigoAnalisisConcesion(c);
   const celdas = (await analisis(propio).catch(() => undefined))?.s2?.disponible ? [{ codigo: propio }] : (c.celdas ?? []);
   for (const cel of celdas) {
     const a = await analisis(cel.codigo).catch(() => undefined);
@@ -235,7 +240,7 @@ export async function vistas3D(c: ConcesionElegida, analisis: (codigo: string) =
     { color: "#22d3ee", forma: "borde", texto: `Concesión ${c.nombre} (${c.codigo})` }];
   if (op.on.geologia && op.colGeo === "tabla" && geologia)
     geologia.unidades.slice(0, 8).forEach((u, i) => leyenda.push({ color: colorUnidad(i), texto: `${u.simbolo ? `${u.simbolo} · ` : ""}${u.unidad.replace(/^Grupo [^-]+ - /, "")} (${u.pct} %)` }));
-  else if (op.on.geologia) leyenda.push({ color: "#94a3b8", texto: `Geología ${datos.escala_geologia === "50K" ? "1:50 000" : "1:100 000"} (colores de INGEMMET)` });
+  else if (op.on.geologia) leyenda.push({ color: "#94a3b8", texto: `Geología ${escalaGeo(datos.escala_geologia)} (colores de INGEMMET)` });
   if (op.on.curvas) leyenda.push({ color: "#ffd68c", forma: "linea", texto: `Curvas de nivel cada ${datos.intervalo} m (maestras ×5)` });
   if (op.on.estructuras) leyenda.push({ color: "#111111", forma: "linea", texto: "Fallas, pliegues y rumbo y buzamiento (INGEMMET)" });
   const s2on = CAPAS_3D.filter((k) => k.s2 && op.on[k.id] && s2.capas[k.id]?.length).map((k) => k.nombre);

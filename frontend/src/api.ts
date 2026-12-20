@@ -651,3 +651,18 @@ export interface DatosVisor3D {
 
 /** GET /via_cercana: tramo más cercano de cada red (MTC por clase y OpenStreetMap), con la distancia en línea recta. */
 export interface ViaCercana { fuente: string; tipo: string; nombre: string; superficie: string; estado: string; m: number; lat: number; lon: number }
+
+/** huella corta (FNV-1a, base 36) de las coordenadas de un polígono, redondeadas a ~1 m */
+function huellaGeom(coords: unknown): string {
+  const s = JSON.stringify(coords, (_k, v) => (typeof v === "number" ? Math.round(v * 1e5) : v));
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36).slice(0, 5).toUpperCase();
+}
+
+/** código con que se guarda el análisis de una concesión: las del catastro «C-<código>»; las ingresadas por UTM y
+ *  «mi petitorio» llevan además la huella de su forma (si cambian las cuadrículas, es otro análisis). Lo usan App
+ *  (al analizar) y el visor 3D (al buscar NDVI, BSI, ferruginosas y arcillas): deben coincidir. */
+export function codigoAnalisisConcesion(k: { codigo: string; manual?: boolean; geometria: { coordinates: unknown } }): string {
+  return k.manual ? `C-${k.codigo}-${huellaGeom(k.geometria.coordinates)}` : `C-${k.codigo}`;
+}

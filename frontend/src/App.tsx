@@ -6,7 +6,7 @@ import {
   api, MATERIALES_RESPALDO,
   type Afloramiento, type Bibliografia, type Concesion, type Curvas, type FilaBarrido, type Formacion, type Ruta, type TipoTramo, type Tonelaje, type HojaFormacion, type Material,
   type ResultadoBusqueda, type ResultadoSentinel, type StatSentinel, API_URL, cambiarServidor,
-  type ConcesionBreve, type ConcesionCerca, type DistanciaCarretera, type ViaCercana, type ConcesionElegida, type GeologiaConcesion, type LugarBuscado, lecturasZonas } from "./api";
+  type ConcesionBreve, type ConcesionCerca, type DistanciaCarretera, type ViaCercana, type ConcesionElegida, type GeologiaConcesion, type LugarBuscado, lecturasZonas, codigoAnalisisConcesion } from "./api";
 import { AYUDA_CAPAS, GUIA_PASOS } from "./ayudaCapas";
 import EditorMaterias from "./EditorMaterias";
 import Laminas from "./Laminas";
@@ -396,13 +396,6 @@ async function copiarTexto(t: string): Promise<boolean> {
   } catch { return false; }
 }
 
-/** huella corta (FNV-1a, base 36) de las coordenadas de un polígono, redondeadas a ~1 m */
-function huellaGeom(coords: unknown): string {
-  const s = JSON.stringify(coords, (_k, v) => (typeof v === "number" ? Math.round(v * 1e5) : v));
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-  return h.toString(36).slice(0, 5).toUpperCase();
-}
 
 /** íconos de las sugerencias del buscador (antes emojis) → [ícono, tono] */
 const ICONO_SUG: Record<string, [ReactNode, string]> = {
@@ -2228,7 +2221,7 @@ export default function App() {
     // concesión ingresada por coordenadas o «mi petitorio»: el código lo pone el usuario y se repite al cambiar las
     // cuadrículas (PET-<cuadrícula>) → el análisis guardado lleva la huella del polígono para no reabrir uno viejo
     // de otra forma (20/12/2026: el petitorio salía con la geología y sin el Sentinel-2 de la versión anterior)
-    const codigo = k.manual ? `C-${k.codigo}-${huellaGeom(k.geometria.coordinates)}` : `C-${k.codigo}`;
+    const codigo = codigoAnalisisConcesion(k);
     return { codigo, hoja100: base.hoja100, escala: "CONC", sur: s0, oeste: o, norte: n, este: e,
       poligono: anillo, nombre: k.nombre, base: base.codigo };
   }

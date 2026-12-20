@@ -130,9 +130,19 @@ def datos(geometria: dict) -> dict:
         tex["satelite"] = _url(sat, "JPEG")
     else:
         avisos.append("No llegó la imagen satelital de Esri (usa el fondo «Altitud» o vuelve a abrir el visor).")
+    # la 1:50 000 donde existe y la 1:100 000 SOLO en sus huecos (misma regla que el análisis y el mapa, 19/12/2026):
+    # antes, si la 50K cubría algo, el resto del área (p. ej. un petitorio en el borde de una hoja 50K) quedaba vacío
     escala = "50K"
-    if (geo is None or np.asarray(geo.getchannel("A")).mean() < 20) and g100 is not None:
-        geo, escala = g100, "100K"
+    a50 = np.asarray(geo.getchannel("A")) > 20 if geo is not None else None
+    cubre50 = float(a50.mean()) if a50 is not None else 0.0
+    if g100 is not None and cubre50 < 0.995:
+        a100 = np.asarray(g100.getchannel("A")) > 20
+        if cubre50 < 0.005:
+            geo, escala = g100, "100K"
+        elif (a100 & ~a50).mean() >= 0.005:
+            fondo = g100.copy()
+            fondo.alpha_composite(geo)
+            geo, escala = fondo, "50K+100K"
     if geo is not None:
         tex["geologia"] = _url(geo)
     else:
