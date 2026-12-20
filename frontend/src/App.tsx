@@ -1756,7 +1756,7 @@ export default function App() {
       const grupos = [...new Set(zonasElegidas.map((a) => a.unidad))].map((nombre) => ({ nombre, zonas: zonasElegidas.filter((a) => a.unidad === nombre) }));
       const ct = cortesDe(s2) ?? cortesGuardados();
       // hierro y arcilla «pasan» siempre (corte por encima de P100): solo filtra el NDVI
-      const pu = await siliceLimpiaPorUnidad(s2, { ...ct, p_ferruginosa: 2, arcilla: 2 }, grupos);
+      const pu = await siliceLimpiaPorUnidad(s2, { ...ct, p_ferruginosa: 2, arcilla: 2 }, grupos, true);
       const x = await componerPrioridadSilice(pu.url, s2.bbox as [number, number, number, number], zonasElegidas, false, zonasElegidas);
       cachePrioNdvi.current.set(clavePrioLibre, x);
       if (vigente) setPrioNdvi(x);

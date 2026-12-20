@@ -275,7 +275,11 @@ export async function capasConCorte(s2: ResultadoSentinel, c: Cortes): Promise<R
  *  sílice limpia, devuelve las capas Anomalías ferruginosas, Arcillas y NDVI SOLO dentro de las unidades elegidas, con
  *  colores por percentil DENTRO de cada unidad (10 clases fijas / rampa NDVI): el color coincide con el corte. */
 export async function siliceLimpiaPorUnidad(s2: ResultadoSentinel, c: Cortes,
-  unidades: { nombre: string; zonas: Afloramiento[] }[]): Promise<{ url: string; unidades: ResultadoUnidad[]; capas: Record<string, string>; capasCorte: Record<string, string> }> {
+  unidades: { nombre: string; zonas: Afloramiento[] }[],
+  /** true = «Geología + NDVI» (20/12/2026): entran TODOS los píxeles con dato (sin nube ni sombra), no solo el suelo
+   *  desnudo (NDVI absoluto < 0,30), y pasa el que está bajo el corte de NDVI DENTRO de su unidad. Antes, en selva casi
+   *  ningún píxel era «útil» y la capa salía casi vacía aunque el corte relativo dejara pasar el 57 %. */
+  soloNdvi = false): Promise<{ url: string; unidades: ResultadoUnidad[]; capas: Record<string, string>; capasCorte: Record<string, string> }> {
   const { w, h, fe: R, base: B } = await pixeles(s2);
   const n = w * h;
   const formato = s2.datos?.formato ?? 1;
@@ -342,10 +346,16 @@ export async function siliceLimpiaPorUnidad(s2: ResultadoSentinel, c: Cortes,
         pintarClase(imCl, p, tc);
         pintarClase(imClC, p, tc, tc < c.arcilla ? 255 : ALFA_DESCARTE);
       }
+      if (soloNdvi) {                  // todos los píxeles con dato de la unidad, solo el corte de NDVI
+        if (B[o + 2] < 2) continue;
+        if (f3 && rNd[R[o + 1]] < c.p_ndvi) { ok[p] = 1; nPasa++; }
+        continue;
+      }
       if (B[o] === 0) continue;        // solo píxeles útiles de la unidad
       if (rFe[ferr(o)] < c.p_ferruginosa && rCl[R[o + 2]] < c.arcilla && (!f3 || rNd[R[o + 1]] < c.p_ndvi)) { ok[p] = 1; nPasa++; }
     }
-    res.push({ nombre: u.nombre, pixeles: nPix, utiles: nUtil, pasa: nPasa, pctPasa: nUtil ? Math.round((1000 * nPasa) / nUtil) / 10 : 0 });
+    const base = soloNdvi ? nDato : nUtil;
+    res.push({ nombre: u.nombre, pixeles: nPix, utiles: base, pasa: nPasa, pctPasa: base ? Math.round((1000 * nPasa) / base) / 10 : 0 });
   }
   const limpia = moda3(ok, w, h);
   const img = lienzo(n);
