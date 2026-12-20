@@ -396,6 +396,14 @@ async function copiarTexto(t: string): Promise<boolean> {
   } catch { return false; }
 }
 
+/** huella corta (FNV-1a, base 36) de las coordenadas de un polígono, redondeadas a ~1 m */
+function huellaGeom(coords: unknown): string {
+  const s = JSON.stringify(coords, (_k, v) => (typeof v === "number" ? Math.round(v * 1e5) : v));
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36).slice(0, 5).toUpperCase();
+}
+
 /** íconos de las sugerencias del buscador (antes emojis) → [ícono, tono] */
 const ICONO_SUG: Record<string, [ReactNode, string]> = {
   "📍": [<Crosshair size={16} />, "t-azul"],
@@ -2217,7 +2225,11 @@ export default function App() {
     const anillo = rings.sort((a, b) => area(b) - area(a))[0].map(([x, y]) => [x, y]);
     const [o, s0, e, n] = k.bbox;
     const base = celdaEn((s0 + n) / 2, (o + e) / 2, "25K");
-    return { codigo: `C-${k.codigo}`, hoja100: base.hoja100, escala: "CONC", sur: s0, oeste: o, norte: n, este: e,
+    // concesión ingresada por coordenadas o «mi petitorio»: el código lo pone el usuario y se repite al cambiar las
+    // cuadrículas (PET-<cuadrícula>) → el análisis guardado lleva la huella del polígono para no reabrir uno viejo
+    // de otra forma (20/12/2026: el petitorio salía con la geología y sin el Sentinel-2 de la versión anterior)
+    const codigo = k.manual ? `C-${k.codigo}-${huellaGeom(k.geometria.coordinates)}` : `C-${k.codigo}`;
+    return { codigo, hoja100: base.hoja100, escala: "CONC", sur: s0, oeste: o, norte: n, este: e,
       poligono: anillo, nombre: k.nombre, base: base.codigo };
   }
   async function analizarConcesion(conSentinel: boolean) {
@@ -4092,9 +4104,22 @@ export default function App() {
                           : <>Filtros: NDVI &lt; P{Math.round((ct?.p_ndvi ?? 0.57) * 100)}
                             {" "}· ferruginosa &lt; P{Math.round((ct?.p_ferruginosa ?? 0.3) * 100)} · arcilla &lt; P{Math.round((ct?.arcilla ?? 0.3) * 100)}
                             {" "}(<button className="enlace" onClick={() => { setPestana("sentinel"); abrirCortes(null); }}>ajustar</button>).</>}
-                        {" "}Carta {res.escala_usada === "100K" ? "1:100 000" : "1:50 000"}; solo las unidades marcadas arriba.
+                        {" "}Carta {res.afloramientos.some((z) => z.escala === "100K") && res.afloramientos.some((z) => z.escala !== "100K") ? "1:50 000 y 1:100 000 (donde no hay 50K)" : res.escala_usada === "100K" ? "1:100 000" : "1:50 000"}; solo las unidades marcadas arriba.
                         {(lr >= 0.5 || nr >= 0.5) && <> <b>Con permiso</b> = dentro de un área restringida (ANP de uso directo, amortiguamiento, propuesta de ANP, faja marginal, concesión forestal…): se puede pedir o negociar, pero operar requiere la opinión o autorización de SERNANP, ANA, SERFOR u otra autoridad. Lo prohibido (parque o santuario nacional, arqueológica, defensa) queda fuera.</>}
                       </small>
+                      {!pl.sinSatelite && s2?.disponible && pl.haLibre + pl.haNegociable < 0.5 && (() => {
+                        // Sentinel-2 SÍ se analizó, pero nada pasa los filtros: decir por qué (en selva casi todo es vegetación)
+                        const noVis = s2.celda?.pct_vegetacion_nubes_agua;
+                        const veg = s2.imagen?.vegetacion_cuadricula;
+                        return (
+                          <p className="nota alerta por-que-cero">
+                            <Leaf size={13} /> <span>Sentinel-2 sí se analizó{s2.imagen?.fecha_peru ? ` (toma ${s2.imagen.fecha_peru.slice(0, 10)})` : ""}, pero
+                            {" "}ningún píxel {deArea} pasa los tres filtros
+                            {noVis != null && noVis >= 30 ? <>: el <b>{noVis.toLocaleString("es-PE")} %</b> está cubierto de vegetación, nubes o agua{veg != null ? ` (vegetación ${veg.toLocaleString("es-PE")} %)` : ""} y el satélite no ve la roca</> : <>: casi todo queda sobre el corte de NDVI, ferruginosa o arcilla</>}.
+                            {" "}Mira «Geología + NDVI» (sin hierro ni arcilla), sube el corte de NDVI con <button className="enlace" onClick={() => { setPestana("sentinel"); abrirCortes(null); }}>ajustar</button> o revisa las capas NDVI, BSI y ferruginosa en la pestaña Satélite.</span>
+                          </p>
+                        );
+                      })()}
                       {prioNdvi && (
                         <div className="prio-ndvi">
                           <span><b className="eti">Geología + NDVI</b><small>sin descontar hierro ni arcilla</small></span>
