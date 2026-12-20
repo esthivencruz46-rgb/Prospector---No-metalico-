@@ -426,3 +426,40 @@ button.enlace:hover:not(:disabled) { color: #9ad3ff; }
 .mi-punto.hecho span{background:#4ade80}
 .guardar-marcado{display:inline-flex;align-items:center;gap:4px;align-self:flex-start}
 @media (max-width:760px){.panel-puntos{left:8px;right:64px;width:auto}}
+
+/* ================= «MÁS» EN EL CELULAR = HOJA DE HERRAMIENTAS (20/12/2026, «debe ser movible o hacerlo diferente»):
+   la columna con nombres pasaba el alto de la pantalla y tapaba el mapa. Ahora, con «Más» abierto, la barra se vuelve
+   una hoja abajo, en cuadrícula de íconos con su nombre debajo, deslizable, y se cierra al elegir una herramienta. */
+@media (max-width: 899px) {
+  .flotantes { max-height: calc(100dvh - var(--cab) - 64px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .flotantes::-webkit-scrollbar { display: none; }
+  .flotantes.mas-abierto {
+    position: fixed; top: auto; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    max-height: min(74dvh, 560px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+    padding: 12px 10px 10px; border-radius: 18px; z-index: 1200;
+    background: linear-gradient(180deg, rgba(14, 21, 32, .97), rgba(8, 12, 19, .97));
+    box-shadow: 0 -18px 40px -12px rgba(0, 0, 0, .85), inset 0 1px 0 rgba(255, 255, 255, .06);
+  }
+  .flotantes.mas-abierto::before {
+    content: "Herramientas"; grid-column: 1 / -1; padding: 0 4px 4px; font-size: 11px; font-weight: 700; letter-spacing: .14em;
+    text-transform: uppercase; color: #8fa3ba;
+  }
+  .flotantes.mas-abierto .sep, .flotantes.mas-abierto .plegar-barra { display: none !important; }
+  .flotantes.mas-abierto button {
+    width: auto; height: auto; min-height: 72px; padding: 9px 4px 7px; display: flex !important; flex-direction: column; align-items: center;
+    justify-content: flex-start; gap: 6px; border-radius: 13px;
+    background: color-mix(in srgb, var(--tono) 8%, rgba(255, 255, 255, .02)); border: 1px solid color-mix(in srgb, var(--tono) 18%, transparent);
+  }
+  .flotantes.mas-abierto button svg { width: 22px; height: 22px; flex: none; }
+  .flotantes.mas-abierto button[aria-label]:not(.plegar-barra)::before,
+  .flotantes.mas-abierto button[aria-label]:not(.plegar-barra):not(.solo-cel)::before {
+    content: attr(aria-label); position: static !important; transform: none !important; order: 2; border-left: 0 !important; padding: 0; border: 0; background: none; box-shadow: none;
+    white-space: normal; text-align: center; font-size: 10.5px; line-height: 1.2; font-weight: 600; color: #dbe5f0;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .flotantes.mas-abierto button.solo-cel::before { content: "Cerrar"; position: static; order: 2; }
+  .flotantes.mas-abierto button svg { order: 1; }
+  .flotantes.mas-abierto button.activo::before { display: -webkit-box; color: #fff; }
+  .flotantes.mas-abierto .insignia { top: 5px; right: 8px; }
+}
+@media (max-width: 360px) { .flotantes.mas-abierto { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

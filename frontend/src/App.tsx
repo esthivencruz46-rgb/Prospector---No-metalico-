@@ -3292,7 +3292,11 @@ export default function App() {
 
       {/* ---------- botones flotantes ---------- */}
       <div className={`flotantes${barraPlegada ? " plegada" : ""}${masAbierto ? " mas-abierto" : ""}`}
-        onClick={(e) => { if ((e.target as HTMLElement).closest(".secundario")) setMasAbierto(false); }}>
+        onClick={(e) => {
+          // en la hoja «Más» del celular: elegir una herramienta la cierra (salvo el propio botón Más/Cerrar)
+          const b = (e.target as HTMLElement).closest("button");
+          if (masAbierto && b && !b.classList.contains("solo-cel") && !b.classList.contains("plegar-barra")) setMasAbierto(false);
+        }}>
         <button className="plegar-barra" title={barraPlegada ? "Mostrar herramientas" : "Plegar herramientas (más mapa a la vista)"}
           aria-label={barraPlegada ? "Mostrar herramientas" : "Plegar herramientas"} onClick={() => plegarBarra(!barraPlegada)}>
           {barraPlegada ? <ChevronLeft size={20} /> : <ChevronRight size={18} />}
