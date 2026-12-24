@@ -30,6 +30,11 @@ export const AYUDA_CAPAS: Record<string, Ayuda> = {
     uso: "Cada símbolo va girado según su rumbo: la línea larga es el rumbo y la marca corta apunta hacia donde buza el estrato, con el ángulo al lado. Toca uno para ver el rumbo (N…°), el buzamiento y la unidad. Sirve para saber cómo se dispone la capa de arenisca o cuarcita (si buza a favor o en contra de la ladera, si es vertical) antes de pensar en una cantera.",
     ojo: "Aparecen desde zoom 11 (se piden por vista). Rumbo por la regla de la mano derecha: el buzamiento va 90° a la derecha del rumbo. Círculo con cruz = estrato horizontal; marca a ambos lados = vertical; con gancho = invertido; rumbo punteado = fotointerpretado; triángulo morado = foliación; azul = diaclasa; rojo = plano de falla.",
   },
+  fotos_doc: {
+    para: "Las fotos, figuras y tablas de los boletines de INGEMMET, tesis y artículos de la biblioteca, puestas en el lugar que cita el documento (como la cámara de Google Maps).",
+    uso: "Toca una cámara: se abre la imagen con su leyenda original, el documento, el año y la página; si el lugar tiene varias (el número de la cámara), pásalas con ‹ ›. Toca la imagen para verla grande. El color de la cámara es la materia prima: celeste = sílice, verde = caliza, rosado = dolomita, salmón = feldespato potásico, violeta = feldespato sódico; si el lugar tiene fotos de varias, el círculo va dividido en sus colores. Las de la materia prima elegida van encima. Sirve para ver cómo es el afloramiento o la cantera antes de ir y qué química reportó el estudio.",
+    ojo: "El lugar sale del NOMBRE que cita el documento (cerro, quebrada, caserío… del nomenclátor del INEI y OpenStreetMap) o de sus coordenadas: puede estar corrido unos cientos de metros. Solo están las imágenes de sílice, caliza, dolomita y feldespatos que se pudieron ubicar.",
+  },
   geo50: {
     para: "El mapa geológico completo: qué rocas rodean a la arena silícea (intrusivos, calizas, volcánicos) y cómo se disponen.",
     uso: "Sirve para entender el contexto: si una cuarcita está cortada por intrusivos o cubierta por volcánicos, su calidad o acceso puede cambiar. Toca un polígono para ver su descripción.",

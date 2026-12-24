@@ -80,7 +80,23 @@ def coberturas() -> dict[str, list]:
 
 
 COBERTURA_DEPARTAMENTO = {"37-B": {"la libertad"}, "38-B": {"huanuco"}, "50-B": {"junin"}, "52-B": {"pasco"},
-                          "65-B": {"junin"}, "19-B": "*"}
+                          "65-B": {"junin"}, "19-B": "*",
+                          # documentos descargados por el usuario el 24/12/2026 (rocas industriales y estudios locales).
+                          # Todos pasan de ~13 000 km²: sus citas exigen una localidad de la cuadrícula (localidad.py)
+                          "39-B": {"san martin"}, "40-B": {"ayacucho"}, "61-B": {"apurimac"}, "68-B": {"cajamarca"},
+                          "84-B": "*", "31-D": {"huancavelica"}, "35-D": {"lima", "municipalidad metropolitana de lima", "ica",
+                                                                           "arequipa", "ancash"},
+                          "38-D": {"puno"}, "136-A": "*", "3-L": "*", "7-L": "*", "29-L": "*",
+                          "4-L": {"ica"}, "5-L": {"arequipa"}, "6-L": {"ancash"}, "33-L": {"huancavelica"},
+                          "8-L": {"amazonas"}, "13-L": {"la libertad"},
+                          "9-L": {"cajamarca"}, "10-L": {"cajamarca"}, "11-L": {"cajamarca"}, "12-L": {"cajamarca"},
+                          "18-L": {"cajamarca"}, "19-L": {"cajamarca"}, "20-L": {"cajamarca"}, "21-L": {"cajamarca"},
+                          "22-L": {"cajamarca"}, "24-L": {"cajamarca"}, "23-L": {"junin"},
+                          "25-L": {"lima", "municipalidad metropolitana de lima"}, "17-L": {"lima", "pasco"},
+                          "15-L": {"junin", "pasco", "huanuco", "san martin", "amazonas", "cajamarca"},
+                          "16-L": {"junin", "pasco", "huanuco", "san martin", "amazonas", "cajamarca"},
+                          "26-L": {"arequipa"}, "27-L": {"lima", "municipalidad metropolitana de lima"}, "28-L": {"arequipa"},
+                          "30-L": {"ancash"}, "31-L": {"arequipa"}, "32-L": {"ica", "arequipa"}}
 # ESTUDIOS LOCALES (serie «L» de la biblioteca: tesis, artículos, informes que no son boletines; 10/12/2026):
 # recuadro (oeste, sur, este, norte) del área que estudian. Si el recuadro pasa de ~13 000 km², sus citas exigen una
 # localidad de la cuadrícula como las de los boletines regionales (localidad.es_amplio).
@@ -171,7 +187,8 @@ def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str], calificar
     exige_prefijo = exige if exige is not None else len(clave) < 6 or " " not in clave and clave in vidrio_desc.plano(
         "inca santa chonta muni ene puente labra oriente ambo tarma salinas sandia murco chambira mainique oyon")
     filas = _filas(c, clave, boletines)
-    paginas, mejor, quim, niveles = [], None, [], {"alta": 0, "media": 0, "baja": 0, "no": 0}
+    paginas, quim, niveles = [], [], {"alta": 0, "media": 0, "baja": 0, "no": 0}
+    mejores: dict = {}            # mejor cita de CADA documento; al final manda el más reciente (regla del usuario)
     estrat: dict[str, list] = {"espesor": [], "contacto": [], "edad": []}
     vistas: set = set()
     for archivo, pag, texto, origen, cod, tp in filas:
@@ -196,13 +213,15 @@ def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str], calificar
             clave_r = (vidrio_desc.ORDEN_NIVEL[r["nivel"]], -r["puntaje"])
             if r["roca"]:
                 niveles[r["nivel"]] += 1
+            mejor = mejores.get(cod)
             if r["roca"] and (mejor is None or clave_r < mejor[0]):
                 cita = re.sub(r"\s+", " ", ventana).strip().lstrip(".,;: ")
                 if cita[:1].islower() and " " in cita:       # empieza a media palabra («nte. Estratigráficamente…»)
                     cita = "… " + cita.split(" ", 1)[1].lstrip(".,;: ")
-                mejor = (clave_r, {"texto": cita[:520], "codigo": cod, "archivo": archivo, "pagina": pag, "ocr": de_ocr, "nivel": r["nivel"],
-                                   "puntaje": r["puntaje"], "a_favor": r["a_favor"], "en_contra": r["en_contra"],
-                                   **({"lugar": lugar} if lugar else {})})
+                mejores[cod] = (clave_r, {"texto": cita[:520], "codigo": cod, "archivo": archivo, "pagina": pag, "ocr": de_ocr,
+                                          "nivel": r["nivel"], "puntaje": r["puntaje"], "a_favor": r["a_favor"],
+                                          "en_contra": r["en_contra"], "anio": b.anio(c, cod),
+                                          **({"lugar": lugar} if lugar else {})})
             # estratigrafía: en la oración de la mención, el dato va DESPUÉS del nombre («la Fm. Chimú … infrayace a…»;
             # «Sobreyace a la Fm. Chimú» habla de otra unidad); en la oración siguiente, solo si no nombra otra unidad
             a, z = _oracion(texto, m.start())
@@ -238,7 +257,13 @@ def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str], calificar
         if k not in vistos:
             vistos.add(k)
             qu.append(q)
-    return {"n_paginas": len(paginas), "paginas": paginas[:12], "cita": mejor[1] if mejor else None, "quimica": qu[:6],
+    # EL MÁS MODERNO MANDA (24/12/2026, regla del usuario): si varios documentos describen la roca de esta unidad en
+    # esta cuadrícula, la cita vigente es la del más reciente (mejor laboratorio, ubicación y muestreo); las de los
+    # anteriores quedan como «antecedentes» (máx. 2), con su año. Sin año conocido: va al final.
+    orden = sorted(mejores.values(), key=lambda x: (-(x[1]["anio"] or 0), x[0]))
+    cita = orden[0][1] if orden else None
+    antecedentes = [dict(x[1], texto=x[1]["texto"][:300]) for x in orden[1:3]]
+    return {"n_paginas": len(paginas), "paginas": paginas[:12], "cita": cita, "antecedentes": antecedentes, "quimica": qu[:6],
             "niveles": niveles, "estratigrafia": {k: v[:3] for k, v in estrat.items()}}
 
 
@@ -437,6 +462,64 @@ def columnas(codigo: str, unidades: list[str] | None = None, maximo: int = 3) ->
             out.append({**col, "comunes": comunes})
     out.sort(key=lambda x: (-len(x["comunes"]), -len(x["unidades"])))
     return out[:maximo]
+
+
+FIGURAS = AQUI / "datos" / "figuras_biblioteca.json"           # scripts/ubicaciones/figuras_boletines.py
+CARPETA_FIGURAS = AQUI / "datos" / "figuras_boletines"
+_PRIO_TIPO = {"foto": 0, "tabla": 1, "figura": 2, "columna": 3, "grafico": 4, "mapa": 5}
+
+
+def figuras(codigo: str, materia: str = SILICE, unidades: list[str] | None = None, maximo: int = 8) -> list[dict]:
+    """FIGURAS Y TABLAS de los documentos para el informe de una cuadrícula (24/12/2026, pedido del usuario): de la
+    materia prima pedida y (1) ubicadas por un lugar o coordenada DENTRO de la cuadrícula, (2) a ≤ 12 km de su centro,
+    o (3) de una unidad de la cuadrícula en un documento LOCAL que la cubre (los regionales necesitan el lugar).
+    Orden: cercanía → foto/tabla → documento más reciente. Solo las que tienen su imagen en el disco."""
+    import math
+    import localidad
+    import ranking
+    from shapely.geometry import Point
+    figs = _leer(FIGURAS, "figuras") or []
+    if not figs:
+        return []
+    materia = materia or SILICE
+    lat, lon = ranking._centro(codigo)
+    pt = Point(lon, lat)
+    if "cob_todas" not in _cache2:
+        _cache2["cob_todas"] = coberturas()
+    cub = {k: polys for k, polys in _cache2["cob_todas"].items() if any(p.contains(pt) for p in polys)}
+    claves = {k for k in (nombre_clave(u) for u in unidades or []) if k}
+
+    def dist(a, b_):
+        return math.hypot((a[0] - b_[0]) * 111.0, (a[1] - b_[1]) * 111.0 * math.cos(math.radians(a[0])))
+    out = []
+    for f in figs:
+        if materia not in f.get("materias", []) or not (CARPETA_FIGURAS / f["imagen"]).exists():
+            continue
+        en, cerca = None, None
+        for lg in f.get("lugares") or []:
+            d = dist((lat, lon), (lg["lat"], lg["lon"]))
+            if lg.get("celda") == codigo:
+                en, cerca = lg, 0
+                break
+            if d <= 12 and (cerca is None or d < cerca):
+                en, cerca = lg, d
+        nivel = 0 if (en and cerca == 0) else 1 if en else None
+        comunes = sorted(claves & set(f.get("unidades") or []))
+        if nivel is None and comunes and f["codigo"] in cub and not localidad.es_amplio(f["codigo"], cub[f["codigo"]]):
+            nivel = 2
+        if nivel is None:
+            continue
+        out.append({**f, "nivel": nivel, "lugar": en["nombre"] if en else None,
+                    "km": round(cerca, 1) if cerca else None, "comunes": comunes})
+    out.sort(key=lambda x: (x["nivel"], _PRIO_TIPO.get(x["tipo"], 9), -(x.get("anio") or 0)))
+    # sin repetir la misma página
+    vistos, res = set(), []
+    for x in out:
+        k = (x["codigo"], x["pagina"])
+        if k not in vistos:
+            vistos.add(k)
+            res.append(x)
+    return res[:maximo]
 
 
 def puntos(codigo: str, materia: str = SILICE) -> list[dict]:

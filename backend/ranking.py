@@ -225,6 +225,7 @@ def _boletin(e: dict | None) -> dict | None:
     if not e:
         return None
     return {"n_paginas": e["n_paginas"], "niveles": e.get("niveles", {}), "cita": e.get("cita"),
+            "antecedentes": e.get("antecedentes") or [],
             "quimica": (e.get("quimica") or [])[:3], "boletines": e.get("boletines", [])}
 
 
@@ -373,6 +374,7 @@ def materia(material: str) -> dict | None:
         if e:
             es = e.get("estratigrafia") or {}
             bol = {"n_paginas": e.get("n_paginas"), "niveles": e.get("niveles"), "cita": e.get("cita"),
+                   "antecedentes": e.get("antecedentes") or [],
                    "boletines": e.get("boletines"), "quimica": (e.get("quimica") or [])[:3],
                    "espesor": (es.get("espesor") or [])[:2], "contacto": (es.get("contacto") or [])[:1]}
         filas.append({**{k: v for k, v in f.items() if k != "evid"}, "boletin": bol})

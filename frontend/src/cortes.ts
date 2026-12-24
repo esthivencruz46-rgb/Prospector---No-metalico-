@@ -25,7 +25,8 @@ export const CORTES_DEFECTO: Cortes = { p_ferruginosa: 0.3, arcilla: 0.3, p_ndvi
  *  todas; la ARCILLA (B11/B12) no sirve para la DOLOMITA: los carbonatos absorben cerca de 2,33 µm, en el borde de
  *  B12, y también suben B11/B12, así que con el corte de la sílice se descartaría justo la roca buena → arcilla P100
  *  (sin filtro). Feldespatos: igual que la sílice (la caolinización también sube B11/B12 y les quita álcalis). */
-const DEFECTO_MATERIA: Record<string, Partial<Cortes>> = { dolomita: { arcilla: 1 } };
+// carbonatos (dolomita, caliza): sin filtro de arcilla, el carbonato también sube B11/B12
+const DEFECTO_MATERIA: Record<string, Partial<Cortes>> = { dolomita: { arcilla: 1 }, caliza: { arcilla: 1 } };
 let materia = "arena_silicea";
 let CLAVE = "prospector-rmi:cortes";
 /** App la llama al cambiar la materia prima: cada una guarda su preferencia de cortes. */

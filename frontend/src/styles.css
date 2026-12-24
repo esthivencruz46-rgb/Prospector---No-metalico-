@@ -1138,6 +1138,7 @@ details.toma.plegable.alerta { border-left-color: #fbbf24; }
 .lista-desc .bol-rk { grid-column: 1 / -1; display: block; margin-top: 4px; padding: 5px 8px; border-left: 2px solid var(--cobre, #c08a4a); background: var(--sup-1, rgba(255,255,255,.03)); color: var(--suave); line-height: 1.45; cursor: default; }
 .lista-desc .bol-rk .eti { font-variant: small-caps; letter-spacing: .04em; color: var(--cobre, #c08a4a); font-weight: 600; }
 .lista-desc .bol-rk .cita-rk { display: block; margin-top: 3px; color: var(--texto, #e5e7eb); }
+.bol-rk .antec-rk { display: block; margin-top: 2px; color: var(--suave, #94a3b8); font-size: 11px; }
 .lista-desc .bol-rk .cita-rk i { border: 1px solid; font-style: normal; font-size: 10.5px; font-weight: 600; padding: 0 5px; border-radius: 3px; margin-right: 2px; }
 .lista-desc .bol-rk a { color: var(--acento, #5aa9e6); text-decoration: none; font-family: "JetBrains Mono", monospace; font-size: 10.5px; }
 .lista-desc .bol-rk .quim-rk { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 3px; }
@@ -1581,3 +1582,38 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .texto-guia b { font: 700 26px var(--mono, monospace); color: #facc15; }
 .texto-guia small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-guia button { padding: 6px 10px; font-size: 12px; }
+
+/* figuras y tablas de los documentos (24/12/2026) */
+.bol-celda .figs-bol { margin-top: 8px; }
+.bol-celda .figs-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 4px; }
+.bol-celda .figs-rejilla figure { margin: 0; background: var(--sup-2, #1b2532); border: 1px solid var(--linea, #2a3644); border-radius: 6px; overflow: hidden; }
+.bol-celda .figs-rejilla img { width: 100%; height: 110px; object-fit: cover; display: block; background: #fff; }
+.bol-celda .figs-rejilla figcaption { padding: 4px 6px; font-size: 11px; line-height: 1.3; }
+.bol-celda .figs-rejilla figcaption small { color: var(--tenue, #94a3b8); }
+
+/* fotos de los documentos en el mapa, como la cámara de Google Maps (24/12/2026) */
+.marca-foto { background: none; border: 0; }
+.marca-foto .cam-foto { position: relative; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px;
+  border-radius: 50%; background: #64748b; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.55); cursor: pointer; }
+.marca-foto .cam-foto b { position: absolute; top: -7px; right: -9px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px;
+  background: #fff; color: #0f172a; font: 700 10px/15px var(--mono, monospace); text-align: center; }
+.marca-foto .nom-foto { position: absolute; left: 30px; top: 4px; white-space: nowrap; color: #fff; font-size: 12px; font-weight: 600;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; pointer-events: none; }
+.popup-foto .leaflet-popup-content { margin: 8px; }
+.pop-foto .pf-cab { margin-bottom: 5px; }
+.pop-foto .pf-cab small { color: #94a3b8; margin-left: 4px; }
+.pop-foto img { display: block; width: 100%; max-height: 46vh; object-fit: contain; background: #fff; border-radius: 4px; }
+.pop-foto .pf-pie { margin-top: 5px; font-size: 12px; line-height: 1.35; }
+.pop-foto .pf-ref { margin-top: 3px; font-size: 11px; color: #94a3b8; }
+.pop-foto .pf-nav { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 6px; font-size: 12px; }
+.pop-foto .pf-nav button { width: 30px; height: 26px; border-radius: 6px; border: 1px solid #475569; background: #1e293b; color: #fff;
+  font-size: 17px; line-height: 1; cursor: pointer; }
+.pop-foto .pf-nota { display: block; margin-top: 5px; font-size: 10px; color: #94a3b8; }
+.pop-foto .pf-mats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.pop-foto .pf-mat { padding: 1px 7px; border-radius: 9px; color: #fff; font-size: 10.5px; font-weight: 600; text-shadow: 0 0 2px rgba(0,0,0,.5); }
+/* botones de materia prima de «Fotos de los documentos» (panel de capas) */
+.filtro-fotos { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px 26px; }
+.filtro-fotos button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 12px; font-size: 11.5px;
+  border: 1px solid var(--linea, #334155); background: transparent; color: var(--tenue, #94a3b8); cursor: pointer; }
+.filtro-fotos button i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid #fff; }
+.filtro-fotos button.activo { color: #fff; border-color: var(--acento, #4fb3ff); background: rgba(79, 179, 255, .16); }

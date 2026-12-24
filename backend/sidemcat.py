@@ -244,14 +244,32 @@ _UA = {"User-Agent": "Mozilla/5.0 (Prospector RMI)", "Accept": "application/json
 
 
 def _get(url: str, timeout: int = 40):
+    """digital.ingemmet.gob.pe tampoco envía el intermedio Sectigo (como GEOCATMIN): sin bundle_ca() Python falla
+    con CERTIFICATE_VERIFY_FAILED (24/12/2026). Se usa SIEMPRE el bundle (certifi + intermedio), nunca verify=False."""
     import requests
-    try:
-        r = requests.get(url, headers=_UA, timeout=timeout)
-    except requests.exceptions.SSLError:
-        import geocatmin_rmi as g
-        r = requests.get(url, headers=_UA, timeout=timeout, verify=g.bundle_ca())
+    import geocatmin_rmi as g
+    r = requests.get(url, headers=_UA, timeout=timeout, verify=g.bundle_ca())
     r.raise_for_status()
     return r
+
+
+PAGINA = "https://digital.ingemmet.gob.pe/serviciosdigitales/app/sidemcat/consulta"
+
+
+def responde(timeout: int = 12) -> tuple[bool, str | None]:
+    """¿Responde SIDEMCAT? (indicador de la cabecera; UNA petición a la página pública de consulta, como máximo cada
+    5 min). Devuelve (ok, motivo si no responde)."""
+    import requests
+    import geocatmin_rmi as g
+    try:
+        r = requests.get(PAGINA, headers=_UA, timeout=timeout, verify=g.bundle_ca())
+        return (r.status_code < 500, None if r.status_code < 500 else f"error {r.status_code} del servidor de INGEMMET")
+    except requests.exceptions.SSLError:
+        return False, "certificado no válido en el servidor de INGEMMET"
+    except requests.exceptions.Timeout:
+        return False, "no respondió a tiempo"
+    except Exception as e:  # noqa: BLE001
+        return False, f"sin conexión ({type(e).__name__})"
 
 
 def buscar(q: str) -> list[dict]:

@@ -113,6 +113,44 @@
    ],
    "rmi": [],
    "nota": "Dolomía para vidrio flotado (ref.: MgO ≥ 19 %, Fe2O3 ≤ 0,10 %, SiO2 ≤ 1,5 %). Incluye el MÁRMOL (09/12/2026: en laboratorio se vio dolomita en mármoles); confirmar MgO con análisis."
+  },
+  {
+   "id": "caliza",
+   "nombre": "Caliza",
+   "sinonimos": [
+    "CARBONATO DE CALCIO",
+    "CALCÁREO"
+   ],
+   "clases": {
+    "A": [
+     "CALIZA",
+     "TRAVERTINO"
+    ],
+    "B": [
+     "MÁRMOL",
+     "CALCARENITA",
+     "COQUINA"
+    ],
+    "C": [
+     "CALCÁREA",
+     "CALCÁREO",
+     "MARGA"
+    ]
+   },
+   "formaciones": [
+    "JUMASHA",
+    "FORMACIÓN ATOCONGO",
+    "FORMACIÓN CAJAMARCA",
+    "ARCURQUINA",
+    "CONDORSINGA"
+   ],
+   "descartar": [
+    "ANDESITA",
+    "TOBA",
+    "DERRAME"
+   ],
+   "rmi": [],
+   "nota": "Caliza para vidrio flotado, con muy poco hierro y sin refractarios (24/12/2026). Referencia: caliza de muy alta pureza CaO > 55,2 %, MgO < 0,8 %, SiO2 < 0,2 %, Fe2O3 < 0,05 % (Mitchell–BGS 2014, citado en el boletín 61-B). Confirmar con análisis: la carta no da la química."
   }
  ]
 }

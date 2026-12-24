@@ -55,6 +55,7 @@ import relieve
 import restricciones
 import rutas
 import sentinel_silice
+import sidemcat
 from materiales import filtro_texto, formaciones_publicas, lista_publica
 
 app = FastAPI(title="Prospector RMI API", version="1.0.0")
@@ -109,7 +110,8 @@ def health():
     return {"status": "ok", "sentinel": sentinel_silice.disponible(), "geologia_local": geo}
 
 
-_ESTADO: dict = {"t": 0.0, "geocatmin": None, "fallos": 0}
+_ESTADO: dict = {"t": 0.0, "geocatmin": None, "fallos": 0,
+                 "t_sid": 0.0, "sidemcat": None, "sidemcat_motivo": None, "fallos_sid": 0}
 
 
 def _geocatmin_responde() -> bool:
@@ -131,15 +133,34 @@ def estado_servicios():
     Recién a la SEGUNDA revisión fallida seguida se marca «no responde» (una lentitud suelta
     pintaba el indicador en rojo y mostraba el aviso aunque las búsquedas funcionaban)."""
     import time as _t
-    if _t.time() - _ESTADO["t"] > 60:
-        if _geocatmin_responde():
-            _ESTADO["geocatmin"], _ESTADO["fallos"] = True, 0
-        else:
-            _ESTADO["fallos"] += 1
-            if _ESTADO["fallos"] >= 2:
-                _ESTADO["geocatmin"] = False
-        _ESTADO["t"] = _t.time()
-    return {"geocatmin": _ESTADO["geocatmin"], "sentinel": sentinel_silice.disponible(), **health()}
+    from concurrent.futures import ThreadPoolExecutor
+    ahora = _t.time()
+    revisar_geo = ahora - _ESTADO["t"] > 60
+    revisar_sid = ahora - _ESTADO["t_sid"] > 300          # SIDEMCAT: como máximo cada 5 min (24/12/2026)
+    if revisar_geo or revisar_sid:
+        with ThreadPoolExecutor(2) as ex:
+            f_geo = ex.submit(_geocatmin_responde) if revisar_geo else None
+            f_sid = ex.submit(sidemcat.responde) if revisar_sid else None
+            if f_geo:
+                if f_geo.result():
+                    _ESTADO["geocatmin"], _ESTADO["fallos"] = True, 0
+                else:
+                    _ESTADO["fallos"] += 1
+                    if _ESTADO["fallos"] >= 2:
+                        _ESTADO["geocatmin"] = False
+                _ESTADO["t"] = _t.time()
+            if f_sid:
+                ok, motivo = f_sid.result()
+                # igual que GEOCATMIN: «no responde» recién a la segunda revisión fallida seguida
+                if ok:
+                    _ESTADO.update(sidemcat=True, sidemcat_motivo=None, fallos_sid=0)
+                else:
+                    _ESTADO["fallos_sid"] += 1
+                    if _ESTADO["fallos_sid"] >= 2 or _ESTADO["sidemcat"] is None:
+                        _ESTADO.update(sidemcat=False, sidemcat_motivo=motivo)
+                _ESTADO["t_sid"] = _t.time()
+    return {"geocatmin": _ESTADO["geocatmin"], "sentinel": sentinel_silice.disponible(),
+            "sidemcat": _ESTADO["sidemcat"], "sidemcat_motivo": _ESTADO["sidemcat_motivo"], **health()}
 
 
 @app.get("/materiales")
@@ -605,6 +626,50 @@ def biblioteca_columna(imagen: str):
     return FileResponse(ev.CARPETA_COLUMNAS / imagen, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800"})
 
 
+@app.get("/biblioteca/figuras/{codigo}")
+def biblioteca_figuras(codigo: str, materia: str = "arena_silicea", unidades: str = ""):
+    """Figuras y tablas de los documentos de la biblioteca para una cuadrícula y materia prima (24/12/2026)."""
+    import evidencia_bib as ev
+    figs = ev.figuras(codigo, materia, [u for u in unidades.split("|") if u], maximo=12)
+    return {"figuras": [{k: f.get(k) for k in ("codigo", "anio", "pagina", "tipo", "titulo", "lugar", "km", "nivel", "comunes",
+                                               "imagen", "ancho", "alto", "ocr", "archivo")} for f in figs]}
+
+
+@app.get("/biblioteca/fotos_mapa")
+def biblioteca_fotos_mapa(materia: str = ""):
+    """FOTOS EN EL MAPA, como la cámara de Google Maps (24/12/2026, pedido del usuario): cada lugar donde un documento
+    de la biblioteca tiene una foto, figura o tabla ubicada (por el nombre del lugar o coordenadas), con sus imágenes.
+    `materia` vacía = todas."""
+    import evidencia_bib as ev
+    lugares: dict = {}
+    for f in ev._leer(ev.FIGURAS, "figuras") or []:
+        if materia and materia not in f.get("materias", []):
+            continue
+        if not (ev.CARPETA_FIGURAS / f["imagen"]).exists():
+            continue
+        for lg in f.get("lugares") or []:
+            k = (round(lg["lat"], 4), round(lg["lon"], 4))
+            d = lugares.setdefault(k, {"lat": lg["lat"], "lon": lg["lon"], "nombre": lg["nombre"], "celda": lg.get("celda"),
+                                       "fotos": []})
+            if not any(x["imagen"] == f["imagen"] for x in d["fotos"]):
+                d["fotos"].append({k2: f.get(k2) for k2 in ("imagen", "titulo", "tipo", "codigo", "anio", "pagina", "archivo",
+                                                            "materias", "ocr", "ancho", "alto")})
+    orden = {"foto": 0, "figura": 1, "mapa": 2, "tabla": 3}
+    for d in lugares.values():
+        d["fotos"].sort(key=lambda x: (orden.get(x["tipo"], 9), -(x.get("anio") or 0)))
+    return {"lugares": list(lugares.values())}
+
+
+@app.get("/biblioteca/figura/{imagen}")
+def biblioteca_figura(imagen: str):
+    """Imagen recortada de una figura o tabla de un documento (solo nombres del índice)."""
+    import evidencia_bib as ev
+    from fastapi.responses import FileResponse
+    if imagen not in {f["imagen"] for f in ev._leer(ev.FIGURAS, "figuras") or []} or not (ev.CARPETA_FIGURAS / imagen).exists():
+        raise HTTPException(404, "No existe esa figura")
+    return FileResponse(ev.CARPETA_FIGURAS / imagen, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800"})
+
+
 @app.get("/supermaduras/celda/{codigo}")
 def supermaduras_celda(codigo: str):
     """Unidades supermaduras, canteras y ocurrencias dentro de una cuadrícula 1:25 000."""
@@ -667,6 +732,7 @@ def _lamina_png(q: dict) -> bytes:
     import laminas
     armar = {"geologia_desc": laminas.descripcion_geologica, "texto": laminas.pagina_texto, "portada": informe.portada,
              "antecedentes": informe.antecedentes, "unidades": informe.unidades, "estratigrafia": informe.estratigrafia,
+             "figuras": informe.figuras,
              "analisis": informe.analisis, "vista3d": laminas.vista3d_pagina}.get(q.get("tipo"), laminas.generar)
     return armar(q)
 

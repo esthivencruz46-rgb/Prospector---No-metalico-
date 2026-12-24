@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import L from "leaflet";
 import { dynamicMapLayer } from "esri-leaflet";
 import { CapaEstructuras } from "./estructuras";
+import { CapaFotos } from "./fotosMapa";
 import "leaflet/dist/leaflet.css";
 import "./esriParche"; // evita errores al apagar capas GEOCATMIN mientras cargan
 import { CapaGeoHibrida, CapaGeoLocalHuecos } from "./geologiaLocal";
@@ -49,7 +50,7 @@ export type IdCapa =
   | "areas_libres" | "catastro_nm"
   | "resultados" | "s2_arcillas"
   | "s2_prioridad_libre" | "s2_prioridad_ndvi" | "s2_natural" | "s2_swir" | "s2_ndvi" | "s2_bsi" | "s2_ferruginosas"
-  | "fabrica" | "cuadricula";
+  | "fabrica" | "cuadricula" | "fotos_doc";
 
 /** Capas con interruptor, agrupadas por la pregunta que responden (las de Sentinel-2 se eligen
  *  aparte: ver App.tsx VISTAS_S2). */
@@ -64,6 +65,7 @@ export const CAPAS: { id: IdCapa; nombre: string; nota?: string; grupo: "geo" | 
   { id: "restringidas", nombre: "Áreas protegidas y restringidas", nota: "ANP, arqueológicas, urbanas, forestales…", grupo: "derechos" },
   { id: "catastro", nombre: "Concesiones mineras", nota: "toca una para ver su ficha", grupo: "derechos" },
   { id: "catastro_nm", nombre: "Solo concesiones NO metálicas", nota: "indicio de canteras de arena, sílice, caliza…", grupo: "derechos" },
+  { id: "fotos_doc", nombre: "Fotos de los documentos", nota: "cámara = foto, figura o tabla de un boletín, tesis o artículo en ese lugar · color = materia prima (dividido = varias) · filtra con los botones", grupo: "ref" },
   { id: "fabrica", nombre: "Fábrica", nota: "San Vicente de Cañete (fija)", grupo: "ref" },
   { id: "cuadricula", nombre: "Cuadrícula 1:25 000", nota: "tócala para analizarla · zoom ≥ 8", grupo: "ref" },
   { id: "s2_arcillas", nombre: "Arcillas", grupo: "s2" },
@@ -253,6 +255,8 @@ class CapaInteres extends L.Layer {
 interface Props {
   /** filtro SQL de las «rocas de interés» de la materia prima elegida (sin él: las silíceas) */
   sqlInteres?: { sql50?: string; sql100?: string; id?: string };
+  /** «Fotos de los documentos»: solo las de estas materias primas (vacío = todas) */
+  fotosMaterias?: string[];
   /** true = la geología se dibuja con la copia guardada en la app (sin internet o INGEMMET caído) */
   geologiaLocal?: boolean;
   /** sin internet: fondo con departamentos y provincias guardados en la app (el satélite no carga) */
@@ -444,6 +448,7 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     paneGrilla.style.pointerEvents = "none";
     m.createPane("sentinel").style.zIndex = "370";
     m.createPane("catastro").style.zIndex = "380";
+    m.createPane("fotosDoc").style.zIndex = "642";
 
     bases.current.satelite = L.layerGroup([
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Esri World Imagery" }),
@@ -560,6 +565,7 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
       geo50_si: new CapaInteres(new CapaGeoHibrida(geo50_si, "50K", true, op("geo50_si"), "geologiaSi"),
         new CapaComplemento100(p.sqlInteres?.id, op("geo50_si")), op("geo50_si")),
       estructuras: new CapaEstructuras(),
+      fotos_doc: new CapaFotos(),
       restringidas: restringidasYForestales,
       areas_libres: new CapaLibres(),
       catastro: (dynamicMapLayer({ url: `${GEOCATMIN}/SERV_CATASTRO_MINERO_WGS84/MapServer`, layers: [0], opacity: 0.7, pane: "catastro", ...opcionesImagen } as any) as any)
@@ -993,7 +999,13 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     c.geo50_si?.setLayerDefs?.({ 7: p.sqlInteres?.sql50 || sqlSilice(["LITOLOGIA", "DESCRIP"]) });
     c.geo100_si?.setLayerDefs?.({ 6: p.sqlInteres?.sql100 || sqlSilice(["DESCRIP"]) });
     c.geo50_si?.setMaterial?.(p.sqlInteres?.id);
+    c.fotos_doc?.setActiva?.(p.sqlInteres?.id);
   }, [p.sqlInteres?.sql50, p.sqlInteres?.sql100, p.sqlInteres?.id]);
+
+  // ---- fotos de los documentos: botones de materia prima del panel de capas
+  useEffect(() => {
+    (capasRef.current as Record<string, any> | null)?.fotos_doc?.setFiltro?.(p.fotosMaterias ?? []);
+  }, [(p.fotosMaterias ?? []).join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- cuadrículas de 100 ha sobre lo libre + petitorios propuestos (pane «petitorio»)
   const capaC100 = useRef<L.LayerGroup | null>(null);

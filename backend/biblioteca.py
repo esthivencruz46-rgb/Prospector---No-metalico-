@@ -170,6 +170,56 @@ def codigo_de(nombre: str) -> str | None:
     return f"{int(m.group(2))}-{m.group(1)}" if m else None
 
 
+# AÑO DE PUBLICACIÓN (24/12/2026, regla del usuario: «si dos boletines hablan del mismo lugar y las fechas son
+# diferentes, se hace caso al más moderno»). Se lee de la portada y los créditos (Depósito Legal, edición, «Lima, 2016»,
+# ©, mes y año) de las páginas 1–6; si el nombre del archivo o el título traen un año («Chong 2016»), ese manda.
+_RE_ANIO = [r"dep[oó]sito legal[^\d]{0,40}(?:n[°º.o]*\s*)?((?:19|20)\d\d)\s*-",
+            r"(?:primera|1ra\.?|segunda) edici[oó]n[^\d]{0,40}((?:19|20)\d\d)",
+            r"lima[ ,\-–]+(?:per[uú][ ,\-–]+)?(?:\w+\s+(?:de\s+)?)?((?:19|20)\d\d)\b",
+            r"©\s*(?:ingemmet|instituto)?[^\d]{0,30}((?:19|20)\d\d)",
+            r"\b(?:diciembre|noviembre|octubre|setiembre|septiembre|agosto|julio|junio|mayo|abril|marzo|febrero|enero)"
+            r"[ ,del]+((?:19|20)\d\d)\b"]
+_ANIOS: dict = {}
+# leídos a mano en la carátula (24/12/2026) donde la portada no trae créditos con año; 33-B = año del trabajo de campo
+ANIOS_DOC = {"33-B": 2011, "19-L": 2020, "23-L": 2019, "11-L": 2018, "12-L": 2018, "9-L": 2018, "18-L": 2016,
+             "20-L": 2016, "22-L": 2017, "24-L": 2023, "27-L": 2024, "28-L": 2014, "3-L": 2010}
+
+
+def anio(c: sqlite3.Connection, codigo: str) -> int | None:
+    """Año de publicación de un documento de la biblioteca (por su código «40-B», «8-L»…) o None."""
+    if codigo in ANIOS_DOC:
+        return ANIOS_DOC[codigo]
+    if codigo in _ANIOS:
+        return _ANIOS[codigo]
+    try:
+        fila = c.execute("SELECT archivo, titulo FROM boletines WHERE codigo = ?", (codigo,)).fetchone()
+    except sqlite3.Error:                     # índice antiguo o de prueba sin esas columnas: sin año
+        return None
+    y = None
+    if fila:
+        archivo, titulo = fila
+        m = re.search(r"(?<!\d)((?:19|20)\d\d)(?!\d)", f"{titulo or ''} {archivo}")
+        if m and 1950 <= int(m.group(1)) <= 2030:
+            y = int(m.group(1))
+        else:
+            votos: dict = {}
+            try:
+                filas = c.execute("SELECT texto FROM paginas WHERE archivo = ? AND pagina <= 6", (archivo,)).fetchall()
+            except sqlite3.Error:
+                filas = []
+            for (t,) in filas:
+                t = t.lower()
+                for p in _RE_ANIO:
+                    for mm in re.finditer(p, t):
+                        v = int(mm.group(1))
+                        if 1950 <= v <= 2030:
+                            votos[v] = votos.get(v, 0) + 1
+            if votos:
+                y = max(votos, key=lambda k: (votos[k], k))
+    _ANIOS[codigo] = y
+    return y
+
+
 def _titulo_de(nombre: str, primera: str = "") -> str:
     if not codigo_de(nombre):      # tesis, informes…: el título entre comillas de la carátula, si lo hay
         m = re.search(r"[“\"]([^”\"]{15,220})[”\"]", primera)

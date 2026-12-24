@@ -1,7 +1,7 @@
 // Láminas cartográficas profesionales de una cuadrícula (y de la ruta): la app arma el contenido con lo
 // que ya tiene del análisis y el servidor dibuja la lámina A3 (backend/laminas.py): marco UTM, norte,
 // escalas, ubicación por departamento, leyenda, datos y membrete.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, FileImage, Loader2, X } from "lucide-react";
 import { CLASES_COLOR, conNdviBsi, cortesDe, cortesGuardados, recalculable, recalcular } from "./cortes";
 
@@ -10,13 +10,13 @@ const leyendaClases = (p0: number, menos: string, mas: string) => CLASES_COLOR.m
   const a = Math.round(100 * (p0 + ((1 - p0) * i) / 10)), b = Math.round(100 * (p0 + ((1 - p0) * (i + 1)) / 10));
   return { color, texto: `Clase ${i + 1} · P${a}–P${b}${i === 0 ? ` (${menos})` : i === 9 ? ` (${mas})` : ""}` };
 });
-import { api, despertarServidor, type Afloramiento, type ConcesionElegida, type GeologiaConcesion, type ResultadoBusqueda, type ResultadoSentinel, type Ruta } from "./api";
+import { api, API_URL, despertarServidor, pedirCrudo, type Afloramiento, type ConcesionElegida, type GeologiaConcesion, type ResultadoBusqueda, type ResultadoSentinel, type Ruta } from "./api";
 import { gms, utm, type Celda } from "./geo";
 import { etiquetaPet, type ResultadoC100 } from "./cuadriculas100";
 import { guardarArchivo, pantallaEncendida, recordarInforme, tomarInforme } from "./guardar";
 
 type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "protegidas" | "concesiones" | "libres"
-  | "geologia_completa" | "geologia_desc" | "topografia" | "vista3d" | "carta_nacional" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "petitorio" | "petitorio_vertices" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "analisis" | "geologia";
+  | "geologia_completa" | "geologia_desc" | "topografia" | "vista3d" | "carta_nacional" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "petitorio" | "petitorio_vertices" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "figuras" | "analisis" | "geologia";
 interface Props {
   celda: Celda;
   /** concesión elegida que toca la cuadrícula (03/12/2026): si el usuario marca la casilla, su borde va en las láminas */
@@ -88,6 +88,7 @@ const NOMBRES: Record<Tipo, string> = {
   unidades: "Análisis bibliográfico de las unidades elegidas",
   lugares: "Lugares citados en los boletines y canteras con química",
   estratigrafia: "Estratigrafía y columna de los boletines",
+  figuras: "Figuras y tablas de los documentos (fotos, química, DRX)",
   analisis: "Análisis de las capas y síntesis",
   geologia: "Geología de interés (zonas A/B/C)",
 };
@@ -104,6 +105,18 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
   const [fase, setFase] = useState("");
   const [avance, setAvance] = useState<{ hechas: number; total: number; mb?: number | null; errores?: string[] } | null>(null);
   const bbox = s2?.bbox;
+  // cuántas figuras/tablas de los documentos hay para esta zona (null = aún no se sabe o sin servidor)
+  const [nFiguras, setNFiguras] = useState<number | null>(null);
+  const codFig = (celda.escala === "CONC" ? celda.base : celda.codigo) ?? celda.codigo;
+  const udsFig = (unidadesPrio?.length ? unidadesPrio.map((u) => u.nombre) : [...new Set(res.afloramientos.map((a) => a.unidad))]).join("|");
+  useEffect(() => {
+    let vivo = true;
+    pedirCrudo(`${API_URL}/biblioteca/figuras/${encodeURIComponent(codFig)}?unidades=${encodeURIComponent(udsFig)}&materia=${encodeURIComponent(materiaId ?? "arena_silicea")}`, undefined, 20000)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((x: { figuras: unknown[] } | null) => { if (vivo && x) setNFiguras(x.figuras.length); })
+      .catch(() => { /* sin servidor: se deja elegir */ });
+    return () => { vivo = false; };
+  }, [codFig, udsFig, materiaId]);
   const disponible: Record<Tipo, string | null> = {
     geologia: res.afloramientos.length ? null : "sin zonas favorables en esta cuadrícula",
     arcillas: s2?.capas?.arcillas && bbox ? null : "necesita el análisis Sentinel-2",
@@ -127,8 +140,13 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
     antecedentes: res.soloSatelite ? "necesita la geología" : null,
     unidades: res.soloSatelite ? "necesita la geología" : !unidadesPrio?.length ? "elige unidades para la Prioridad libre" : null,
     lugares: null, estratigrafia: res.soloSatelite ? "necesita la geología" : null,   // los arma el servidor (boletines)
+    figuras: nFiguras === 0 ? "ningún documento de la biblioteca trae figuras de esta zona" : null,
     analisis: s2?.disponible && !res.soloSatelite ? null : "necesita geología + Sentinel-2",
   };
+  useEffect(() => {          // ¿hay figuras o tablas de los documentos para esta cuadrícula? (24/12/2026)
+    if (nFiguras !== 0) return;
+    setElegidas((e) => { if (!e.has("figuras")) return e; const n = new Set(e); n.delete("figuras"); return n; });
+  }, [nFiguras]);
   const [conBorde, setConBorde] = useState(() => { try { return localStorage.getItem("prospector-rmi:lamina-concesion") !== "no"; } catch { return true; } });
   const usarConc = !!concesion && conBorde;
   const petsLamina = (petitorio100?.propuestas ?? []).some((x) => x.propio)
@@ -306,7 +324,8 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
         return { ...base, titulo: "Lugares citados en los boletines", zonas: zonasElegidas(0), leyenda: leyendaElegidas,
           fuente: "INGEMMET · boletines (biblioteca: texto y OCR) · INEI · OpenStreetMap" };
       case "estratigrafia":
-        // espesor, contactos y edad de las unidades + tabla de lugares + columna estratigráfica del boletín
+      case "figuras":
+        // estratigrafía: espesor, contactos y edad + lugares + columna; figuras: fotos y tablas de los documentos
         return { ...base, unidades: (unidadesPrio?.length ? unidadesPrio.map((u) => u.nombre)
           : [...new Set(res.afloramientos.map((a) => a.unidad))]).map((nombre) => ({ nombre })) };
       case "analisis": {

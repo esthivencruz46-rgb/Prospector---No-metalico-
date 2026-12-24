@@ -1,5 +1,6 @@
 """CENSO POR MATERIA PRIMA (09/12/2026, pedido del usuario: ranking de dolomita y feldespatos con la carta 1:50 000 y
-el detalle de los boletines, también en la app). Para DOLOMITA (con mármol), FELDESPATO POTÁSICO y FELDESPATO SÓDICO:
+el detalle de los boletines, también en la app). Para DOLOMITA (con mármol), FELDESPATO POTÁSICO, FELDESPATO SÓDICO y
+CALIZA (24/12/2026; química = capa RMI + tablas de los boletines clasificadas por hierro y refractarios):
 
   1. GEOLOGÍA (datos/geologia.sqlite): cada polígono que nombra la roca se califica con lectura_materias (aptitud para
      vidrio por la descripción) y se reparte por cuadrícula 1:25 000 con la regla de cartas de la app (la 1:50 000 donde
@@ -41,13 +42,46 @@ SALIDA = DATOS / "censo_materias.json"
 FAB = (-13.0808, -76.3877)
 ALF = "abcdefghijklmnñopqrstuvxyz"
 FILTRO = ["olom", "rmol", "egmat", "plit", "ienit", "efel", "lbit", "ranit", "rcos", "rtosa", "icroclin",
-          "otásico", "otasico", "rondhj", "lagiogran", "FPsK", "onalit"]
+          "otásico", "otasico", "rondhj", "lagiogran", "FPsK", "onalit", "aliz", "ravert", "oquin", "alcaren"]
 ORD = {"alta": 0, "media": 1, "baja": 2, "no": 3}
 NIV = {"alta": 3, "media": 2, "baja": 1, "no": 0}
 RADIO = 10
 RADIO_UNIDAD_KM = 1.0          # muestra sobre depósito: unidad de la materia prima más cercana hasta 1 km
 GRADO_D = {"vidrio": 3, "casi": 2, "dolomítica": 1}
 GRADO_F = {"apta con beneficio": 3, "prometedora (tipo aplita)": 2, "regular (beneficio fuerte)": 1}
+# caliza (24/12/2026): clase del ranking de materias primas (Fe2O3, CaO, MgO y refractarios Cr/Zr/TiO2)
+GRADO_C = {"vidrio": 3, "casi": 2, "con beneficio": 1}
+
+
+def anio_muestra(m, bib) -> int | None:
+    """Año del estudio de la muestra: «GE34A3 (2016): …» o «Tabla del boletín 40-B p. 12» (año del boletín)."""
+    t = str(m.get("proyecto") or m.get("estudio") or "")
+    x = re.search(r"\(((?:19|20)\d\d)\)", t)
+    if x:
+        return int(x.group(1))
+    x = re.search(r"bolet[ií]n\s+(\d{1,3}-[ABCDL])", t)
+    if x and bib is not None:
+        return b.anio(bib, x.group(1))
+    x = re.search(r"\b((?:19|20)\d\d)\b", t)
+    return int(x.group(1)) if x else None
+
+
+def _mismo_sitio(a, b2) -> bool:
+    """Mismo sitio = a ≤ 300 m, o el mismo nombre a ≤ 2 km (hay «San José», «Zapotal»… en todo el Perú)."""
+    d = km(a["lat"], a["lon"], b2["lat"], b2["lon"])
+    nombre = L.sn(a["sitio"]).strip()
+    return d <= 0.3 or (d <= 2 and nombre == L.sn(b2["sitio"]).strip() and "sin nombre" not in nombre)
+
+
+def vigentes(lista):
+    """EL MÁS MODERNO MANDA (24/12/2026, regla del usuario): si el MISMO sitio (≤ 300 m, o mismo nombre a ≤ 2 km) se analizó en
+    estudios de años distintos, vale el más reciente; los anteriores salen de la cuenta y quedan como «superada»."""
+    vig, sup = [], []
+    for k_, m, u in lista:
+        nuevo = next((m2 for _, m2, _ in lista if m2 is not m and m2.get("anio") and m.get("anio") and m2["anio"] > m["anio"]
+                      and _mismo_sitio(m, m2)), None)
+        (sup if nuevo else vig).append((k_, dict(m, superada_por=f"{nuevo['sitio']} ({nuevo['anio']})") if nuevo else m, u))
+    return vig, sup
 
 
 def km(a, b_, c, d):
@@ -213,10 +247,13 @@ def main():
         "dolomita": [dict(m, g=GRADO_D.get(m["grado"], 0)) for m in q["dolomita"] if m.get("lat")],
         "feldespato_k": [dict(m, g=GRADO_F.get(m["grado"], 0)) for m in q["feldespato"] if m.get("lat") and m["tipo"] == "potásico"],
         "feldespato_na": [dict(m, g=GRADO_F.get(m["grado"], 0)) for m in q["feldespato"] if m.get("lat") and m["tipo"] == "sódico"],
+        "caliza": [dict(m, g=GRADO_C.get(m["grado"], 0)) for m in q.get("caliza", []) if m.get("lat")],
     }
-    for mat, ms in muestras.items():                     # unidad geológica de cada muestra
+    bib0 = sqlite3.connect(b.DB) if b.DB.exists() else None
+    for mat, ms in muestras.items():                     # unidad geológica y año de cada muestra
         for m in ms:
             m["u"] = unidad_muestra(gdb, hojas50, m, mat)
+            m["anio"] = anio_muestra(m, bib0)
         print(mat, "muestras con unidad:", sum(1 for m in ms if m["u"]), "de", len(ms), flush=True)
     rutas = (json.loads((DATOS / "rutas_ranking.json").read_text(encoding="utf-8")).get("celdas") or {}) \
         if (DATOS / "rutas_ranking.json").exists() else {}
@@ -243,10 +280,12 @@ def main():
 
     def quim(x, k_):
         u = x.get("u") or {}
-        return {"km": k_, "sitio": x["sitio"], "grado": x["grado"], "celda": x.get("celda"),
+        return {"km": k_, "sitio": x["sitio"], "grado": x["grado"], "celda": x.get("celda"), "anio": x.get("anio"),
+                **({"superada_por": x["superada_por"]} if x.get("superada_por") else {}),
                 "unidad": u.get("unidad"), "unidad_como": u.get("como"),
                 "fuente": x.get("fuente"), "estudio": (x.get("proyecto") or x.get("estudio") or "")[:90],
-                **{o: x.get(o) for o in ("MgO", "CaO", "Fe2O3", "SiO2", "Al2O3", "K2O", "Na2O")}}
+                **{o: x.get(o) for o in ("MgO", "CaO", "Fe2O3", "SiO2", "Al2O3", "K2O", "Na2O", "TiO2")},
+                **({"refractarios": x["refractarios"]} if x.get("refractarios") else {})}
 
     out = {}
     for mat in L.LECTURAS:
@@ -272,6 +311,7 @@ def main():
                         if dentro not in uc:
                             uc[dentro] = {"ha": ha_unidad_100k(gdb, cod, dentro), "ids": {u["id"]}, "attrs": u["attrs"], "escala": "100K"}
                     (misma if dentro else otra).append((k_, m, dentro))
+            misma, superadas = vigentes(misma)
             gq = max((m["g"] for _, m, _ in misma), default=None)
             zonas = sorted(ce["zonas"].values(), key=lambda z: (ORD[z["nivel"]], -z["p"], -z["ha"])) if ce else []
             for z in zonas:
@@ -307,9 +347,9 @@ def main():
                 prio, motivo = 1, "química de grado vidrio a ≤ 10 km, de la misma unidad"
             elif gq is not None and gq >= 2:
                 prio, motivo = 2, "química «casi apta» a ≤ 10 km, de la misma unidad"
-            elif ng >= 2:
+            elif ng >= (3 if mat == "caliza" else 2):     # caliza: muy común, la carta debe decir clara/masiva/pura
                 prio, motivo = 2, f"la carta describe la roca: lectura {mejor['nivel']}"
-            elif resp:
+            elif resp and (mat != "caliza" or resp == "alta"):
                 prio, motivo = 2, f"un boletín la describe: lectura {resp}"
             elif gq is not None:
                 prio, motivo = 3, "hay química de la misma unidad a ≤ 10 km, pero no llega a «casi apta» (hierro o sílice altos)"
@@ -328,6 +368,7 @@ def main():
                           for z in zonas if z is not mejor][:5],
                 "quimica": [quim(m, k_) for k_, m, _ in sorted(misma, key=lambda x: (-x[1]["g"], x[0]))[:4]], "grado_quimica": gq,
                 "quimica_otra_unidad": [quim(m, k_) for k_, m, _ in sorted(otra, key=lambda x: (-x[1]["g"], x[0]))[:3]],
+                "quimica_superada": [quim(m, k_) for k_, m, _ in superadas[:3]],
                 "libre": None if not lib or not lib.get("ok") else {
                     k: lib.get(k) for k in ("libre_pct", "util_pct", "por_liberarse_pct", "negociable_pct", "n_concesiones",
                                             "ha_interes", "ha_interes_util", "restricciones")},

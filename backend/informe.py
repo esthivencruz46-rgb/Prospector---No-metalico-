@@ -363,6 +363,46 @@ def estratigrafia(p: dict) -> bytes:
                                  "fuente": "INGEMMET · boletines Serie A y Serie B (biblioteca: texto y OCR)", "secciones": secc})
 
 
+# ------------------------------------------------------------------ FIGURAS Y TABLAS DE LOS DOCUMENTOS
+_TIPO_FIG = {"foto": "Fotografía", "tabla": "Tabla", "figura": "Figura", "columna": "Columna", "grafico": "Gráfico", "mapa": "Mapa"}
+
+
+def figuras(p: dict) -> bytes:
+    """FIGURAS Y TABLAS de boletines, tesis y artículos de la biblioteca (24/12/2026, pedido del usuario: «guarda también
+    imágenes y tablas que me puedan servir en el informe PDF»): hasta 4 (fotos de afloramientos y canteras, tablas de
+    química, DRX o granulometría…) de la materia prima, ubicadas en la cuadrícula o cerca, o de una unidad de la
+    cuadrícula en un estudio local. Cada una con su leyenda original, documento, año y página."""
+    import evidencia_bib as ev
+    c = p["celda"]
+    nombres = [u.get("nombre", "") for u in (p.get("unidades") or [])] or list(ev.celda(_cod(c)).keys())
+    figs = ev.figuras(_cod(c), p.get("material") or "arena_silicea", nombres, maximo=8)
+    fotos = [f for f in figs if f["tipo"] != "tabla"][:2]
+    tablas = [f for f in figs if f["tipo"] == "tabla"][:2]
+    elegidas = fotos + tablas
+    if len(elegidas) < 4:                                  # completa con lo que haya
+        elegidas += [f for f in figs if f not in elegidas][: 4 - len(elegidas)]
+
+    def pie(f):
+        donde = ("en la cuadrícula" if f["nivel"] == 0 else f"a {f['km']} km" if f.get("km") else "")
+        lug = f" · {f['lugar']} ({donde})" if f.get("lugar") else (f" · unidad {', '.join(x.capitalize() for x in f['comunes'])}"
+                                                                    if f.get("comunes") else "")
+        anio = f", {f['anio']}" if f.get("anio") else ""
+        return f"{f['titulo'][:170]} — {f['codigo']}{anio}, p. {f['pagina']}{lug}{' · leído de imagen' if f.get('ocr') else ''}"
+    secc = [{"titulo": "Qué se muestra",
+             "parrafos": ["Figuras y tablas tomadas de los boletines, tesis y artículos de la biblioteca que tratan de la materia "
+                          "prima y que se refieren a esta cuadrícula: por un lugar o coordenada dentro de ella o a menos de 12 km, "
+                          "o por una unidad de la cuadrícula en un estudio local. Van con su leyenda original; si dos documentos "
+                          "tratan el mismo lugar, va primero el más reciente."]}]
+    if not elegidas:
+        secc.append({"titulo": "Sin figuras", "parrafos": ["Ningún documento de la biblioteca trae una figura o tabla de esta materia "
+                                                            "prima ubicada en la cuadrícula o cerca de ella."]})
+    for i, f in enumerate(elegidas):
+        secc.append({"titulo": f"{_TIPO_FIG.get(f['tipo'], 'Figura')} {i + 1}", "nueva_columna": i == 2 and len(elegidas) > 2,
+                     "alto_img": 470, "imagenes": [{"archivo": str(ev.CARPETA_FIGURAS / f["imagen"]), "pie": pie(f)}]})
+    return laminas.pagina_texto({**_base(p), "titulo": f"Figuras y tablas de los documentos · {laminas.nombre_area(c)}",
+                                 "fuente": "Biblioteca: boletines de INGEMMET, tesis y artículos (texto y OCR)", "secciones": secc})
+
+
 # ------------------------------------------------------------------ ANÁLISIS
 def analisis(p: dict) -> bytes:
     import relieve

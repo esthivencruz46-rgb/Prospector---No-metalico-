@@ -259,3 +259,37 @@ def test_sql100_incluye_formaciones_de_interes():
                                            "formaciones": ["Grupo Pucará"], "descartar": []})
     assert "UNIDAD" in cfg["sql100"] and "PUCAR" in cfg["sql100"]
     assert all(i["sql100"] for i in items if i["tipo"] == "Formación")
+
+
+def test_figuras_de_la_cuadricula(tmp_path, monkeypatch):
+    """Figuras y tablas de los documentos (24/12/2026): solo de la materia pedida, ubicadas en la cuadrícula o a ≤ 12 km,
+    primero la de la cuadrícula; la página del informe se arma con ellas."""
+    from PIL import Image
+    import evidencia_bib as ev
+    import informe
+    import ranking
+    lat, lon = ranking._centro("28k2-NE")
+    carpeta = tmp_path / "figs"
+    carpeta.mkdir()
+    for n in ("a.jpg", "b.jpg", "c.jpg", "d.jpg"):
+        Image.new("RGB", (300, 200), (200, 180, 150)).save(carpeta / n)
+    figs = [
+        {"codigo": "99-B", "anio": 2010, "pagina": 5, "tipo": "foto", "titulo": "Foto 1. Dunas", "imagen": "a.jpg",
+         "materias": ["arena_silicea"], "unidades": [], "lugares": [{"nombre": "Pampa X", "lat": lat + 0.05, "lon": lon, "celda": "otra"}]},
+        {"codigo": "99-B", "anio": 2010, "pagina": 6, "tipo": "tabla", "titulo": "Cuadro 2. Química", "imagen": "b.jpg",
+         "materias": ["arena_silicea"], "unidades": [], "lugares": [{"nombre": "Cerro Y", "lat": lat, "lon": lon, "celda": "28k2-NE"}]},
+        {"codigo": "99-B", "anio": 2010, "pagina": 7, "tipo": "foto", "titulo": "Foto 3. Caliza", "imagen": "c.jpg",
+         "materias": ["caliza"], "unidades": [], "lugares": [{"nombre": "Cerro Y", "lat": lat, "lon": lon, "celda": "28k2-NE"}]},
+        {"codigo": "99-B", "anio": 2010, "pagina": 8, "tipo": "foto", "titulo": "Foto 4. Lejos", "imagen": "d.jpg",
+         "materias": ["arena_silicea"], "unidades": [], "lugares": [{"nombre": "Lejos", "lat": lat + 1, "lon": lon, "celda": "x"}]},
+    ]
+    monkeypatch.setattr(ev, "CARPETA_FIGURAS", carpeta)
+    monkeypatch.setattr(ev, "_leer", lambda ruta, clave: figs if clave == "figuras" else None)
+    monkeypatch.setitem(ev._cache2, "cob_todas", {})
+    r = ev.figuras("28k2-NE", "arena_silicea", [])
+    assert [f["imagen"] for f in r] == ["b.jpg", "a.jpg"]          # la de la cuadrícula primero; ni caliza ni la lejana
+    assert r[0]["nivel"] == 0 and r[1]["nivel"] == 1 and 4 < r[1]["km"] < 7
+    assert [f["imagen"] for f in ev.figuras("28k2-NE", "caliza", [])] == ["c.jpg"]
+    png = informe.figuras({"celda": {"codigo": "28k2-NE", "sur": lat - 0.06, "norte": lat + 0.06, "oeste": lon - 0.06,
+                                     "este": lon + 0.06}, "material": "arena_silicea", "unidades": [{"nombre": "Q-eo"}]})
+    assert png[:4] == b"\x89PNG"

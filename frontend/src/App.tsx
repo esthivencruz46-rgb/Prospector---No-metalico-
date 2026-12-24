@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, lazy, Suspense } 
 import Mapa, {
   CAPAS, CAPAS_SATELITE, COLOR_CLASE, GEO_OPACIDAD, urlSatelite, type IdCapa, type MapaHandle, type MarcaCelda,
 } from "./Mapa";
+import { COLOR_MATERIA, MATERIA as MATERIA_FOTO, ORDEN_MAT } from "./fotosMapa";
 import {
   api, MATERIALES_RESPALDO,
   type Afloramiento, type Bibliografia, type Concesion, type Curvas, type FilaBarrido, type Formacion, type Ruta, type TipoTramo, type Tonelaje, type HojaFormacion, type Material,
@@ -83,7 +84,7 @@ const COLOR_TRAMO: Record<TipoTramo, string> = { pista: "#3b82f6", trocha: "#b45
 const CORTO_TRAMO: Record<TipoTramo, string> = { pista: "pista", trocha: "trocha", a_pie: "a pie" };
 
 const CAPAS_INICIALES: Record<IdCapa, boolean> = {
-  resultados: true, geo50: false, geo100: false, geo50_si: true, geo100_si: false, estructuras: true, catastro: false,
+  resultados: true, geo50: false, geo100: false, geo50_si: true, geo100_si: false, estructuras: true, fotos_doc: true, catastro: false,
   areas_libres: false, catastro_nm: false, restringidas: true, s2_arcillas: false,
   s2_prioridad_libre: true, s2_prioridad_ndvi: false, s2_natural: false, s2_swir: false, s2_ndvi: false, s2_bsi: false, s2_ferruginosas: false,
   fabrica: true, cuadricula: true,
@@ -455,14 +456,16 @@ export default function App() {
   const [base, setBase] = useState<"satelite" | "mapa" | "relieve">("satelite");
   // barra inferior: coordenadas del cursor (laptop) o del centro del mapa (celular)
   const [cursor, setCursor] = useState<[number, number] | null>(null);
-  // indicadores de servicios (INGEMMET / Sentinel-2), revisados cada minuto
-  const [servicios, setServicios] = useState<{ geocatmin: boolean | null; sentinel: boolean | null }>({ geocatmin: null, sentinel: null });
+  // indicadores de servicios (INGEMMET / Sentinel-2 / SIDEMCAT), revisados cada minuto (SIDEMCAT en el servidor cada 5 min)
+  const [servicios, setServicios] = useState<{ geocatmin: boolean | null; sentinel: boolean | null; sidemcat: boolean | null; sidemcatMotivo: string | null }>(
+    { geocatmin: null, sentinel: null, sidemcat: null, sidemcatMotivo: null });
   // vigilancia: revisión automática (una vez al día por área) cuando INGEMMET responde
   useEffect(() => { if (servicios.geocatmin) vig.revisar(true).catch(() => { /* se reintenta otro día */ }); }, [servicios.geocatmin]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let vivo = true;
-    const revisar = () => api.estado().then((e) => { if (vivo) setServicios({ geocatmin: e.geocatmin, sentinel: e.sentinel }); })
-      .catch(() => { if (vivo) setServicios({ geocatmin: null, sentinel: null }); });
+    const revisar = () => api.estado().then((e) => {
+      if (vivo) setServicios({ geocatmin: e.geocatmin, sentinel: e.sentinel, sidemcat: e.sidemcat ?? null, sidemcatMotivo: e.sidemcat_motivo ?? null });
+    }).catch(() => { if (vivo) setServicios({ geocatmin: null, sentinel: null, sidemcat: null, sidemcatMotivo: null }); });
     revisar();
     const t = window.setInterval(revisar, 60000);
     return () => { vivo = false; window.clearInterval(t); };
@@ -1899,6 +1902,15 @@ export default function App() {
     setVerPetitorio(true);
   }
   // ---- transparencia de cada capa satelital (la elige el usuario; se recuerda en el dispositivo)
+  // botones del panel de capas: fotos de los documentos de qué materias primas (vacío = todas; 24/12/2026)
+  const [fotosMats, setFotosMats] = useState<string[]>(() => {
+    try { const v = JSON.parse(localStorage.getItem("prospector-rmi:fotos-materias") || "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
+  });
+  const elegirFotosMats = (v: string[]) => {
+    const n = v.length === ORDEN_MAT.length ? [] : v;      // todas marcadas = «Todas»
+    setFotosMats(n);
+    try { localStorage.setItem("prospector-rmi:fotos-materias", JSON.stringify(n)); } catch { /* sin almacenamiento */ }
+  };
   const [opac, setOpac] = useState<Partial<Record<IdCapa, number>>>(() => {
     try { return JSON.parse(localStorage.getItem("prospector-rmi:opacidad") || "{}"); } catch { return {}; }
   });
@@ -2511,6 +2523,7 @@ export default function App() {
       <Mapa
         ref={mapaRef}
         sqlInteres={{ sql50: materiaSel.sql50, sql100: materiaSel.sql100, id: materiaSel.id }}
+        fotosMaterias={fotosMats}
         geologiaLocal={geologiaLocal}
         sinInternet={!enLinea}
         onCursor={(la, lo) => setCursor([la, lo])}
@@ -3281,9 +3294,10 @@ export default function App() {
         <div className="servicios" aria-label="Estado de los servicios" role="button" style={{ cursor: "pointer" }}
           title={`Servidor: ${API_URL} · tocar para cambiarlo`} onClick={cambiarServidor}>
           {([["INGEMMET", servicios.geocatmin, "GEOCATMIN de INGEMMET (geología, concesiones, áreas protegidas)"],
-             ["Sentinel-2", servicios.sentinel, "Imágenes Sentinel-2 (Copernicus)"]] as const).map(([n, ok, d]) => (
+             ["Sentinel-2", servicios.sentinel, "Imágenes Sentinel-2 (Copernicus)"],
+             ["SIDEMCAT", servicios.sidemcat, "SIDEMCAT de INGEMMET (derechos mineros y reporte con coordenadas)"]] as const).map(([n, ok, d]) => (
             <span key={n} className={`servicio ${ok === null ? "dudoso" : ok ? "ok" : "caido"}`}
-              title={`${d}: ${ok === null ? "sin datos" : ok ? "en línea" : "NO responde"}`}>
+              title={`${d}: ${ok === null ? "sin datos" : ok ? "en línea" : `NO responde${n === "SIDEMCAT" && servicios.sidemcatMotivo ? ` (${servicios.sidemcatMotivo})` : ""}`}`}>
               <i /> <span>{n}</span>
             </span>
           ))}
@@ -3826,6 +3840,18 @@ export default function App() {
                   {botonAyuda(c.id)}
                 </div>
                 {bloqueAyuda(c.id)}
+                {c.id === "fotos_doc" && capas.fotos_doc && (
+                  <div className="filtro-fotos" role="group" aria-label="Imágenes por materia prima">
+                    <button type="button" className={fotosMats.length ? "" : "activo"} onClick={() => elegirFotosMats([])}>Todas</button>
+                    {ORDEN_MAT.map((m) => (
+                      <button key={m} type="button" className={fotosMats.includes(m) ? "activo" : ""}
+                        aria-pressed={fotosMats.includes(m)}
+                        onClick={() => elegirFotosMats(fotosMats.includes(m) ? fotosMats.filter((x) => x !== m) : [...fotosMats, m])}>
+                        <i style={{ background: COLOR_MATERIA[m] }} />{MATERIA_FOTO[m]}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>

@@ -1,4 +1,5 @@
-"""LECTURA DE LA CARTA GEOLÓGICA PARA DOLOMITA (con mármol), FELDESPATO POTÁSICO y FELDESPATO SÓDICO (09/12/2026).
+"""LECTURA DE LA CARTA GEOLÓGICA PARA DOLOMITA (con mármol), FELDESPATO POTÁSICO, FELDESPATO SÓDICO (09/12/2026) y
+CALIZA (24/12/2026).
 
 Como vidrio_desc.py para la arena silícea: califica la descripción de INGEMMET (LITO1/LITOLOGIA/DESCRIP/NAME) de un
 polígono —o un párrafo de un boletín— para el lote de vidrio flotado: roca de interés, lo que la favorece y lo que la
@@ -190,11 +191,67 @@ def leer_feld_na(a, t):
     return _sin_hierro(t, p, roca, fav, con)
 
 
-LECTURAS = {"dolomita": leer_dolomita, "feldespato_k": leer_feld_k, "feldespato_na": leer_feld_na}
+def leer_caliza(a, t):
+    """CALIZA (24/12/2026, pedido del usuario: caliza con muy poco hierro y sin refractarios). Caliza o travertino
+    principal > mármol calcítico > caliza en la secuencia > calcarenita/coquina. Resta lo que mete MgO (dolomía),
+    SiO2 (chert, arenisca), Al2O3 (lutitas, margas), hierro, volcánicas y metamorfismo de contacto.
+    La caliza es muy común: «caliza principal» sola es MEDIA; llega a ALTA solo si la carta dice además color claro,
+    bancos masivos o pureza (sin eso 1 899 cuadrículas quedaban en P2)."""
+    pr = principal(a)
+    fav, con = [], []
+    caliz = r"\bcaliz(a|as)\b"
+    impura_pr = hay(r"caliz(a|as) (margos|arenos|arcillos|dolomit|silic|bitumin|limos)", pr)
+    # la roca PRINCIPAL es la primera nombrada («lutitas con niveles de calizas» no es caliza principal)
+    m1 = re.search(r"caliz|travertin|marmol|lutit|limolit|arenisc|marga|dolom|andesit|\btoba|conglomer|cuarcit|arcillit|"
+                   r"volcan|granit|diorit|pizarr|esquist|basalt|brecha|yeso|limoarcill", pr)
+    if m1 and not m1.group(0).startswith(("caliz", "travertin", "marmol")):
+        pr = ""                                           # la principal no es carbonatada: caliza solo «en la secuencia»
+    if hay(r"travertin", pr):
+        p, roca = 50, "travertino principal"
+    elif hay(caliz, pr) and not impura_pr:
+        p, roca = 46, "caliza principal"
+    elif hay(caliz, pr):
+        p, roca = 36, "caliza impura principal"
+    elif hay(r"marmol", pr) and not hay(r"dolom", pr):
+        p, roca = 40, "mármol principal"
+    elif hay(caliz, t):
+        p, roca = 30, "caliza en la secuencia"
+    elif hay(r"travertin", t):
+        p, roca = 30, "travertino en la unidad"
+    elif hay(r"marmol", t) and not hay(r"marmol(es)? dolomitic", t):
+        p, roca = 20, "mármol en la secuencia"
+    elif hay(r"calcarenit|coquin", t):
+        p, roca = 18, "calcarenita / coquina"
+    else:
+        return None
+    if hay(r"\b(blanc|crema|beige|gris clar|blanquecin)", t):
+        p += 6; fav.append("color claro")
+    if hay(r"\b(masiv|potente|bancos|gruesos estratos|estratos gruesos)", t):
+        p += 5; fav.append("bancos potentes / masiva")
+    if hay(r"\bpur[ao]s?\b|alta pureza", t):
+        p += 4; fav.append("pura / alta pureza")
+    for patron, castigo, txt in [
+        (r"dolom", 8, "dolomía / dolomítica (MgO)"),
+        (r"chert|silex|pedernal|nodulos? silic", 10, "chert / sílex (SiO2)"),
+        (r"silicificad", 10, "silicificada (SiO2)"),
+        (r"ferrugin|\brojiz|\boxidos? de hierro|limonit|hematit|\bpirit", 10, "hierro"),
+        (r"\b(lutitas?|limolitas?|margas?|margos|limoarcillit|arcillit|arcillos)", 8, "lutitas / margas (Al2O3, Fe2O3)"),
+        (r"volcan|andesit|\btobas?\b|derrame|basalt", 12, "rocas volcánicas"),
+        (r"skarn|tremolit|wollastonit|granate|serpentin", 8, "metamorfismo de contacto (silicatos de Ca-Mg)"),
+        (r"bitumin|carbonos|materia organica|\bnegr", 5, "bituminosa / oscura (materia orgánica)"),
+        (r"\barenisc|\bcuarcit|conglomer|arenos", 6, "con areniscas / arena (SiO2)"),
+        (r"\b(gneis|esquisto|filita|anfibolit|migmatit)", 8, "complejo metamórfico (mármol menor)"),
+    ]:
+        if hay(patron, t):
+            p -= castigo; con.append(txt)
+    if roca in ("caliza principal", "travertino principal", "caliza impura principal") and not hay(r"volcan|andesit|\btoba|derrame|basalt", pr):
+        p = max(p, 15)                                    # caliza nombrada como principal: al menos «baja» (verificar con CaO)
+    return {"p": p, "nivel": nivel(p), "roca": roca, "favor": fav, "contra": con}
 
 
-LECTURAS = {"dolomita": leer_dolomita, "feldespato_k": leer_feld_k, "feldespato_na": leer_feld_na}
-NOMBRES = {"dolomita": "Dolomita (con mármol)", "feldespato_k": "Feldespato potásico", "feldespato_na": "Feldespato sódico"}
+LECTURAS = {"dolomita": leer_dolomita, "feldespato_k": leer_feld_k, "feldespato_na": leer_feld_na, "caliza": leer_caliza}
+NOMBRES = {"dolomita": "Dolomita (con mármol)", "feldespato_k": "Feldespato potásico", "feldespato_na": "Feldespato sódico",
+           "caliza": "Caliza"}
 CAMPOS = ("LITOLOGIA", "DESCRIP", "LITO1", "LITO2", "LITO3", "NAME")
 
 
@@ -256,7 +313,8 @@ def misma_unidad(a: str, b: str) -> bool:
 # roca de la materia prima en la litología/descripción de un polígono (para ubicar la unidad de una muestra)
 ROCA_MATERIA = {"dolomita": r"dolom|caliz|marmol|carbonat|calcare",
                 "feldespato_k": r"granit|sienit|pegmat|aplit|monzon|intrusiv|leucogran|arcos|feldespat",
-                "feldespato_na": r"sienit|nefelin|albit|trondhj|plagiogran|aplit|pegmat|tonalit|granit"}
+                "feldespato_na": r"sienit|nefelin|albit|trondhj|plagiogran|aplit|pegmat|tonalit|granit",
+                "caliza": r"caliz|marmol|travert|carbonat|calcare|calcaren|coquin"}
 
 
 def exige_prefijo(clave: str) -> bool:
@@ -268,7 +326,7 @@ PREFIJO = (r"(?:formaci[oó]n(?:es)?|fms?\.|grupo|gpo\.|miembro|mbro\.|complejo|
            r"plut[oó]n|batolito|stock)")
 
 _RE_OX = re.compile(r"\b(sio2|al2o3|fe2o3|cao|mgo|k2o|na2o)\s*[:=(%)]*\s*(\d{1,2}[.,]\d{1,3})")
-PRINCIPAL = {"dolomita": "MgO", "feldespato_k": "K2O", "feldespato_na": "Na2O"}
+PRINCIPAL = {"dolomita": "MgO", "feldespato_k": "K2O", "feldespato_na": "Na2O", "caliza": "CaO"}
 _FORM = {"sio2": "SiO2", "al2o3": "Al2O3", "fe2o3": "Fe2O3", "cao": "CaO", "mgo": "MgO", "k2o": "K2O", "na2o": "Na2O"}
 
 
@@ -287,7 +345,7 @@ def quimica_texto(material: str, texto_plano: str) -> list[dict]:
     if actual:
         grupos.append(actual)
     p = PRINCIPAL[material]
-    lim = {"MgO": (10, 23), "K2O": (2, 16), "Na2O": (2, 12)}[p]
+    lim = {"MgO": (10, 23), "K2O": (2, 16), "Na2O": (2, 12), "CaO": (40, 57)}[p]
     return [g for g in grupos if p in g and lim[0] <= g[p] <= lim[1] and (g.get("Fe2O3") is None or g["Fe2O3"] < 20)]
 
 

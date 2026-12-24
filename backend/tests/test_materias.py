@@ -115,3 +115,42 @@ def test_informe_analisis_prioridad_ndvi():
     assert d["prioridad_ndvi"]["libre"] == 120
     png = informe.analisis(d)
     assert png[:4] == b"\x89PNG"
+
+
+def test_lectura_caliza():
+    """Caliza (24/12/2026): principal = la PRIMERA roca nombrada; resta dolomía, chert, lutitas y hierro."""
+    r = L.leer("caliza", {"LITO1": "Caliza", "DESCRIP": "calizas blancas masivas, puras"})
+    assert r["nivel"] == "alta" and r["roca"] == "caliza principal" and "color claro" in r["favor"]
+    r = L.leer("caliza", {"LITO1": "Lutitas", "DESCRIP": "lutitas con niveles de calizas"})
+    assert r["roca"] == "caliza en la secuencia" and r["nivel"] == "baja"
+    r = L.leer("caliza", {"DESCRIP": "calizas con nódulos de chert y dolomías"})
+    assert any("chert" in c for c in r["contra"]) and any("MgO" in c for c in r["contra"])
+    assert L.leer("caliza", {"DESCRIP": "andesitas y tobas"}) is None
+    assert L.quimica_texto("caliza", L.sn("la muestra dio CaO 55,2 MgO 0,4 Fe2O3 0,05"))[0]["CaO"] == 55.2
+
+
+def test_estado_incluye_sidemcat(monkeypatch):
+    """Indicador SIDEMCAT de la cabecera: /estado lo revisa (como máximo cada 5 min) sin romper si no responde."""
+    import sidemcat
+    monkeypatch.setattr(main, "_geocatmin_responde", lambda: True)
+    monkeypatch.setattr(sidemcat, "responde", lambda timeout=12: (False, "certificado no válido en el servidor de INGEMMET"))
+    main._ESTADO.update(t=0.0, t_sid=0.0, sidemcat=None, sidemcat_motivo=None, fallos_sid=0)
+    d = TestClient(main.app).get("/estado").json()
+    assert d["sidemcat"] is False and "certificado" in d["sidemcat_motivo"] and d["geocatmin"] is True
+    monkeypatch.setattr(sidemcat, "responde", lambda timeout=12: (True, None))
+    main._ESTADO.update(t_sid=0.0)
+    assert TestClient(main.app).get("/estado").json()["sidemcat"] is True
+
+
+def test_mas_moderno_manda_en_la_quimica():
+    """Regla del usuario (24/12/2026): el mismo sitio analizado en dos estudios → vale el más reciente."""
+    import importlib.util, pathlib
+    spec = importlib.util.spec_from_file_location("censo_materias", pathlib.Path(__file__).parents[1] / "scripts" / "censo_materias.py")
+    cm = importlib.util.module_from_spec(spec); spec.loader.exec_module(cm)
+    viejo = {"sitio": "Cantera X", "lat": -12.0, "lon": -76.0, "anio": 2009, "g": 3}
+    nuevo = {"sitio": "Cantera X", "lat": -12.001, "lon": -76.0, "anio": 2019, "g": 1}
+    otro = {"sitio": "Cerro Y", "lat": -12.1, "lon": -76.1, "anio": 2005, "g": 2}
+    vig, sup = cm.vigentes([(1.0, viejo, "U"), (1.2, nuevo, "U"), (5.0, otro, "U")])
+    assert [m["sitio"] for _, m, _ in vig] == ["Cantera X", "Cerro Y"] and vig[0][1]["anio"] == 2019
+    assert sup[0][1]["anio"] == 2009 and "2019" in sup[0][1]["superada_por"]
+    assert cm.anio_muestra({"proyecto": "GE34A3 (2016): Junín"}, None) == 2016

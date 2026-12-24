@@ -1,4 +1,4 @@
-// RANKING POR MATERIA PRIMA (09/12/2026): dolomita (con mármol), feldespato potásico y feldespato sódico.
+// RANKING POR MATERIA PRIMA (09/12/2026): dolomita (con mármol), feldespato potásico y feldespato sódico; caliza (24/12/2026).
 // GET /ranking/materia/{id} (backend ranking.materia ← datos/censo_materias.json): por cuadrícula 1:25 000, la lectura
 // de la carta 1:50 000 (1:100 000 solo sin 1:50 000), lo que dicen los boletines de la biblioteca de esa unidad, la
 // química de INGEMMET a ≤ 10 km y el catastro consultado en vivo. P1 = química de grado vidrio cerca · P2 = química
@@ -13,12 +13,14 @@ import type { CeldaCalor } from "./Ranking";
 
 type Nivel = "alta" | "media" | "baja" | "no";
 interface Cita { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean; nivel: Nivel; puntaje: number; a_favor: string[]; en_contra: string[];
-  lugar?: string }   // boletín regional: localidad de la cuadrícula nombrada junto a la mención
+  lugar?: string; anio?: number | null }   // año del documento: vale la cita del MÁS RECIENTE (24/12/2026)   // boletín regional: localidad de la cuadrícula nombrada junto a la mención
 interface Estrato { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean }
 interface Quimica {
   km: number; sitio: string; grado: string; celda: string | null; fuente: string; estudio: string;
   unidad?: string | null; unidad_como?: string | null;   // unidad geológica de la muestra (debe estar en la cuadrícula)
+  anio?: number | null; superada_por?: string;            // mismo sitio analizado después: vale el más reciente
   MgO: number | null; CaO: number | null; Fe2O3: number | null; SiO2: number | null; Al2O3: number | null; K2O: number | null; Na2O: number | null;
+  TiO2?: number | null; refractarios?: string;   // caliza: Cr / Zr / TiO2 (24/12/2026)
 }
 export interface FilaMateria {
   codigo: string; lat: number; lon: number; km_fabrica: number; prioridad: 1 | 2 | 3; motivo: string; nivel: Nivel;
@@ -27,10 +29,11 @@ export interface FilaMateria {
   otras: { unidad: string; roca: string; nivel: Nivel; p: number; ha: number; boletin: Nivel | null }[];
   quimica: Quimica[]; grado_quimica: number | null; boletines: string[];
   quimica_otra_unidad?: Quimica[];          // muestras cercanas de OTRA unidad: no cuentan
+  quimica_superada?: Quimica[];             // el mismo sitio tiene un análisis más reciente: no cuentan
   ruta?: { km_total: number; km_pista: number; km_trocha: number; km_a_pie: number; km_recta: number } | null;
   libre: { libre_pct: number | null; util_pct: number | null; por_liberarse_pct: number | null; negociable_pct: number | null;
     n_concesiones: number; ha_interes: number; ha_interes_util: number; restricciones: { nombre: string; tipo: string; nivel: string }[] } | null;
-  boletin: { n_paginas: number; niveles: Partial<Record<Nivel, number>>; cita: Cita | null; boletines: string[];
+  boletin: { n_paginas: number; niveles: Partial<Record<Nivel, number>>; cita: Cita | null; boletines: string[]; antecedentes?: Cita[];
     quimica: Record<string, number | string | boolean>[]; espesor: Estrato[]; contacto: Estrato[] } | null;
 }
 interface Datos { material: string; nombre: string; actualizado: string; filas: FilaMateria[] }
@@ -40,7 +43,10 @@ const corta = (u: string) => u.replace(/^Grupo [^-]+ - /, "").replace(/^(Formaci
 /** km por carretera a la planta (sin ruta trazada: recta × 1,35, solo para filtrar). */
 const kmVia = (f: FilaMateria) => (f.ruta ? f.ruta.km_total : f.km_fabrica * 1.35);
 
-export const MATERIAS_CON_RANKING = ["dolomita", "feldespato_k", "feldespato_na"];
+export const MATERIAS_CON_RANKING = ["dolomita", "feldespato_k", "feldespato_na", "caliza"];
+/** nombre corto para «Ranking de …» */
+const CORTO: Record<string, string> = { dolomita: "dolomita", caliza: "caliza", feldespato_k: "feldespato", feldespato_na: "feldespato" };
+const corto = (m: string) => CORTO[m] ?? m;
 const LECTURA: Record<Nivel, string> = { alta: "Lectura alta", media: "Lectura media", baja: "Lectura baja", no: "No" };
 const DIST = [100, 200, 300, 500, 0] as const;
 const R_NIVEL: Record<Nivel, number> = { alta: 0, media: 1, baja: 2, no: 3 };
@@ -48,11 +54,13 @@ const R_NIVEL: Record<Nivel, number> = { alta: 0, media: 1, baja: 2, no: 3 };
 /** Análisis químico en texto según la materia prima (lo que decide el grado para vidrio). */
 function textoQuimica(m: string, q: Quimica): string {
   const v = (x: number | null) => (x == null ? "—" : String(x).replace(".", ","));
+  if (m === "caliza") return `CaO ${v(q.CaO)} · MgO ${v(q.MgO)} · Fe₂O₃ ${v(q.Fe2O3)} · SiO₂ ${v(q.SiO2)} %`
+    + (q.refractarios && q.refractarios !== "sin indicios" && q.refractarios !== "sin dato" ? ` · refractarios: ${q.refractarios}` : "");
   return m === "dolomita"
     ? `MgO ${v(q.MgO)} · CaO ${v(q.CaO)} · Fe₂O₃ ${v(q.Fe2O3)} · SiO₂ ${v(q.SiO2)} %`
     : `K₂O ${v(q.K2O)} · Na₂O ${v(q.Na2O)} · Al₂O₃ ${v(q.Al2O3)} · Fe₂O₃ ${v(q.Fe2O3)} %`;
 }
-const claseGrado = (g: string) => (/^(vidrio|apta)/.test(g) ? "buena" : /^(casi|prometedora)/.test(g) ? "regular" : "baja");
+const claseGrado = (g: string) => (/^(vidrio|apta)/.test(g) ? "buena" : /^(casi|prometedora|con beneficio)/.test(g) ? "regular" : "baja");
 
 export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
   material: string; onIr: (codigo: string) => void; onMapa: (celdas: CeldaCalor[]) => void; onCerrar: () => void;
@@ -164,9 +172,13 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
                     <small className="quim-mt">
                       {f.quimica.slice(0, 3).map((q, k) => (
                         <span key={k} className={`qrk ${claseGrado(q.grado)}`} title={`${q.estudio || q.fuente} · cuadrícula ${q.celda ?? "—"} · ${q.unidad_como ?? ""}`}>
-                          <FlaskConical size={10} /> {q.sitio} ({q.km} km, {corta(q.unidad ?? "—")}): {textoQuimica(material, q)} — <b>{q.grado}</b></span>
+                          <FlaskConical size={10} /> {q.sitio} ({q.km} km{q.anio ? `, ${q.anio}` : ""}, {corta(q.unidad ?? "—")}): {textoQuimica(material, q)} — <b>{q.grado}</b></span>
                       ))}
                     </small>
+                  )}
+                  {(f.quimica_superada ?? []).length > 0 && (
+                    <small className="otras-mt">No cuentan (el mismo sitio tiene un análisis más reciente): {f.quimica_superada!.map((q) =>
+                      `${q.sitio}${q.anio ? ` (${q.anio})` : ""} → ${q.superada_por}`).join(" · ")}</small>
                   )}
                   {(f.quimica_otra_unidad ?? []).length > 0 && (
                     <small className="otras-mt">No cuentan (muestra de otra unidad): {f.quimica_otra_unidad!.map((q) =>
@@ -180,9 +192,15 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
                         <span className="cita-rk">
                           <i className={`nv-${c.nivel}`}>{LECTURA[c.nivel]}</i>{" "}
                           «{c.texto.length > 300 ? c.texto.slice(0, 300) + "…" : c.texto}»{" "}
-                          <a href={pdf(c.archivo, c.pagina)} target="_blank" rel="noreferrer">{c.codigo} p. {c.pagina}</a>
+                          <a href={pdf(c.archivo, c.pagina)} target="_blank" rel="noreferrer">{c.codigo}{c.anio ? ` (${c.anio})` : ""} p. {c.pagina}</a>
                           {c.lugar && <span className="ocr-bib" title="Boletín regional: la cita nombra esta localidad de la cuadrícula">cerca de {c.lugar}</span>}
                           {c.ocr && <span className="ocr-bib">leído de imagen · OCR</span>}
+                        </span>
+                      )}
+                      {(f.boletin.antecedentes ?? []).length > 0 && (
+                        <span className="antec-rk" title="Vale el documento más reciente; estos son anteriores y quedan como antecedente">
+                          Antecedente{f.boletin.antecedentes!.length > 1 ? "s" : ""}: {f.boletin.antecedentes!.map((a) =>
+                            `${a.codigo}${a.anio ? ` (${a.anio})` : ""} p. ${a.pagina} · ${LECTURA[a.nivel].toLowerCase()}`).join(" · ")}
                         </span>
                       )}
                       {f.boletin.espesor.slice(0, 1).map((e, k) => (
@@ -203,7 +221,8 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
           </ol>
           <Paginador p={pag} />
           <small className="nota-pet">Lectura automática del texto de INGEMMET (carta y boletines), no análisis químico: la dolomía se confirma
-            con MgO y el feldespato con K₂O + Na₂O, Al₂O₃ y Fe₂O₃. Hectáreas = polígonos que nombran la roca, libres y utilizables; catastro
+            con MgO, la caliza con CaO, MgO y Fe₂O₃ (grado vidrio = CaO ≥ 54,5 %, MgO ≤ 1,5 %, Fe₂O₃ ≤ 0,05 % y sin refractarios) y el
+            feldespato con K₂O + Na₂O, Al₂O₃ y Fe₂O₃. Hectáreas = polígonos que nombran la roca, libres y utilizables; catastro
             consultado el 09/12/2026 (cambia a diario). Química: solo muestras de una unidad que está en la cuadrícula (si la
             muestra cae sobre un depósito, la unidad de la roca más cercana a ≤ 1 km). Censo del {datos.actualizado}.</small>
         </>
@@ -231,7 +250,7 @@ export function MateriaCelda({ material, codigo, onRanking }: { material: string
   return (
     <details className="plegable materia-celda">
       <summary>
-        <b>Ranking {material === "dolomita" ? "de dolomita" : "de feldespato"}: <span className={`p${f.prioridad}`}>P{f.prioridad}</span> · puesto {f.puesto} de {f.total}</b>
+        <b>Ranking de {corto(material)}: <span className={`p${f.prioridad}`}>P{f.prioridad}</span> · puesto {f.puesto} de {f.total}</b>
         <small>{q0 ? <span className={`qrk ${claseGrado(q0.grado)}`}>{q0.sitio} ({q0.km} km): {q0.grado}</span> : "sin análisis químico cerca"}
           {f.respaldo ? ` · un boletín la describe (lectura ${f.respaldo})` : ""}</small>
       </summary>
@@ -240,13 +259,13 @@ export function MateriaCelda({ material, codigo, onRanking }: { material: string
         <small className="quim-mt">
           {f.quimica.slice(0, 4).map((q, k) => (
             <span key={k} className={`qrk ${claseGrado(q.grado)}`} title={`${q.estudio || q.fuente} · ${q.unidad_como ?? ""}`}>
-              <FlaskConical size={10} /> {q.sitio} ({q.km} km, {corta(q.unidad ?? "—")}): {textoQuimica(material, q)} — <b>{q.grado}</b></span>
+              <FlaskConical size={10} /> {q.sitio} ({q.km} km{q.anio ? `, ${q.anio}` : ""}, {corta(q.unidad ?? "—")}): {textoQuimica(material, q)} — <b>{q.grado}</b></span>
           ))}
         </small>
       )}
       {c && (
         <small className="cita-rk">«{c.texto.length > 320 ? c.texto.slice(0, 320) + "…" : c.texto}»{" "}
-          <a href={pdf(c.archivo, c.pagina)} target="_blank" rel="noreferrer">{c.codigo} p. {c.pagina}</a>
+          <a href={pdf(c.archivo, c.pagina)} target="_blank" rel="noreferrer">{c.codigo}{c.anio ? ` (${c.anio})` : ""} p. {c.pagina}</a>
           {c.lugar && <span className="ocr-bib">cerca de {c.lugar}</span>}
           {c.ocr && <span className="ocr-bib">leído de imagen · OCR</span>}</small>
       )}
@@ -254,7 +273,7 @@ export function MateriaCelda({ material, codigo, onRanking }: { material: string
         <small key={k} className="cita-rk">Espesor / estratos: «{e.texto.length > 220 ? e.texto.slice(0, 220) + "…" : e.texto}»{" "}
           <a href={pdf(e.archivo, e.pagina)} target="_blank" rel="noreferrer">{e.codigo} p. {e.pagina}</a></small>
       ))}
-      <button className="enlace" onClick={onRanking}>Ver el ranking de {material === "dolomita" ? "dolomita" : "feldespato"}</button>
+      <button className="enlace" onClick={onRanking}>Ver el ranking de {corto(material)}</button>
     </details>
   );
 }

@@ -478,7 +478,8 @@ async function pedir<T>(ruta: string, cuerpo?: unknown, ms = 120000): Promise<T>
 
 export const api = {
   materiales: () => pedir<Material[]>("/materiales", undefined, 60000),
-  estado: () => pedir<{ geocatmin: boolean | null; sentinel: boolean; geologia_local: Record<string, string> }>("/estado", undefined, 20000),
+  estado: () => pedir<{ geocatmin: boolean | null; sentinel: boolean; sidemcat?: boolean | null; sidemcat_motivo?: string | null;
+    geologia_local: Record<string, string> }>("/estado", undefined, 30000),
   buscar: (material: string, poligono: number[][]) =>
     pedir<ResultadoBusqueda>("/buscar", { material, poligono }),
   sentinel: (poligono: number[][], afloramientos: Afloramiento[]) =>

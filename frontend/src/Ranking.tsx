@@ -2,7 +2,7 @@
 // informe de supermaduras × su prioridad; censos guardados en el servidor, sin consultar a INGEMMET). Criterio
 // anterior disponible: geología silícea A/B libre y utilizable. Filtros por prioridad, carta, selva, tipo y distancia;
 // el mapa se pinta como mapa de calor (reutiliza la capa del barrido) y tocar una fila lleva a la cuadrícula.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Download, FlaskConical, Trophy, X } from "lucide-react";
 import { API_URL, pedirCrudo } from "./api";
 import { celda25 } from "./geo";
@@ -40,9 +40,11 @@ export interface FilaDesc {
   /** Lo que dicen los BOLETINES de la biblioteca sobre la unidad (texto y OCR; scripts/evidencia_biblioteca.py). */
   boletin?: BoletinEvid | null;
 }
-export interface CitaBoletin { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean; nivel: AptitudVidrio["nivel"]; puntaje: number; a_favor: string[]; en_contra: string[] }
+export interface CitaBoletin { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean; nivel: AptitudVidrio["nivel"]; puntaje: number; a_favor: string[]; en_contra: string[];
+  anio?: number | null }   // año del documento: manda el más reciente (24/12/2026)
 export interface BoletinEvid {
   n_paginas: number; niveles: Partial<Record<AptitudVidrio["nivel"], number>>; cita: CitaBoletin | null; boletines: string[];
+  antecedentes?: CitaBoletin[];   // citas de documentos MÁS ANTIGUOS de la misma unidad (la vigente es la más reciente)
   quimica: { SiO2: number; Fe2O3: number | null; codigo: string; archivo: string; pagina: number; ocr: boolean }[];
 }
 interface Datos {
@@ -394,8 +396,15 @@ function EvidenciaBoletin({ b }: { b: BoletinEvid }) {
         <span className="cita-rk">
           <i className={`nv-${c.nivel}`}>{NIVEL_TEXTO[c.nivel]}</i>{" "}
           «{c.texto.length > 280 ? c.texto.slice(0, 280) + "…" : c.texto}»{" "}
-          <a href={pdf(c.archivo, c.pagina)} target="_blank" rel="noreferrer">{c.codigo} p. {c.pagina}</a>
+          <a href={pdf(c.archivo, c.pagina)} target="_blank" rel="noreferrer">{c.codigo}{c.anio ? ` (${c.anio})` : ""} p. {c.pagina}</a>
           {c.ocr && <span className="ocr-bib">leído de imagen · OCR</span>}
+        </span>
+      )}
+      {(b.antecedentes ?? []).length > 0 && (
+        <span className="antec-rk" title="Vale el documento más reciente; estos son anteriores y quedan como antecedente">
+          Antecedente{b.antecedentes!.length > 1 ? "s" : ""}: {b.antecedentes!.map((a, k) => (
+            <a key={k} href={pdf(a.archivo, a.pagina)} target="_blank" rel="noreferrer">{a.codigo}{a.anio ? ` (${a.anio})` : ""} p. {a.pagina} · {NIVEL_TEXTO[a.nivel].toLowerCase()}</a>
+          )).reduce<ReactNode[]>((acc, x, i) => (i ? [...acc, " · ", x] : [x]), [])}
         </span>
       )}
       {b.quimica.length > 0 && (

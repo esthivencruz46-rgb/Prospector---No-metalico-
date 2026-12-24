@@ -17,6 +17,12 @@ interface DatosCelda {
   columnas: { codigo: string; pagina: number; titulo: string; imagen: string; comunes: string[]; archivo: string }[];
   unidades: Record<string, { n_paginas: number; estratigrafia: { espesor?: Frase[]; contacto?: Frase[]; edad?: Frase[] } }>;
 }
+/** figura o tabla recortada de un documento de la biblioteca (24/12/2026) */
+interface Figura {
+  codigo: string; anio: number | null; pagina: number; tipo: string; titulo: string; lugar: string | null; km: number | null;
+  nivel: number; comunes: string[]; imagen: string; archivo?: string; ocr?: boolean;
+}
+const TIPO_FIG: Record<string, string> = { foto: "Foto", tabla: "Tabla", figura: "Figura", columna: "Columna", grafico: "Gráfico", mapa: "Mapa" };
 
 const NIVEL: Record<string, string> = { alta: "apta", media: "media", baja: "baja", no: "no apta" };
 const corto = (u: string) => u.split(" - ").pop()!.replace("Formación ", "Fm. ").replace("Grupo ", "Gpo. ");
@@ -32,6 +38,7 @@ export default function BoletinesCelda({ codigo, unidades, onPuntos, onIr, mater
   onIr: (p: PuntoBoletin) => void;
 }) {
   const [d, setD] = useState<DatosCelda | null>(null);
+  const [figs, setFigs] = useState<Figura[]>([]);
   const clave = unidades.join("|");
   useEffect(() => {
     let vivo = true;
@@ -40,12 +47,17 @@ export default function BoletinesCelda({ codigo, unidades, onPuntos, onIr, mater
       .then((r) => (r.ok ? r.json() : null))
       .then((x: DatosCelda | null) => { if (vivo && x) { setD(x); onPuntos(x.puntos); } })
       .catch(() => { /* sin servidor: no se muestra */ });
+    setFigs([]);
+    pedirCrudo(`${API_URL}/biblioteca/figuras/${encodeURIComponent(codigo)}?unidades=${encodeURIComponent(clave)}&materia=${encodeURIComponent(materia)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((x: { figuras: Figura[] } | null) => { if (vivo && x) setFigs(x.figuras || []); })
+      .catch(() => { /* sin servidor */ });
     return () => { vivo = false; onPuntos([]); };
   }, [codigo, clave, materia]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!d) return null;
   const uds = Object.entries(d.unidades).filter(([, e]) => Object.values(e.estratigrafia || {}).some((v) => v?.length));
-  if (!d.puntos.length && !d.columnas.length && !uds.length) return null;
+  if (!d.puntos.length && !d.columnas.length && !uds.length && !figs.length) return null;
   const col = d.columnas[0];
   return (
     <details className="plegable bol-celda">
@@ -54,6 +66,7 @@ export default function BoletinesCelda({ codigo, unidades, onPuntos, onIr, mater
         <span className="tenue">
           {d.puntos.length ? `${d.puntos.length} lugar${d.puntos.length > 1 ? "es" : ""} en el mapa` : "sin lugares citados"}
           {col ? " · columna estratigráfica" : ""}{uds.length ? ` · estratigrafía de ${uds.length}` : ""}
+          {figs.length ? ` · ${figs.length} figura${figs.length > 1 ? "s" : ""} y tablas` : ""}
         </span>
       </summary>
       {!!d.puntos.length && (
@@ -93,6 +106,25 @@ export default function BoletinesCelda({ codigo, unidades, onPuntos, onIr, mater
           <figcaption>{col.titulo} — Bol. {col.codigo}, p. {col.pagina}
             {col.comunes.length ? ` · nombra ${col.comunes.map((x) => x[0].toUpperCase() + x.slice(1)).join(", ")}` : " · columna general del boletín"}</figcaption>
         </figure>
+      )}
+      {!!figs.length && (
+        <div className="figs-bol">
+          <span className="eti">Figuras y tablas de los documentos</span>
+          <div className="figs-rejilla">
+            {figs.map((f) => (
+              <figure key={f.imagen}>
+                <a href={`${API_URL}/biblioteca/figura/${encodeURIComponent(f.imagen)}`} target="_blank" rel="noreferrer">
+                  <img src={`${API_URL}/biblioteca/figura/${encodeURIComponent(f.imagen)}`} alt={f.titulo} loading="lazy" />
+                </a>
+                <figcaption><b>{TIPO_FIG[f.tipo] ?? f.tipo}</b> {f.titulo.length > 140 ? f.titulo.slice(0, 140) + "…" : f.titulo}
+                  <small> — {enlace(f) ? <a href={enlace(f)} target="_blank" rel="noreferrer">{f.codigo}{f.anio ? ` (${f.anio})` : ""}, p. {f.pagina}</a>
+                    : `${f.codigo}${f.anio ? ` (${f.anio})` : ""}, p. ${f.pagina}`}
+                    {f.lugar ? ` · ${f.lugar}${f.km ? ` a ${f.km} km` : " (en la cuadrícula)"}` : f.comunes.length ? ` · ${f.comunes.join(", ")}` : ""}
+                    {f.ocr ? " · OCR" : ""}</small></figcaption>
+              </figure>
+            ))}
+          </div>
+        </div>
       )}
       <small className="nota"><MapPin size={11} /> Lugares ubicados por su nombre (poblados del INEI, OpenStreetMap) o por coordenadas
         del boletín; lectura automática: confirmar en el PDF.</small>
