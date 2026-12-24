@@ -36,7 +36,12 @@ COMUNES = {"grande", "chico", "blanco", "blanca", "negro", "negra", "colorado", 
            "nuevo", "nueva", "union", "progreso", "libertad", "esperanza", "victoria", "porvenir", "pampa", "punta",
            "cerro", "puente", "central", "norte", "sur", "oeste", "este", "playa", "puerto", "salinas", "calera",
            "cantera", "caliza", "calizas", "yeso", "arena", "arenal", "pucara", "cuarzo", "granito", "dolomita",
-           "marmol", "inca", "santa", "santo", "sector", "anexo", "estrella", "molino", "molinos", "huerta"}
+           "marmol", "inca", "santa", "santo", "sector", "anexo", "estrella", "molino", "molinos", "huerta",
+           # rocas y minerales que el nomenclátor trae como nombre de algún sitio (24/12/2026: «arenisca» salía como
+           # lugar de una cita y unía citas de sitios distintos)
+           "arenisca", "areniscas", "pizarra", "pizarras", "pirita", "piritas", "carbon", "carbones", "marga", "margas",
+           "caolin", "talco", "greda", "gredas", "calera", "caleras", "yesera", "yeseras", "arcilla", "arcillas",
+           "cuarcita", "cuarcitas", "lutita", "lutitas", "grupo", "formacion", "miembro"}
 _idx: dict | None = None
 
 
@@ -235,3 +240,69 @@ def filtros(lat: float, lon: float, boletines: list[str], coberturas: dict, excl
         return {}
     f = filtro(lat, lon, excluir)
     return {k: f for k in amplios}
+
+
+# ── LUGAR DE UNA CITA (24/12/2026, regla del usuario «el más moderno manda» SOLO en el mismo lugar: dos citas son del
+# mismo lugar si nombran la misma localidad o puntos a ≤ 2 km; si no, vale la mejor cita y las demás van aparte) ──
+_RE_ADMIN = re.compile(r"(departamento|provincia|distrito|region|regional|cuadrangulo|hoja|ciudad)\s+"
+                       r"(?:(?:de\s+(?:la\s+|los\s+|las\s+)?)|del\s+)?$")
+KM_MISMO_LUGAR = 2.0
+_pp: dict | None = None
+
+
+def _por_palabra() -> dict:
+    """Nombres del nomenclátor (no ambiguos) indexados por su palabra más larga, para todo el Perú."""
+    global _pp
+    if _pp is None:
+        d: dict[str, list] = {}
+        for n in _cargar()["nombres"]:
+            d.setdefault(max(re.findall(r"[a-zñ]+", n) or [n], key=len), []).append(n)
+        _pp = d
+    return _pp
+
+
+def sitios(tp: str, excluir=()) -> dict:
+    """Lugares que nombra un párrafo (texto plano, sin tildes y en minúscula), SIN depender de la cuadrícula:
+    {"nombres": [...], "puntos": [(lat, lon)…]} con los nombres del nomenclátor (no ambiguos; fuera «Formación X»,
+    puntos de partida del acceso, divisiones administrativas y frases comunes) y las coordenadas UTM escritas
+    (con las zonas 17, 18 y 19: solo la correcta puede coincidir con otro punto)."""
+    idx = _cargar()
+    ex = {_plano(x) for x in excluir if x}
+    pp = _por_palabra()
+    cand = {n for w in (_palabras(tp) & pp.keys()) for n in pp[w]
+            if n not in ex and not any(n in e or e in n for e in ex if e)}
+    nombres: list[str] = []
+    puntos: list[tuple] = []
+    if cand:
+        rx = re.compile(r"(?<![a-zñ])(" + "|".join(re.escape(n) for n in sorted(cand, key=len, reverse=True)) + r")(?![a-zñ])")
+        for m in rx.finditer(tp):
+            n = m.group(1)
+            if n in nombres:
+                continue
+            if _PREF_UNIDAD.search(tp[max(0, m.start() - 30):m.start()]) or _RE_ACCESO.search(tp[max(0, m.start() - 60):m.start()]) \
+                    or _RE_ADMIN.search(tp[max(0, m.start() - 35):m.start()]) or _frecuente(n):
+                continue
+            nombres.append(n)
+            puntos.extend(idx["nombres"][n])
+    puntos.extend((la, lo) for _pos, la, lo, _rot in _pares_utm(tp))
+    return {"nombres": nombres, "puntos": puntos}
+
+
+def con_lugar(s: dict, lugar: str | None) -> dict:
+    """Agrega a los sitios de una cita la localidad con que pasó el filtro de los boletines regionales (nombre o UTM)."""
+    if not lugar:
+        return s
+    n = _plano(lugar)
+    if n.startswith("utm "):
+        return {"nombres": s["nombres"], "puntos": s["puntos"] + [(la, lo) for _p, la, lo, _r in _pares_utm(n)]}
+    if n in s["nombres"]:
+        return s
+    return {"nombres": s["nombres"] + [n], "puntos": s["puntos"] + list(_cargar()["nombres"].get(n, ()))}
+
+
+def mismo_lugar(a: dict, b_: dict, km_max: float = KM_MISMO_LUGAR) -> bool:
+    """¿Dos citas hablan del mismo lugar? Misma localidad nombrada, o algún par de puntos a ≤ km_max."""
+    if set(a.get("nombres") or ()) & set(b_.get("nombres") or ()):
+        return True
+    return any(abs(p[0] - q[0]) < 0.05 and abs(p[1] - q[1]) < 0.05 and _km(p[0], p[1], q[0], q[1]) <= km_max
+               for p in a.get("puntos") or () for q in b_.get("puntos") or ())

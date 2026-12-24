@@ -293,3 +293,32 @@ def test_figuras_de_la_cuadricula(tmp_path, monkeypatch):
     png = informe.figuras({"celda": {"codigo": "28k2-NE", "sur": lat - 0.06, "norte": lat + 0.06, "oeste": lon - 0.06,
                                      "este": lon + 0.06}, "material": "arena_silicea", "unidades": [{"nombre": "Q-eo"}]})
     assert png[:4] == b"\x89PNG"
+
+
+def test_el_mas_moderno_manda_solo_en_el_mismo_lugar():
+    """Regla del usuario (24/12/2026): el documento más reciente reemplaza la cita de otro SOLO si las dos nombran la
+    misma localidad o puntos a ≤ 2 km; si no, vale la mejor y las demás van aparte («otras_citas»)."""
+    import evidencia_bib as ev
+
+    def cita(cod, anio, nivel, nombres=(), puntos=()):
+        orden = {"alta": 0, "media": 1, "baja": 2, "no": 3}[nivel]
+        return {"codigo": cod, "anio": anio, "nivel": nivel, "pagina": 1, "texto": "x", "_clave": (orden, 0),
+                "_s": {"nombres": list(nombres), "puntos": list(puntos)}}
+
+    # otro lugar: vale la mejor (la antigua apta), la nueva va aparte
+    c, ant, otras = ev.elegir_cita([cita("50-B", 2018, "alta", ["huamanhuasi"]), cita("65-B", 2019, "no", ["llipllinan"])])
+    assert c["codigo"] == "50-B" and not ant and [o["codigo"] for o in otras] == ["65-B"]
+    assert "_s" not in c and "_clave" not in c
+    # misma localidad: manda la más reciente aunque sea peor
+    c, ant, otras = ev.elegir_cita([cita("42-A", 1993, "alta", ["vilquechico", "cojata"]), cita("11-B", 2002, "baja", ["vilquechico"])])
+    assert c["codigo"] == "11-B" and ant[0]["codigo"] == "42-A" and ant[0]["superada_por"]["codigo"] == "11-B"
+    # puntos a ≤ 2 km sin nombre en común: mismo lugar; a 17 km: no
+    c, ant, _ = ev.elegir_cita([cita("A", 2000, "alta", puntos=[(-12.0, -75.0)]), cita("B", 2010, "media", puntos=[(-12.01, -75.005)])])
+    assert c["codigo"] == "B" and ant[0]["codigo"] == "A"
+    c, ant, _ = ev.elegir_cita([cita("A", 2000, "alta", puntos=[(-12.0, -75.0)]), cita("B", 2010, "media", puntos=[(-12.15, -75.0)])])
+    assert c["codigo"] == "A" and not ant
+    # sin lugar nombrado o sin año: no se compara, vale la mejor
+    c, ant, _ = ev.elegir_cita([cita("A", 2000, "alta"), cita("B", 2010, "no")])
+    assert c["codigo"] == "A" and not ant
+    c, ant, _ = ev.elegir_cita([cita("A", None, "baja", ["huancayo"]), cita("B", 2010, "media", ["huancayo"])])
+    assert c["codigo"] == "B" and not ant

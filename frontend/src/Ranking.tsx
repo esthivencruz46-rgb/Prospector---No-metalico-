@@ -41,10 +41,13 @@ export interface FilaDesc {
   boletin?: BoletinEvid | null;
 }
 export interface CitaBoletin { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean; nivel: AptitudVidrio["nivel"]; puntaje: number; a_favor: string[]; en_contra: string[];
-  anio?: number | null }   // año del documento: manda el más reciente (24/12/2026)
+  anio?: number | null;    // año del documento
+  sitios?: string[];        // lugares que nombra la cita (nomenclátor / UTM)
+  superada_por?: { codigo: string; anio: number; pagina: number; nivel: AptitudVidrio["nivel"] } }
 export interface BoletinEvid {
   n_paginas: number; niveles: Partial<Record<AptitudVidrio["nivel"], number>>; cita: CitaBoletin | null; boletines: string[];
-  antecedentes?: CitaBoletin[];   // citas de documentos MÁS ANTIGUOS de la misma unidad (la vigente es la más reciente)
+  antecedentes?: CitaBoletin[];   // citas SUPERADAS: un documento más reciente cita el MISMO lugar (≤ 2 km o misma localidad)
+  otras_citas?: CitaBoletin[];    // citas de otros documentos sobre otro lugar (o sin lugar): no se superan
   quimica: { SiO2: number; Fe2O3: number | null; codigo: string; archivo: string; pagina: number; ocr: boolean }[];
 }
 interface Datos {
@@ -401,8 +404,15 @@ function EvidenciaBoletin({ b }: { b: BoletinEvid }) {
         </span>
       )}
       {(b.antecedentes ?? []).length > 0 && (
-        <span className="antec-rk" title="Vale el documento más reciente; estos son anteriores y quedan como antecedente">
-          Antecedente{b.antecedentes!.length > 1 ? "s" : ""}: {b.antecedentes!.map((a, k) => (
+        <span className="antec-rk" title="Mismo lugar (misma localidad o ≤ 2 km) citado después por un documento más reciente: vale el más reciente">
+          Antecedente{b.antecedentes!.length > 1 ? "s" : ""} (mismo lugar): {b.antecedentes!.map((a, k) => (
+            <a key={k} href={pdf(a.archivo, a.pagina)} target="_blank" rel="noreferrer">{a.codigo}{a.anio ? ` (${a.anio})` : ""} p. {a.pagina} · {NIVEL_TEXTO[a.nivel].toLowerCase()}{a.superada_por ? ` → vale ${a.superada_por.codigo}${a.superada_por.anio ? ` (${a.superada_por.anio})` : ""}` : ""}</a>
+          )).reduce<ReactNode[]>((acc, x, i) => (i ? [...acc, " · ", x] : [x]), [])}
+        </span>
+      )}
+      {(b.otras_citas ?? []).length > 0 && (
+        <span className="antec-rk" title="Citas de otros documentos sobre otro lugar de la unidad (o sin lugar nombrado): no se reemplazan; vale la mejor">
+          Otras citas: {b.otras_citas!.map((a, k) => (
             <a key={k} href={pdf(a.archivo, a.pagina)} target="_blank" rel="noreferrer">{a.codigo}{a.anio ? ` (${a.anio})` : ""} p. {a.pagina} · {NIVEL_TEXTO[a.nivel].toLowerCase()}</a>
           )).reduce<ReactNode[]>((acc, x, i) => (i ? [...acc, " · ", x] : [x]), [])}
         </span>

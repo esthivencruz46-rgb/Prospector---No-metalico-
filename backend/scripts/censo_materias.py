@@ -257,6 +257,9 @@ def main():
         print(mat, "muestras con unidad:", sum(1 for m in ms if m["u"]), "de", len(ms), flush=True)
     rutas = (json.loads((DATOS / "rutas_ranking.json").read_text(encoding="utf-8")).get("celdas") or {}) \
         if (DATOS / "rutas_ranking.json").exists() else {}
+    # cuadrículas sin ruta al centro: ruta desde el punto de la zona más cercano a una vía (scripts/rutas_zona.py, 24/12/2026)
+    rutas_zona = (json.loads((DATOS / "rutas_zona.json").read_text(encoding="utf-8")).get("celdas") or {}) \
+        if (DATOS / "rutas_zona.json").exists() else {}
     libres = json.loads((DATOS / "libres_materias.json").read_text(encoding="utf-8")) if (DATOS / "libres_materias.json").exists() else {}
     bib = sqlite3.connect(b.DB) if b.DB.exists() else None
     cob = {}
@@ -356,7 +359,7 @@ def main():
             else:
                 prio, motivo = 3, "solo mención en la carta (lectura baja)"
             lib = libres.get(f"{mat}|{cod}")
-            rt = rutas.get(cod)
+            rt = rutas.get(cod) or rutas_zona.get(f"{mat}|{cod}")
             filas.append({
                 "codigo": cod, "lat": round(lat, 5), "lon": round(lon, 5), "km_fabrica": round(km(*FAB, lat, lon)),
                 "ruta": {k: v for k, v in rt.items() if k != "t"} if rt else None,

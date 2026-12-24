@@ -221,7 +221,7 @@ def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str], calificar
                 mejores[cod] = (clave_r, {"texto": cita[:520], "codigo": cod, "archivo": archivo, "pagina": pag, "ocr": de_ocr,
                                           "nivel": r["nivel"], "puntaje": r["puntaje"], "a_favor": r["a_favor"],
                                           "en_contra": r["en_contra"], "anio": b.anio(c, cod),
-                                          **({"lugar": lugar} if lugar else {})})
+                                          "_tp": tp[ini:fin], **({"lugar": lugar} if lugar else {})})
             # estratigrafía: en la oración de la mención, el dato va DESPUÉS del nombre («la Fm. Chimú … infrayace a…»;
             # «Sobreyace a la Fm. Chimú» habla de otra unidad); en la oración siguiente, solo si no nombra otra unidad
             a, z = _oracion(texto, m.start())
@@ -257,14 +257,43 @@ def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str], calificar
         if k not in vistos:
             vistos.add(k)
             qu.append(q)
-    # EL MÁS MODERNO MANDA (24/12/2026, regla del usuario): si varios documentos describen la roca de esta unidad en
-    # esta cuadrícula, la cita vigente es la del más reciente (mejor laboratorio, ubicación y muestreo); las de los
-    # anteriores quedan como «antecedentes» (máx. 2), con su año. Sin año conocido: va al final.
-    orden = sorted(mejores.values(), key=lambda x: (-(x[1]["anio"] or 0), x[0]))
-    cita = orden[0][1] if orden else None
-    antecedentes = [dict(x[1], texto=x[1]["texto"][:300]) for x in orden[1:3]]
-    return {"n_paginas": len(paginas), "paginas": paginas[:12], "cita": cita, "antecedentes": antecedentes, "quimica": qu[:6],
-            "niveles": niveles, "estratigrafia": {k: v[:3] for k, v in estrat.items()}}
+    import localidad
+    cands = []
+    for clave_r, x in mejores.values():
+        s = localidad.con_lugar(localidad.sitios(x.pop("_tp"), excluir={clave}), x.get("lugar"))
+        cands.append({**x, "_clave": clave_r, "_s": s, **({"sitios": s["nombres"][:3]} if s["nombres"] else {})})
+    cita, antecedentes, otras = elegir_cita(cands)
+    return {"n_paginas": len(paginas), "paginas": paginas[:12], "cita": cita, "antecedentes": antecedentes,
+            "otras_citas": otras, "quimica": qu[:6], "niveles": niveles, "estratigrafia": {k: v[:3] for k, v in estrat.items()}}
+
+
+def elegir_cita(cands: list[dict]) -> tuple[dict | None, list[dict], list[dict]]:
+    """EL MÁS MODERNO MANDA, SOLO EN EL MISMO LUGAR (regla del usuario, corregida el 24/12/2026). «cands» = la mejor cita
+    de cada documento, con «_clave» (orden de calidad: nivel, −puntaje), «anio» y «_s» (sitios: localidad.sitios).
+    Una cita queda SUPERADA si otro documento MÁS RECIENTE la cita en el mismo lugar (misma localidad nombrada o
+    puntos a ≤ 2 km; sin año no se compara). Vigente = la MEJOR de las no superadas. Devuelve (cita, antecedentes =
+    superadas, con «superada_por», primero las del lugar de la cita; otras_citas = las demás no superadas, de otro
+    lugar o sin lugar), máx. 2 de cada una."""
+    import localidad
+    sup: dict[int, dict] = {}
+    for i, x in enumerate(cands):
+        if not x.get("anio"):
+            continue
+        nuevas = [y for y in cands if y is not x and y.get("anio") and y["anio"] > x["anio"] and localidad.mismo_lugar(x["_s"], y["_s"])]
+        if nuevas:
+            sup[i] = max(nuevas, key=lambda y: y["anio"])
+    vig = sorted((x for i, x in enumerate(cands) if i not in sup), key=lambda x: (x["_clave"], -(x.get("anio") or 0)))
+    cita = vig[0] if vig else None
+
+    def limpia(x: dict, corto: bool = True) -> dict:
+        out = {k: v for k, v in x.items() if not k.startswith("_")}
+        return dict(out, texto=out["texto"][:300]) if corto else out
+    antecedentes = sorted((i for i in sup), key=lambda i: (0 if cita and localidad.mismo_lugar(cands[i]["_s"], cita["_s"]) else 1,
+                                                          -(cands[i].get("anio") or 0)))
+    antecedentes = [dict(limpia(cands[i]), superada_por={"codigo": sup[i]["codigo"], "anio": sup[i]["anio"],
+                                                        "pagina": sup[i]["pagina"], "nivel": sup[i]["nivel"]})
+                    for i in antecedentes[:2]]
+    return (limpia(cita, False) if cita else None), antecedentes, [limpia(x) for x in vig[1:3]]
 
 
 

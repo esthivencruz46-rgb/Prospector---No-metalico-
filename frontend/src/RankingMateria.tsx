@@ -13,7 +13,8 @@ import type { CeldaCalor } from "./Ranking";
 
 type Nivel = "alta" | "media" | "baja" | "no";
 interface Cita { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean; nivel: Nivel; puntaje: number; a_favor: string[]; en_contra: string[];
-  lugar?: string; anio?: number | null }   // año del documento: vale la cita del MÁS RECIENTE (24/12/2026)   // boletín regional: localidad de la cuadrícula nombrada junto a la mención
+  lugar?: string; anio?: number | null; sitios?: string[];
+  superada_por?: { codigo: string; anio: number; pagina: number; nivel: Nivel } }   // año del documento: vale la cita del MÁS RECIENTE (24/12/2026)   // boletín regional: localidad de la cuadrícula nombrada junto a la mención
 interface Estrato { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean }
 interface Quimica {
   km: number; sitio: string; grado: string; celda: string | null; fuente: string; estudio: string;
@@ -30,10 +31,12 @@ export interface FilaMateria {
   quimica: Quimica[]; grado_quimica: number | null; boletines: string[];
   quimica_otra_unidad?: Quimica[];          // muestras cercanas de OTRA unidad: no cuentan
   quimica_superada?: Quimica[];             // el mismo sitio tiene un análisis más reciente: no cuentan
-  ruta?: { km_total: number; km_pista: number; km_trocha: number; km_a_pie: number; km_recta: number } | null;
+  ruta?: { km_total: number; km_pista: number; km_trocha: number; km_a_pie: number; km_recta: number;
+    // «zona» (24/12/2026): desde el punto de la zona más cercano a una vía (km_sin_via en recta) + carretera a la planta
+    metodo?: "zona"; km_sin_via?: number; km_carretera?: number; via?: { tipo: string; nombre: string; fuente: string } } | null;
   libre: { libre_pct: number | null; util_pct: number | null; por_liberarse_pct: number | null; negociable_pct: number | null;
     n_concesiones: number; ha_interes: number; ha_interes_util: number; restricciones: { nombre: string; tipo: string; nivel: string }[] } | null;
-  boletin: { n_paginas: number; niveles: Partial<Record<Nivel, number>>; cita: Cita | null; boletines: string[]; antecedentes?: Cita[];
+  boletin: { n_paginas: number; niveles: Partial<Record<Nivel, number>>; cita: Cita | null; boletines: string[]; antecedentes?: Cita[]; otras_citas?: Cita[];
     quimica: Record<string, number | string | boolean>[]; espesor: Estrato[]; contacto: Estrato[] } | null;
 }
 interface Datos { material: string; nombre: string; actualizado: string; filas: FilaMateria[] }
@@ -157,8 +160,10 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
                     {f.respaldo && <i className={`nv-${f.respaldo}`} title="Un boletín de la biblioteca describe la roca en una unidad de la cuadrícula">Boletín: {f.respaldo}</i>}
                     {f.libre && <i title={`Libre ${f.libre.libre_pct ?? "—"} % · utilizable ${f.libre.util_pct ?? "—"} % · ${f.libre.n_concesiones} derechos mineros`}>
                       {num(f.libre.ha_interes_util)} ha libres útiles</i>}
-                    <i className="tkm" title={f.ruta ? `Por carretera desde la planta: pista ${num(f.ruta.km_pista)} · trocha ${num(f.ruta.km_trocha)} · a pie ${num(f.ruta.km_a_pie)} km · recta ${f.km_fabrica} km`
-                      : "Sin ruta trazada: distancia en línea recta"}>{f.ruta ? `${Math.round(f.ruta.km_total)} km por carretera` : `${f.km_fabrica} km en recta`}</i>
+                    <i className="tkm" title={f.ruta ? (f.ruta.metodo === "zona"
+                        ? `Desde el punto de la zona (${f.mejor.unidad}) más cercano a una vía: ${(f.ruta.km_sin_via ?? 0).toLocaleString("es-PE", { maximumFractionDigits: 1 })} km sin vía hasta ${f.ruta.via?.tipo ?? "la vía"}${f.ruta.via?.nombre ? ` ${f.ruta.via.nombre}` : ""} + ${num(f.ruta.km_carretera ?? 0)} km por carretera a la planta (pista ${num(f.ruta.km_pista)} · trocha ${num(f.ruta.km_trocha)})`
+                        : `Por carretera desde la planta: pista ${num(f.ruta.km_pista)} · trocha ${num(f.ruta.km_trocha)} · a pie ${num(f.ruta.km_a_pie)} km · recta ${f.km_fabrica} km`)
+                      : "Sin ruta trazada: distancia en línea recta"}>{f.ruta ? `${Math.round(f.ruta.km_total)} km por carretera${f.ruta.metodo === "zona" ? " (desde la zona)" : ""}` : `${f.km_fabrica} km en recta`}</i>
                   </span>
                   <small className="desc-rk"><b>{f.mejor.roca}</b>{f.mejor.descripcion ? ` — ${f.mejor.descripcion}` : ""}</small>
                   {(f.mejor.favor.length > 0 || f.mejor.contra.length > 0) && (
@@ -198,8 +203,15 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
                         </span>
                       )}
                       {(f.boletin.antecedentes ?? []).length > 0 && (
-                        <span className="antec-rk" title="Vale el documento más reciente; estos son anteriores y quedan como antecedente">
-                          Antecedente{f.boletin.antecedentes!.length > 1 ? "s" : ""}: {f.boletin.antecedentes!.map((a) =>
+                        <span className="antec-rk" title="Mismo lugar (misma localidad o ≤ 2 km) citado después por un documento más reciente: vale el más reciente">
+                          Antecedente{f.boletin.antecedentes!.length > 1 ? "s" : ""} (mismo lugar): {f.boletin.antecedentes!.map((a) =>
+                            `${a.codigo}${a.anio ? ` (${a.anio})` : ""} p. ${a.pagina} · ${LECTURA[a.nivel].toLowerCase()}` +
+                            (a.superada_por ? ` → vale ${a.superada_por.codigo}${a.superada_por.anio ? ` (${a.superada_por.anio})` : ""}` : "")).join(" · ")}
+                        </span>
+                      )}
+                      {(f.boletin.otras_citas ?? []).length > 0 && (
+                        <span className="antec-rk" title="Citas de otros documentos sobre otro lugar de la unidad (o sin lugar nombrado): no se reemplazan; vale la mejor">
+                          Otras citas: {f.boletin.otras_citas!.map((a) =>
                             `${a.codigo}${a.anio ? ` (${a.anio})` : ""} p. ${a.pagina} · ${LECTURA[a.nivel].toLowerCase()}`).join(" · ")}
                         </span>
                       )}

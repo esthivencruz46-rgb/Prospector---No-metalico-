@@ -104,6 +104,57 @@ def _osm(lat: float, lon: float) -> dict | None:
             "estado": "", "m": round(d), "lat": round(la, 6), "lon": round(lo, 6)}
 
 
+def cercana_a_zona(zona, km: float = 10.0) -> dict | None:
+    """VÍA MÁS CERCANA A UNA ZONA (24/12/2026, pedido del usuario para el ranking de la caliza: «tomar la zona de
+    geología más cercana a carretera»). «zona» = geometría shapely en lon/lat. Busca la red vial del MTC (capas 1–3)
+    en el recuadro de la zona + «km» (si no hay ninguna, + 25 km) y devuelve el par de puntos más cercanos zona ↔ vía
+    y la distancia EN LÍNEA RECTA (m); luego mira OpenStreetMap (trochas y caminos que el MTC no tiene) desde ese punto
+    de la zona y se queda con la vía más cercana de las dos."""
+    from shapely.ops import transform
+    c = zona.representative_point()
+    a_m, a_geo = _metros(c.y, c.x)
+    zona_m = transform(lambda x, y, z=None: a_m(x, y), zona)
+    o, s, e, n = zona.bounds
+    mejor = None
+    for margen in (km, 25.0):
+        dlat, dlon = margen / 110.574, margen / (111.32 * math.cos(math.radians(c.y)))
+        caja = f"{o - dlon},{s - dlat},{e + dlon},{n + dlat}"
+        for lid, tipo in CAPAS.items():
+            try:
+                j = g._post(f"{g.BASE}/{SERVICIO}/MapServer/{lid}/query", {
+                    "geometry": caja, "geometryType": "esriGeometryEnvelope", "inSR": 4326, "spatialRel": "esriSpatialRelIntersects",
+                    "outFields": "*", "returnGeometry": "true", "outSR": 4326, "f": "json"}, 60)
+            except Exception:  # noqa: BLE001
+                continue
+            for f in j.get("features") or []:
+                lineas = [LineString([a_m(x, y) for x, y in cam]) for cam in ((f.get("geometry") or {}).get("paths") or []) if len(cam) >= 2]
+                if not lineas:
+                    continue
+                geom = lineas[0] if len(lineas) == 1 else MultiLineString(lineas)
+                d = zona_m.distance(geom)
+                if mejor is None or d < mejor[0]:
+                    pz, pv = nearest_points(zona_m, geom)
+                    a = f.get("attributes") or {}
+                    mejor = (d, pz, pv, tipo, str(a.get("CCODRUTA_4") or a.get("RUTA") or "").strip(),
+                             str(a.get("SUPERFICIE") or a.get("SUP_VIA") or "").strip().capitalize())
+        if mejor:
+            break
+    if not mejor:
+        return None
+    d, pz, pv, tipo, nombre, sup = mejor
+    zlo, zla = a_geo(pz.x, pz.y)
+    vlo, vla = a_geo(pv.x, pv.y)
+    out = {"m": round(d), "punto_zona": {"lat": round(zla, 6), "lon": round(zlo, 6)},
+           "punto_via": {"lat": round(vla, 6), "lon": round(vlo, 6)},
+           "via": {"fuente": "MTC · GEOCATMIN", "tipo": tipo, "nombre": nombre, "superficie": sup}}
+    if d > 30:                                   # ¿una trocha o camino de OpenStreetMap más cerca de ese punto?
+        osm = _osm(zla, zlo)
+        if osm and osm["m"] < d:
+            out.update(m=osm["m"], punto_via={"lat": osm["lat"], "lon": osm["lon"]},
+                       via={k: osm[k] for k in ("fuente", "tipo", "nombre", "superficie")})
+    return out
+
+
 def cercana(lat: float, lon: float, km: float = 5.0) -> dict:
     if not (-19 < lat < 1 and -82 < lon < -68):
         raise ValueError("El punto está fuera del Perú.")
