@@ -1,4 +1,4 @@
-import{a as Ho,c as Xa,b as Go}from"./index-DPY7gC5G.js";/**
+import{a as Ho,c as Xa,b as Go}from"./index-CgWm2b7G.js";/**
  * @license
  * Copyright 2010-2024 Three.js Authors
  * SPDX-License-Identifier: MIT

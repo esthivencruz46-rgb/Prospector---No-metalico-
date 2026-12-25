@@ -1353,6 +1353,7 @@ export default function App() {
     setFormaciones([]);
     api.formaciones(id).then(setFormaciones).catch(() => { /* se reintenta al abrir el catálogo */ });
     setCapas((c) => ({ ...c, geo50_si: true, geo100_si: false }));
+    if (id !== SILICE) { setVerSuper(false); setSuperUnidad(null); }   // supermaduras = solo sílice
   }
 
   async function elegirFormacion(f: Formacion | null) {
@@ -3365,28 +3366,18 @@ export default function App() {
         </button>
         {!barraPlegada && <>
         <button aria-label="Capas" data-desc="Geología, catastro, áreas protegidas y satélite" className={verCapas ? "activo" : ""} onClick={() => setVerCapas((v) => !v)}><Layers size={20} /></button>
-        <button aria-label="Carpetas y formaciones" data-desc="Cuadrículas guardadas ★ y catálogo de formaciones" className={verCatalogo ? "secundario activo" : "secundario"}
-          onClick={() => { setVerCatalogo((v) => !v); setVerCapas(false); }}><Library size={20} /></button>
-        <button aria-label="Vigilancia del catastro" data-desc="Avisos de petitorios nuevos y cambios de estado" className={verVig ? "secundario activo campana" : "secundario campana"}
-          onClick={() => { setVerVig((v) => !v); setVerCapas(false); setVerRanking(false); setVerSuper(false); setVerPetitorio(false); setVerBarrido(false); }}>
-          <Bell size={20} />{vig.noLeidas > 0 && <span className="insignia">{vig.noLeidas}</span>}
-        </button>
         <button aria-label="Ranking nacional" data-desc="Las mejores cuadrículas del Perú para la materia prima"
           className={verRanking ? "activo" : ""}
           onClick={() => { setVerRanking((v) => !v); setVerSuper(false); setVerBiblio(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><Trophy size={20} /></button>
-        <button aria-label="Unidades supermaduras" data-desc="Arenas y areniscas casi solo de cuarzo · 51 boletines"
-          className={verSuper ? "activo" : ""}
-          onClick={() => { setVerSuper((v) => !v); setSuperUnidad(null); setVerBiblio(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><Gem size={20} /></button>
-        <button aria-label="Biblioteca de boletines" data-desc="Busca palabras en todos los boletines de INGEMMET"
-          className={verBiblio ? "activo" : ""}
-          onClick={() => { setVerBiblio((v) => !v); setVerSuper(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><BookText size={20} /></button>
+        {esSilice && (
+          <button aria-label="Unidades supermaduras" data-desc="Arenas y areniscas casi solo de cuarzo · 51 boletines"
+            className={verSuper ? "activo" : ""}
+            onClick={() => { setVerSuper((v) => !v); setSuperUnidad(null); setVerBiblio(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><Gem size={20} /></button>)}
         <button aria-label="Concesión" data-desc="Un derecho minero por código, nombre o coordenadas UTM"
           className={verConc ? "secundario activo campana" : "secundario campana"}
           onClick={() => { setVerConc((v) => !v); setVerBiblio(false); setVerSuper(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}>
           <Pickaxe size={20} />{concesion && <span className="insignia">1</span>}
         </button>
-        <button aria-label="Barrido de región" data-desc="Puntúa muchas cuadrículas a la vez, sin créditos" className={verBarrido ? "secundario activo-barrido" : "secundario"}
-          onClick={() => { setVerBarrido((v) => !v); setVerSuper(false); setVerCapas(false); }}><Radar size={20} /></button>
         <button aria-label="Marcar punto" data-desc="Toca el mapa: enlaces de Google Maps y coordenadas"
           className={modoPunto ? "activo-ruta" : ""}
           onClick={() => { setModoPunto((v) => !v); setModoRuta(false); setModoMedir(false); setCeldaSel(null); }}><MapPinPlus size={20} /></button>
@@ -3416,7 +3407,24 @@ export default function App() {
           setCapas((c) => ({ ...c, fabrica: true }));
           mapaRef.current?.irAPunto(fabrica[0], fabrica[1], 12);
         }}><Factory size={20} /></button>
-        <button className={masAbierto ? "solo-cel activo" : "solo-cel"} aria-label={masAbierto ? "Cerrar" : "Más herramientas"}
+        {/* DE USO OCASIONAL (25/12/2026, pedido del usuario): ocultas en «Más», también en la laptop (ahí se abren en
+            una columna al lado, para no alargar la barra); se ven solas mientras su panel está abierto */}
+        <div className="grupo-oculto">
+        <span className="sep oculto" />
+        <button aria-label="Carpetas y formaciones" data-desc="Cuadrículas guardadas ★ y catálogo de formaciones" className={verCatalogo ? "oculto activo" : "oculto"}
+          onClick={() => { setVerCatalogo((v) => !v); setVerCapas(false); }}><Library size={20} /></button>
+        <button aria-label="Vigilancia del catastro" data-desc="Avisos de petitorios nuevos y cambios de estado" className={verVig ? "oculto activo campana" : "oculto campana"}
+          onClick={() => { setVerVig((v) => !v); setVerCapas(false); setVerRanking(false); setVerSuper(false); setVerPetitorio(false); setVerBarrido(false); }}>
+          <Bell size={20} />{vig.noLeidas > 0 && <span className="insignia">{vig.noLeidas}</span>}
+        </button>
+        <button aria-label="Biblioteca de boletines" data-desc="Busca palabras en todos los boletines de INGEMMET"
+          className={verBiblio ? "oculto activo" : "oculto"}
+          onClick={() => { setVerBiblio((v) => !v); setVerSuper(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><BookText size={20} /></button>
+        <button aria-label="Barrido de región" data-desc="Puntúa muchas cuadrículas a la vez, sin créditos" className={verBarrido ? "oculto activo-barrido" : "oculto"}
+          onClick={() => { setVerBarrido((v) => !v); setVerSuper(false); setVerCapas(false); }}><Radar size={20} /></button>
+        </div>
+        <button className={masAbierto ? "solo-cel mas-btn activo" : "solo-cel mas-btn"} aria-label={masAbierto ? "Cerrar" : "Más herramientas"}
+          data-desc={masAbierto ? "Ocultar las herramientas de uso ocasional" : "Carpetas, vigilancia del catastro, biblioteca y barrido de región"}
           onClick={() => setMasAbierto((v) => !v)}>
           {masAbierto ? <X size={20} /> : <MoreHorizontal size={20} />}
           {!masAbierto && vig.noLeidas > 0 && <span className="insignia">{vig.noLeidas}</span>}

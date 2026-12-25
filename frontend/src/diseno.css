@@ -529,3 +529,26 @@ details.plegable > summary small { font-family: var(--display); font-size: 11.5p
   .datos-celda > div { grid-template-columns: 60px 1fr; gap: 6px; }
   .datos-celda dd { font-size: 11px; letter-spacing: -.015em; }
 }
+
+/* =====================================================================================================
+   HERRAMIENTAS DE USO OCASIONAL (25/12/2026, pedido del usuario): Carpetas y formaciones, Vigilancia del catastro,
+   Biblioteca y Barrido de región van OCULTAS en «Más», también en la laptop (antes «Más» era solo del celular).
+   Mientras su panel está abierto, su botón se ve igual (para cerrarlo desde la barra). La insignia de vigilancia
+   pasa al botón «Más». Unidades supermaduras solo aparece con la sílice como materia prima (App.tsx). */
+.flotantes .oculto { display: none; }
+.flotantes.mas-abierto .oculto, .flotantes .oculto.activo, .flotantes .oculto.activo-barrido { display: grid; }
+.flotantes.mas-abierto .sep.oculto { display: block; }
+.flotantes .mas-btn { display: grid; position: relative; }
+/* el grupo no es una caja: sus botones son parte de la barra (y de la hoja «Más» del celular) */
+.flotantes .grupo-oculto { display: contents; }
+/* laptop: con «Más» abierto, las ocultas salen en una columna al lado del botón (la barra no crece: en pantallas de
+   ~900 px de alto el botón «Cerrar» quedaba fuera) */
+@media (min-width: 900px) {
+  .flotantes.mas-abierto .grupo-oculto {
+    display: flex; flex-direction: column; gap: 3px; position: absolute; right: calc(100% + 8px); bottom: 0; padding: 6px;
+    background: linear-gradient(180deg, rgba(15, 22, 33, .97), rgba(10, 15, 23, .97));
+    border: 1px solid rgba(148, 178, 214, .14); border-radius: 16px;
+    box-shadow: 0 20px 44px -18px rgba(0, 0, 0, .9), 0 2px 6px rgba(0, 0, 0, .4);
+  }
+  .flotantes.mas-abierto .grupo-oculto .sep { display: none; }
+}
