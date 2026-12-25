@@ -518,10 +518,12 @@ export const api = {
   /** consulta pública de SIDEMCAT (20/12/2026): derechos por nombre o código, también extinguidos */
   sidemcatBuscar: (q: string) =>
     pedir<{ resultados: { codigo: string; nombre: string; situacion: string; estado: string; tipo: string }[] }>(`/sidemcat/buscar?q=${encodeURIComponent(q)}`, undefined, 60000),
-  /** reporte PDF de SIDEMCAT de un derecho → vértices */
-  sidemcatReporte: (codigo: string) =>
-    pedir<{ nombre: string; codigo: string; zona: number; datum: string; vertices: number[][]; estado: string; avisos: string[] }>(
-      `/sidemcat/reporte/${encodeURIComponent(codigo)}`, undefined, 120000),
+  /** reporte PDF de SIDEMCAT de un derecho → vértices. El servidor lo guarda 3 días por código (`cache`, `consultado` en
+   *  ISO UTC); `nuevo` lo vuelve a pedir a SIDEMCAT (25/12/2026) */
+  sidemcatReporte: (codigo: string, nuevo = false) =>
+    pedir<{ nombre: string; codigo: string; zona: number; datum: string; vertices: number[][]; estado: string; avisos: string[];
+      cache?: boolean; consultado?: string; segundos?: number }>(
+      `/sidemcat/reporte/${encodeURIComponent(codigo)}${nuevo ? "?nuevo=1" : ""}`, undefined, 120000),
   /** lee el reporte PDF de SIDEMCAT que el usuario descargó (20/12/2026): solo llena el formulario */
   leerPdfSidemcat: (pdfBase64: string) =>
     pedir<{ nombre: string; codigo: string; zona: number; datum: string; vertices: number[][]; estado: string; avisos: string[] }>(

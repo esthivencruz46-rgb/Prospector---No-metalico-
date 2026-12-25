@@ -10,6 +10,13 @@ rem analisis guardados y los puntos del navegador se conservan. Si el codigo de 
 rem compilacion, se vuelve a compilar UNA vez (~1 minuto).
 powershell -NoProfile -Command "$p = (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue).OwningProcess | Select-Object -Unique; foreach ($x in $p) { taskkill /T /F /PID $x | Out-Null }; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'multiprocessing.spawn|uvicorn main:app --port 8000' } | ForEach-Object { taskkill /T /F /PID $_.ProcessId | Out-Null }" >nul 2>&1
 powershell -NoProfile -Command "$p = (Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue).OwningProcess | Select-Object -Unique; foreach ($x in $p) { taskkill /T /F /PID $x | Out-Null }" >nul 2>&1
+rem LIBRERIAS (25/12/2026): si falta alguna de backend\requirements.txt (p. ej. PyMuPDF, que lee el reporte PDF de
+rem SIDEMCAT) se instala aqui, solo esa vez; si esta todo, no se descarga nada.
+"%~dp0backend\venv\Scripts\python.exe" "%~dp0backend\scripts\revisar_requisitos.py"
+if errorlevel 1 (
+  echo Instalando las librerias que faltan, solo esta vez...
+  "%~dp0backend\venv\Scripts\python.exe" -m pip install -r "%~dp0backend\requirements.txt"
+)
 start "Prospector - servidor" /min /D "%~dp0backend" venv\Scripts\python.exe -m uvicorn main:app --port 8000
 cd /d "%~dp0frontend"
 powershell -NoProfile -Command "$i = 'dist-laptop\index.html'; if (-not (Test-Path $i)) { exit 1 }; $d = (Get-Item $i).LastWriteTime; $f = @(Get-ChildItem src -Recurse -File) + @(Get-ChildItem public -File) + @(Get-Item index.html, vite.config.ts, package.json, public\geologia\indice.json -ErrorAction SilentlyContinue); if ($f | Where-Object { $_.LastWriteTime -gt $d } | Select-Object -First 1) { exit 1 } else { exit 0 }"

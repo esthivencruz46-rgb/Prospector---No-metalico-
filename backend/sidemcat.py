@@ -12,8 +12,14 @@ Lectura tolerante porque el formato puede variar:
 """
 from __future__ import annotations
 
+import json
+import os
 import re
+import threading
+import time
 import unicodedata
+from datetime import datetime, timezone
+from pathlib import Path
 
 E_MIN, E_MAX = 100_000, 900_000
 N_MIN, N_MAX = 7_900_000, 10_100_000
@@ -281,7 +287,12 @@ def buscar(q: str) -> list[dict]:
     es_codigo = bool(re.fullmatch(r"[0-9][0-9A-Za-z\-]{6,}", q)) and sum(c.isdigit() for c in q) >= 6
     modo = 2 if es_codigo else 1
     termino = re.sub(r"[^0-9A-Za-z]", "", q).upper() if es_codigo else q
-    d = _get(f"{API}/GetConsultaDM/{modo}/{quote(termino, safe='')}").json()
+    try:
+        d = _get(f"{API}/GetConsultaDM/{modo}/{quote(termino, safe='')}").json()
+    except ValueError as e:
+        raise SinRespuesta("SIDEMCAT respondió algo que no es una lista de derechos (el servicio está fallando).") from e
+    except Exception as e:  # noqa: BLE001
+        raise _sin_respuesta(e, "", 40) from e
     out = []
     for r in ((d.get("data") or {}).get("resultado") or [])[:60]:
         out.append({"codigo": r.get("cgCodigo") or "", "nombre": (r.get("peNomDer") or "").strip(),
@@ -293,15 +304,92 @@ def buscar(q: str) -> list[dict]:
     return out
 
 
-def reporte(codigo: str) -> dict:
-    """Descarga el «Resumen del derecho minero» (PDF) de SIDEMCAT y lee sus vértices."""
+# ERRORES CLAROS Y CACHÉ (25/12/2026, pedido del usuario: «¿por qué demora mucho?» y el mensaje «SIDEMCAT no respondió:
+# No module named 'fitz'», que en realidad era la librería que faltaba en la laptop). Se separa «SIDEMCAT no respondió»
+# de «respondió, pero no se pudo leer el PDF», y cada reporte leído se guarda DIAS_CACHE días por código: volver a
+# abrirlo es instantáneo y no se le vuelve a pedir a SIDEMCAT. main.py los devuelve con 424/422 (NO 502: la app
+# reintenta sola los 502 y eso volvía a pedir el reporte a SIDEMCAT varias veces).
+class SinRespuesta(Exception):
+    """SIDEMCAT no respondió (tiempo agotado, sin conexión o error del servidor de INGEMMET)."""
+
+
+class PdfIlegible(Exception):
+    """SIDEMCAT respondió, pero el reporte no se pudo leer."""
+
+
+ESPERA_REPORTE = 90                    # s: SIDEMCAT arma el PDF en el momento (suele tardar 10–60 s)
+DIAS_CACHE = 3
+MAX_CACHE = 300
+CACHE = Path(__file__).resolve().parent / "datos" / "sidemcat_cache.json"
+_LOCK = threading.Lock()
+
+
+def _cache() -> dict:
+    try:
+        return json.loads(CACHE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _guardar_cache(cod: str, r: dict, consultado: str) -> None:
+    with _LOCK:
+        c = _cache()
+        c[cod] = {"t": time.time(), "consultado": consultado, "r": r}
+        if len(c) > MAX_CACHE:                     # se quedan los más recientes
+            c = dict(sorted(c.items(), key=lambda kv: -kv[1].get("t", 0))[:MAX_CACHE])
+        try:
+            CACHE.parent.mkdir(parents=True, exist_ok=True)
+            tmp = CACHE.with_suffix(".tmp")
+            tmp.write_text(json.dumps(c, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, CACHE)
+        except OSError:
+            pass
+
+
+def _sin_respuesta(e: Exception, que: str, espera: int) -> SinRespuesta:
+    import requests
+    if isinstance(e, requests.exceptions.Timeout):
+        return SinRespuesta(f"SIDEMCAT no respondió en {espera} s{que}. Vuelve a intentar en unos minutos o descarga el "
+                            "reporte en tu navegador (lupa de la consulta de SIDEMCAT) y súbelo con «Leer el reporte PDF de SIDEMCAT».")
+    if isinstance(e, requests.exceptions.SSLError):
+        return SinRespuesta("No se pudo verificar el certificado de SIDEMCAT (servidor de INGEMMET).")
+    if isinstance(e, requests.exceptions.ConnectionError):
+        return SinRespuesta("No se pudo conectar con SIDEMCAT: sin internet o la página de INGEMMET está caída.")
+    if isinstance(e, requests.exceptions.HTTPError):
+        st = e.response.status_code if e.response is not None else "?"
+        return SinRespuesta(f"SIDEMCAT respondió con error {st}: el servicio de INGEMMET está fallando; vuelve a intentar más tarde.")
+    return SinRespuesta(f"SIDEMCAT no respondió ({type(e).__name__}).")
+
+
+def reporte(codigo: str, nuevo: bool = False) -> dict:
+    """Descarga el «Resumen del derecho minero» (PDF) de SIDEMCAT y lee sus vértices. Usa el reporte guardado si tiene
+    menos de DIAS_CACHE días (salvo `nuevo`). Devuelve además `cache`, `consultado` (ISO, UTC) y `segundos`."""
     cod = re.sub(r"[^0-9A-Za-z]", "", codigo or "").upper()
     if len(cod) < 7:
         raise ValueError("Código de derecho minero no válido.")
-    datos = _get(f"{API}/GetReportePDF/{cod}/false", timeout=90).content
+    if not nuevo:
+        x = _cache().get(cod)
+        if x and time.time() - float(x.get("t", 0)) < DIAS_CACHE * 86400 and x.get("r"):
+            return {**x["r"], "cache": True, "consultado": x.get("consultado", ""), "segundos": 0}
+    t0 = time.time()
+    try:
+        datos = _get(f"{API}/GetReportePDF/{cod}/false", timeout=ESPERA_REPORTE).content
+    except Exception as e:  # noqa: BLE001
+        raise _sin_respuesta(e, " (a veces tarda en armar el reporte)", ESPERA_REPORTE) from e
     if not datos.startswith(b"%PDF"):
-        raise ValueError("SIDEMCAT no devolvió el reporte en PDF.")
-    r = leer(datos)
+        raise PdfIlegible("SIDEMCAT respondió, pero no devolvió el reporte en PDF (el código no existe o el servicio está fallando).")
+    try:
+        r = leer(datos)
+    except ImportError as e:
+        raise PdfIlegible("SIDEMCAT respondió, pero falta la librería PyMuPDF en el servidor para leer el PDF. En la laptop: cierra "
+                          "la ventana «Prospector - servidor» y vuelve a abrir «Abrir Prospector» (la instala sola).") from e
+    except ValueError as e:
+        raise PdfIlegible(f"SIDEMCAT respondió, pero no se pudo leer el PDF: {e}") from e
+    except Exception as e:  # noqa: BLE001
+        raise PdfIlegible(f"SIDEMCAT respondió, pero no se pudo leer el PDF ({type(e).__name__}: {e}).") from e
     if not r.get("codigo"):
         r["codigo"] = cod
-    return r
+    consultado = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    if len(r.get("vertices") or []) >= 3:          # solo se guardan las lecturas útiles
+        _guardar_cache(cod, r, consultado)
+    return {**r, "cache": False, "consultado": consultado, "segundos": round(time.time() - t0, 1)}

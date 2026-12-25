@@ -2,7 +2,7 @@
 // trámite, extinguida… metálica o no metálica), buscada por código o nombre en la caja de arriba. Su polígono se
 // dibuja (solo el borde, cian) en el mapa y, si el usuario marca la casilla al generar, en las láminas y el informe PDF.
 // Nada más cambia. Siempre en vivo: al abrir la app se vuelve a consultar si tiene más de 24 h.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Layers, MapPin, PenLine, Pickaxe, RefreshCw, Trash2, X, Box, Scan, FileText, Search } from "lucide-react";
 import { api, type ConcesionElegida, type GeologiaConcesion } from "./api";
 
@@ -14,6 +14,29 @@ export function concesionGuardada(): ConcesionElegida | null {
 
 /** ¿La concesión toca la cuadrícula? (solo entonces se ofrece en sus láminas) */
 export const tocaCelda = (c: ConcesionElegida | null, codigo: string) => !!c && c.celdas.some((x) => x.codigo === codigo);
+
+/** segundos transcurridos mientras `activo` (para que se vea que SIDEMCAT sigue armando el reporte) */
+function useSegundos(activo: boolean) {
+  const [seg, setSeg] = useState(0);
+  useEffect(() => {
+    if (!activo) return;
+    setSeg(0);
+    const t0 = Date.now();
+    const id = window.setInterval(() => setSeg(Math.floor((Date.now() - t0) / 1000)), 1000);
+    return () => window.clearInterval(id);
+  }, [activo]);
+  return seg;
+}
+const esperaSid = (seg: number) => `${seg} s${seg >= 20 ? " (SIDEMCAT arma el PDF en el momento: puede tardar hasta 90 s)" : ""}`;
+/** «2026-12-25T14:05:00+00:00» → «25/12/2026, 09:05» (hora del equipo) */
+const fechaHora = (iso?: string) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? "" : d.toLocaleString("es-PE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+};
+/** texto de «fuente» de una concesión dibujada con el reporte de SIDEMCAT (el servidor lo corta a 60 caracteres) */
+const origenSid = (cache?: boolean, consultado?: string) =>
+  cache && fechaHora(consultado) ? `SIDEMCAT (reporte guardado del ${fechaHora(consultado)})` : "SIDEMCAT (reporte del derecho minero)";
 
 const COLOR_ESTADO: Record<string, string> = { titulado: "#60a5fa", "en trámite (petitorio)": "#a78bfa", extinguido: "#94a3b8" };
 const num = (x: number | null | undefined) => (x == null ? "—" : x.toLocaleString("es-PE", { maximumFractionDigits: 1 }));
@@ -67,6 +90,9 @@ function FormCoordenadas({ onDibujar, onCancelar }: {
   const [qSid, setQSid] = useState("");
   const [sid, setSid] = useState<{ estado: "buscando" | "ok" | "error"; lista?: { codigo: string; nombre: string; situacion: string; estado: string; tipo: string }[]; error?: string } | null>(null);
   const [trayendo, setTrayendo] = useState<string | null>(null);
+  const seg = useSegundos(!!trayendo);
+  /** el último reporte vino de lo guardado en el servidor (≤ 3 días): se puede pedir de nuevo */
+  const [deCache, setDeCache] = useState<{ codigo: string; cuando: string } | null>(null);
   const buscarSid = async () => {
     if (qSid.trim().length < 2) return;
     setSid({ estado: "buscando" });
@@ -74,16 +100,17 @@ function FormCoordenadas({ onDibujar, onCancelar }: {
     catch (e) { setSid({ estado: "error", error: (e as Error).message }); }
   };
   /** reporte de SIDEMCAT → si se leyó sin dudas se dibuja de una vez; si hay avisos, llena el formulario para revisar */
-  const traerSid = async (codigo: string) => {
-    setTrayendo(codigo); setErr(null); setAvisosPdf([]);
+  const traerSid = async (codigo: string, nuevo = false) => {
+    setTrayendo(codigo); setErr(null); setAvisosPdf([]); setDeCache(null);
     try {
-      const d = await api.sidemcatReporte(codigo);
+      const d = await api.sidemcatReporte(codigo, nuevo);
       setNombre(d.nombre); setCodigo(d.codigo); setZona(d.zona); setDatum(d.datum);
       setTexto(d.vertices.map((v, i) => `${i + 1}  ${v[0]}  ${v[1]}`).join("\n"));
       setDeReporte({ estado: d.estado });
+      if (d.cache) setDeCache({ codigo, cuando: fechaHora(d.consultado) });
       if (d.avisos.length || d.vertices.length < 3) setAvisosPdf([...d.avisos, "Revisa los datos y pulsa «Dibujar el borde»."]);
       else await onDibujar({ nombre: d.nombre, codigo: d.codigo, zona: d.zona, datum: d.datum, vertices: d.vertices,
-        estado: d.estado || "según SIDEMCAT", origen: "SIDEMCAT (reporte del derecho minero)" });
+        estado: d.estado || "según SIDEMCAT", origen: origenSid(d.cache, d.consultado) });
     } catch (e) { setErr((e as Error).message); }
     setTrayendo(null);
   };
@@ -133,7 +160,7 @@ function FormCoordenadas({ onDibujar, onCancelar }: {
                 <b>{r.nombre}</b> <span className="mono">{r.codigo}</span>
                 <small className={r.situacion === "EXTINGUIDO" ? "sid-ext" : "sid-vig"}>{r.situacion}</small>
                 <small className="tenue">{r.estado}</small>
-                {trayendo === r.codigo && <small> · leyendo el reporte…</small>}
+                {trayendo === r.codigo && <small> · leyendo el reporte… {esperaSid(seg)}</small>}
               </button>
             </li>
           ))}
@@ -146,6 +173,13 @@ function FormCoordenadas({ onDibujar, onCancelar }: {
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) leerPdf(f); }} />
       </label>
       {avisosPdf.map((a, i) => <small key={i} className="nota alerta">{a}</small>)}
+      {deCache && (
+        <small className="nota">
+          Reporte guardado{deCache.cuando ? ` del ${deCache.cuando}` : ""} (la app guarda cada reporte 3 días).{" "}
+          <button className="enlace" disabled={!!trayendo} onClick={() => void traerSid(deCache.codigo, true)}>
+            <RefreshCw size={12} /> Volver a consultar SIDEMCAT</button>
+        </small>
+      )}
       <div className="fila-coord">
         <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre (p. ej. SANTA ROSA I)" aria-label="Nombre" />
         <input value={codigo} onChange={(e) => setCodigo(e.target.value)} placeholder="Código (opcional)" aria-label="Código" />
@@ -198,6 +232,25 @@ export default function PanelConcesion(p: {
 }) {
   const c = p.concesion;
   const [form, setForm] = useState(false);
+  /** concesión dibujada con el reporte de SIDEMCAT: «Volver a consultar» pide el reporte nuevo (sin lo guardado) */
+  const deSid = !!c?.manual && /^SIDEMCAT/.test(c.fuente || "");
+  const [reSid, setReSid] = useState<{ cargando: boolean; error?: string } | null>(null);
+  const segRe = useSegundos(!!reSid?.cargando);
+  useEffect(() => { setReSid(null); }, [c?.codigo]);
+  const reconsultarSid = async () => {
+    if (!c) return;
+    setReSid({ cargando: true });
+    try {
+      const d = await api.sidemcatReporte(c.codigo, true);
+      if (d.avisos.length || d.vertices.length < 3) {
+        setReSid({ cargando: false, error: `El reporte nuevo trae avisos (${d.avisos.join(" ") || "menos de 3 vértices"}). Ábrelo con «Otra concesión por coordenadas UTM» para revisarlo.` });
+        return;
+      }
+      await p.onManual({ nombre: d.nombre, codigo: d.codigo, zona: d.zona, datum: d.datum, vertices: d.vertices,
+        estado: d.estado || "según SIDEMCAT", origen: origenSid(d.cache, d.consultado) });
+      setReSid(null);
+    } catch (e) { setReSid({ cargando: false, error: (e as Error).message }); }
+  };
   const d = p.geo?.estado === "ok" ? p.geo.datos : undefined;
   return (
     <div className="panel-ranking panel-conc">
@@ -243,9 +296,12 @@ export default function PanelConcesion(p: {
             <button className="primario" disabled={p.analizando} onClick={() => p.onAnalizar(true)}><Scan size={14} /> Analizar la concesión <small>geología + Sentinel-2</small></button>
             <button disabled={p.analizando} onClick={() => p.onAnalizar(false)}>Solo geología <small>sin créditos</small></button>
             {!c.manual && <button onClick={p.onActualizar} disabled={p.actualizando}><RefreshCw size={14} className={p.actualizando ? "gira" : ""} /> {p.actualizando ? "Consultando…" : "Actualizar"}</button>}
+            {deSid && <button onClick={() => void reconsultarSid()} disabled={!!reSid?.cargando}>
+              <RefreshCw size={14} className={reSid?.cargando ? "gira" : ""} /> {reSid?.cargando ? `Consultando SIDEMCAT… ${esperaSid(segRe)}` : "Volver a consultar SIDEMCAT"}</button>}
             <button onClick={p.onQuitar}><Trash2 size={14} /> Quitar</button>
           </div>
 
+          {reSid?.error && <small className="nota alerta">{reSid.error}</small>}
           <div className="geo-conc">
             <div className="fila-exp"><b><Layers size={14} /> Geología de la concesión</b>
               {d && <button onClick={() => p.onCsvGeologia(d)} title="Tabla para Excel"><Download size={14} /> Excel</button>}</div>

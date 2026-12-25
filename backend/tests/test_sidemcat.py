@@ -86,3 +86,88 @@ def test_formato_resumen_sidemcat():
     assert r["codigo"] == "01000013Y01" and r["nombre"] == "SANTA ROSA" and r["zona"] == 19
     assert r["datum"] == "WGS84" and r["vertices"][0] == [789647.34, 8308001.05]
     assert r["estado"].startswith("EXTINGUIDO") and not r["avisos"]
+
+
+# --- caché de reportes y errores claros (25/12/2026) ---
+
+class _Resp:
+    def __init__(self, contenido: bytes):
+        self.content = contenido
+
+
+def _falso_get(monkeypatch, tmp_path, contenido=None, error=None):
+    """Reemplaza la descarga de SIDEMCAT (sin internet) y lleva la caché a una carpeta temporal."""
+    monkeypatch.setattr(sidemcat, "CACHE", tmp_path / "sidemcat_cache.json")
+    llamadas = []
+
+    def get(url, timeout=40):
+        llamadas.append(url)
+        if error is not None:
+            raise error
+        return _Resp(contenido if contenido is not None else _pdf(REPORTE))
+    monkeypatch.setattr(sidemcat, "_get", get)
+    return llamadas
+
+
+def test_reporte_se_guarda_tres_dias(monkeypatch, tmp_path):
+    import json
+    llamadas = _falso_get(monkeypatch, tmp_path)
+    r1 = sidemcat.reporte("010013523")
+    assert r1["cache"] is False and len(r1["vertices"]) == 4 and r1["consultado"] and len(llamadas) == 1
+    r2 = sidemcat.reporte("01-00135-23")                       # mismo código escrito con guiones
+    assert r2["cache"] is True and r2["consultado"] == r1["consultado"] and r2["segundos"] == 0
+    assert r2["vertices"] == r1["vertices"] and len(llamadas) == 1   # no se volvió a pedir
+    r3 = sidemcat.reporte("010013523", nuevo=True)              # «Volver a consultar»
+    assert r3["cache"] is False and len(llamadas) == 2
+    # pasados los 3 días se vuelve a pedir
+    c = json.loads(sidemcat.CACHE.read_text(encoding="utf-8"))
+    c["010013523"]["t"] -= sidemcat.DIAS_CACHE * 86400 + 60
+    sidemcat.CACHE.write_text(json.dumps(c), encoding="utf-8")
+    assert sidemcat.reporte("010013523")["cache"] is False and len(llamadas) == 3
+
+
+def test_reporte_ilegible_no_se_guarda(monkeypatch, tmp_path):
+    _falso_get(monkeypatch, tmp_path, contenido=b"<html>error</html>")
+    import pytest
+    with pytest.raises(sidemcat.PdfIlegible):
+        sidemcat.reporte("010013523")
+    assert not sidemcat.CACHE.exists()
+
+
+def test_errores_de_sidemcat_no_son_502(monkeypatch, tmp_path):
+    """424 = SIDEMCAT no respondió · 422 = respondió pero no se pudo leer. Nunca 502/503/504 (la app los reintenta)."""
+    import requests
+    cl = TestClient(app)
+    _falso_get(monkeypatch, tmp_path, error=requests.exceptions.Timeout("lento"))
+    r = cl.get("/sidemcat/reporte/010013523")
+    assert r.status_code == 424 and f"{sidemcat.ESPERA_REPORTE} s" in r.json()["detail"]
+    _falso_get(monkeypatch, tmp_path, error=requests.exceptions.ConnectionError("sin red"))
+    r = cl.get("/sidemcat/buscar", params={"q": "SANTA ROSA"})
+    assert r.status_code == 424 and "conectar" in r.json()["detail"]
+    # la librería que faltaba en la laptop (PyMuPDF) → 422 con la instrucción, no «no respondió»
+    _falso_get(monkeypatch, tmp_path)
+
+    def sin_fitz(_datos):
+        raise ImportError("No module named 'fitz'")
+    monkeypatch.setattr(sidemcat, "leer", sin_fitz)
+    r = cl.get("/sidemcat/reporte/010013523", params={"nuevo": 1})
+    assert r.status_code == 422 and "PyMuPDF" in r.json()["detail"] and "no respondió" not in r.json()["detail"]
+    r = cl.post("/concesiones/leer_pdf", json={"pdf": base64.b64encode(_pdf(REPORTE)).decode()})
+    assert r.status_code == 422 and "PyMuPDF" in r.json()["detail"]
+    r = cl.get("/sidemcat/reporte/123")                        # código inválido
+    assert r.status_code == 422
+
+
+def test_revisar_requisitos(tmp_path):
+    """El .bat de la laptop instala solo lo que falta en requirements.txt (scripts/revisar_requisitos.py)."""
+    import importlib.util
+    from pathlib import Path
+    ruta = Path(__file__).resolve().parents[1] / "scripts" / "revisar_requisitos.py"
+    spec = importlib.util.spec_from_file_location("revisar_requisitos", ruta)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    req = tmp_path / "requirements.txt"
+    req.write_text("# comentario\nfastapi\npaquete-que-no-existe-xyz==1.0\nPyMuPDF\n", encoding="utf-8")
+    falta = m.faltantes(req)
+    assert any("paquete-que-no-existe-xyz" in f for f in falta)
+    assert not any(f.lower().startswith(("fastapi", "pymupdf")) for f in falta)

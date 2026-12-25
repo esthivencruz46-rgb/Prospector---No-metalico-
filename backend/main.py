@@ -489,20 +489,29 @@ def sidemcat_buscar(q: str = Query(..., min_length=2, max_length=80)):
     import sidemcat
     try:
         return {"resultados": sidemcat.buscar(q)}
+    except sidemcat.SinRespuesta as e:
+        raise HTTPException(424, str(e)) from e
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, f"SIDEMCAT no respondió: {e}") from e
+        raise HTTPException(424, f"SIDEMCAT no respondió: {e}") from e
 
 
+# 25/12/2026: los errores de SIDEMCAT salen con 424 (no responde) o 422 (respondió, pero el PDF no se pudo leer), NUNCA
+# 502/503/504: la app reintenta sola esos códigos (servidor dormido) y volvía a pedirle el reporte a SIDEMCAT.
 @app.get("/sidemcat/reporte/{codigo}")
-def sidemcat_reporte(codigo: str):
-    """Reporte PDF de SIDEMCAT de un derecho → nombre, código, zona, datum, vértices y situación."""
+def sidemcat_reporte(codigo: str, nuevo: bool = False):
+    """Reporte PDF de SIDEMCAT de un derecho → nombre, código, zona, datum, vértices y situación. Se guarda 3 días por
+    código (`cache`, `consultado`); `nuevo=1` lo vuelve a pedir."""
     import sidemcat
     try:
-        return sidemcat.reporte(codigo)
+        return sidemcat.reporte(codigo, nuevo=nuevo)
+    except sidemcat.PdfIlegible as e:
+        raise HTTPException(422, str(e)) from e
+    except sidemcat.SinRespuesta as e:
+        raise HTTPException(424, str(e)) from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, f"SIDEMCAT no respondió: {e}") from e
+        raise HTTPException(424, f"SIDEMCAT no respondió: {e}") from e
 
 
 class PeticionPdfSidemcat(BaseModel):
@@ -525,6 +534,9 @@ def concesion_leer_pdf(p: PeticionPdfSidemcat):
         return sidemcat.leer(datos)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
+    except ImportError as e:
+        raise HTTPException(422, "Falta la librería PyMuPDF en el servidor para leer el PDF. En la laptop: cierra la ventana "
+                                 "«Prospector - servidor» y vuelve a abrir «Abrir Prospector» (la instala sola).") from e
     except Exception as e:  # noqa: BLE001
         raise HTTPException(422, f"No se pudo abrir el PDF: {e}") from e
 
@@ -724,6 +736,14 @@ class PeticionLamina(BaseModel):
     petitorios: list[dict] = []        # [{n, zona, cuadriculas[…], vertices[{este, norte}], libre, conc…}]
     material: str = ""                 # id de la materia prima activa (lugares citados por los boletines); vacío = sílice
     vistas: list[dict] = []            # lámina «vista3d»: [{png (data URL), titulo}] dibujadas en la app (three.js)
+    # INFORME DE INVESTIGACIÓN (25/12/2026): página del documento, capítulo, índice, ficha de coordenadas y datos del área
+    pagina: int = 0                    # n.º de página en el informe (la portada es la 1)
+    paginas: int = 0                   # total de páginas del informe
+    capitulo: dict = {}                # {n, titulo, sub}: cornisa y título de las páginas de texto
+    indice: list[dict] = []            # página «resumen»: [{nivel 0|1|2, texto, pagina}]
+    objeto: dict = {}                  # página «coordenadas»: concesión o petitorio (vértices, geometría, ficha)
+    geologia_resumen: list[dict] = []  # [{unidad, clase, ha, escala}] de la carta en el área
+    extra: dict = {}                   # {filtros, carta, km_fabrica, fuente_s2, sin_satelite, unidades_elegidas}
 
 
 def _lamina_png(q: dict) -> bytes:
@@ -732,7 +752,8 @@ def _lamina_png(q: dict) -> bytes:
     import laminas
     armar = {"geologia_desc": laminas.descripcion_geologica, "texto": laminas.pagina_texto, "portada": informe.portada,
              "antecedentes": informe.antecedentes, "unidades": informe.unidades, "estratigrafia": informe.estratigrafia,
-             "figuras": informe.figuras,
+             "figuras": informe.figuras, "resumen": informe.resumen, "introduccion": informe.introduccion,
+             "metodos": informe.metodos, "referencias": informe.referencias, "coordenadas": informe.coordenadas,
              "analisis": informe.analisis, "vista3d": laminas.vista3d_pagina}.get(q.get("tipo"), laminas.generar)
     return armar(q)
 
@@ -842,7 +863,16 @@ def informe_iniciar(p: PeticionInforme):
                 except Exception as e:  # noqa: BLE001
                     if intento == 2 or job.get("cancelado"):
                         job["errores"].append(f"{q.get('titulo') or q.get('tipo')}: {e}")
-                        return None
+                        if job.get("cancelado"):
+                            return None
+                        # 25/12/2026: en su lugar va una página «no disponible» con el mismo número (el índice y
+                        # «Página N de T» siguen valiendo); antes se saltaba y la numeración quedaba corrida
+                        try:
+                            import informe as _inf
+                            with Image.open(BytesIO(_inf.no_disponible(q, e))) as im:
+                                return _a_jpeg(im)
+                        except Exception:  # noqa: BLE001
+                            return None
                     time.sleep(3)
         finally:
             job["hechas"] += 1
@@ -854,7 +884,7 @@ def informe_iniciar(p: PeticionInforme):
             if job.get("cancelado"):
                 job["estado"] = "cancelado"
                 return
-            if not jpgs:
+            if not jpgs or len(job["errores"]) >= len(paginas):
                 raise RuntimeError("no se pudo generar ninguna página")
             job["pdf"] = _pdf_de_jpegs(jpgs, p.titulo)
             job["estado"] = "listo"

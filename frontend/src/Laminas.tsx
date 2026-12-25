@@ -16,7 +16,46 @@ import { etiquetaPet, type ResultadoC100 } from "./cuadriculas100";
 import { guardarArchivo, pantallaEncendida, recordarInforme, tomarInforme } from "./guardar";
 
 type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "protegidas" | "concesiones" | "libres"
-  | "geologia_completa" | "geologia_desc" | "topografia" | "vista3d" | "carta_nacional" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "petitorio" | "petitorio_vertices" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "figuras" | "analisis" | "geologia";
+  | "geologia_completa" | "geologia_desc" | "topografia" | "vista3d" | "carta_nacional" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "petitorio" | "petitorio_vertices" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "figuras" | "analisis" | "geologia"
+  | "introduccion" | "metodos" | "referencias" | "coordenadas";
+/** páginas de texto del informe (pie «Página N de T» y título de capítulo); las demás son LÁMINAS con cajetín */
+const TEXTO = new Set<Tipo>(["introduccion", "metodos", "coordenadas", "petitorio_vertices", "antecedentes", "unidades", "estratigrafia",
+  "figuras", "analisis", "referencias"]);
+/** solo tienen sentido dentro del informe (no como lámina suelta) */
+const SOLO_INFORME = new Set<Tipo>(["introduccion", "metodos", "referencias"]);
+/** INFORME DE INVESTIGACIÓN (25/12/2026, pedido del usuario: «más presentable, que sea de investigación»): capítulos en
+ *  orden; los que quedan sin páginas se saltan y se renumeran. Resultados va en subcapítulos con título. */
+const CAPITULOS: { titulo: string; subs: { titulo?: string; tipos: Tipo[] }[] }[] = [
+  { titulo: "Introducción y área de estudio", subs: [{ tipos: ["introduccion", "carta_nacional", "coordenadas", "ruta"] }] },
+  { titulo: "Materiales y métodos", subs: [{ tipos: ["metodos"] }] },
+  { titulo: "Resultados", subs: [
+    { titulo: "Geología y relieve", tipos: ["geologia_completa", "geologia_desc", "topografia", "vista3d"] },
+    { titulo: "Teledetección Sentinel-2", tipos: ["natural", "swir", "ndvi", "bsi", "ferruginosas", "arcillas"] },
+    { titulo: "Condición legal del área", tipos: ["protegidas", "concesiones", "libres"] },
+    { titulo: "Áreas prioritarias y petitorio", tipos: ["geologia_libre", "prioridad", "prioridad_ndvi", "petitorio", "petitorio_vertices"] }] },
+  { titulo: "Antecedentes bibliográficos", subs: [{ tipos: ["antecedentes", "unidades", "lugares", "estratigrafia", "figuras"] }] },
+  { titulo: "Síntesis, conclusiones y recomendaciones", subs: [{ tipos: ["analisis"] }] },
+  { titulo: "Referencias", subs: [{ tipos: ["referencias"] }] },
+];
+/** título de cada página de texto en el índice */
+const TITULO_TEXTO: Partial<Record<Tipo, string>> = {
+  introduccion: "Introducción", metodos: "Materiales y métodos", antecedentes: "Antecedentes bibliográficos",
+  unidades: "Análisis bibliográfico de las unidades elegidas", estratigrafia: "Estratigrafía y lugares citados",
+  figuras: "Figuras y tablas de los documentos", analisis: "Síntesis, conclusiones y recomendaciones", referencias: "Referencias",
+  petitorio_vertices: "Petitorio: cuadrículas y vértices UTM",
+};
+/** nombre de cada lámina en el índice del informe */
+const TITULO_LAMINA: Partial<Record<Tipo, string>> = {
+  carta_nacional: "Carta Nacional 1:100 000 (IGN)", ruta: "Ruta y acceso desde la planta",
+  geologia_completa: "Mapa geológico", geologia_desc: "Descripción de las unidades geológicas", topografia: "Mapa topográfico",
+  vista3d: "Vista 3D de la concesión", natural: "Imagen en color natural Sentinel-2 (4-3-2)",
+  swir: "Imagen geológica Sentinel-2 (12-11-2)", ndvi: "Índice de vegetación (NDVI)", bsi: "Índice de suelo desnudo (BSI)",
+  ferruginosas: "Anomalías ferruginosas", arcillas: "Arcillas, micas y sulfatos (B11/B12)",
+  protegidas: "Áreas protegidas y restringidas", concesiones: "Concesiones mineras", libres: "Zonas libres y aptas para cantera",
+  geologia_libre: "Geología elegida en zonas libres", prioridad: "Prioridad libre", prioridad_ndvi: "Prioridad geología + NDVI",
+  petitorio: "Cuadrículas de 100 ha y petitorio", lugares: "Lugares citados en los boletines",
+};
+const MAX_PAGINAS = 40;          // límite de POST /informe (PeticionInforme.paginas)
 interface Props {
   celda: Celda;
   /** concesión elegida que toca la cuadrícula (03/12/2026): si el usuario marca la casilla, su borde va en las láminas */
@@ -70,7 +109,10 @@ const FABRICA_NOMBRE = "Planta KEDA Perú · San Vicente de Cañete";
 // ORDEN del informe (pedido del usuario, 24/11/2026)
 // ORDEN del informe (pedido del usuario, 24/11/2026); «geologia» (zonas A/B/C) queda fuera del informe
 const NOMBRES: Record<Tipo, string> = {
+  introduccion: "Introducción y área de estudio (objetivo, ubicación, marco geológico)",
   carta_nacional: "Carta Nacional 1:100 000 del IGN (GEOCATMIN)",
+  coordenadas: "Ficha de coordenadas de la concesión y del petitorio (vértices UTM y plano)",
+  metodos: "Materiales y métodos (fuentes, índices y criterios)",
   natural: "Imagen real · Sentinel-2 (4-3-2): fecha, hora y nubosidad",
   swir: "Imagen geológica · Sentinel-2 (12-11-2): bandas y motivo",
   ndvi: "NDVI · vegetación", bsi: "BSI · suelo y roca desnuda",
@@ -89,7 +131,8 @@ const NOMBRES: Record<Tipo, string> = {
   lugares: "Lugares citados en los boletines y canteras con química",
   estratigrafia: "Estratigrafía y columna de los boletines",
   figuras: "Figuras y tablas de los documentos (fotos, química, DRX)",
-  analisis: "Análisis de las capas y síntesis",
+  analisis: "Síntesis, conclusiones y recomendaciones",
+  referencias: "Referencias bibliográficas",
   geologia: "Geología de interés (zonas A/B/C)",
 };
 
@@ -117,7 +160,27 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
       .catch(() => { /* sin servidor: se deja elegir */ });
     return () => { vivo = false; };
   }, [codFig, udsFig, materiaId]);
+  // FICHAS DE COORDENADAS (25/12/2026, pedido del usuario): una página por la concesión elegida (catastro, SIDEMCAT o
+  // ingresada por UTM) y por el petitorio (el del usuario o, si no hay, los propuestos P1–P2)
+  const petsCoord = (() => {
+    const ps = petitorio100?.propuestas ?? [];
+    return ps.some((x) => x.propio) ? ps.filter((x) => x.propio) : ps.slice(0, 2);
+  })();
+  // «mi petitorio analizado como concesión» es el mismo polígono: basta la ficha del petitorio (trae sus cuadrículas)
+  const concCoord = concesion3d && !(concesion3d.manual && /petitorio/i.test(concesion3d.estado) && petsCoord.some((x) => x.propio))
+    ? concesion3d : null;
+  const objetosCoord: Record<string, unknown>[] = [
+    ...(concCoord ? [{ tipo: "concesion", codigo: /^(MANUAL|PET)-/i.test(concCoord.codigo) ? "" : concCoord.codigo,
+      nombre: concCoord.nombre, estado: concCoord.estado, titular: concCoord.titular, ha_titulo: concCoord.ha_total,
+      fecha: concCoord.fecha_petitorio, sustancia: concCoord.sustancia, manual: !!concCoord.manual, datum: concCoord.datum,
+      zona: concCoord.zona, vertices: concCoord.vertices, fuente: concCoord.fuente, geometria: concCoord.geometria }] : []),
+    ...petsCoord.map((x) => ({ tipo: "petitorio", nombre: x.propio ? (x.nombre ?? "Mi petitorio") : `Petitorio propuesto ${etiquetaPet(x)}`,
+      propio: !!x.propio, zona: petitorio100!.zona, vertices: x.vertices, libre: x.libre, libreR: x.libreR, conc: x.conc,
+      cuadriculas: x.cuadriculas.map((c) => ({ e: c.e, n: c.n, libre: c.libre, libreR: c.libreR, conc: c.conc })) })),
+  ];
   const disponible: Record<Tipo, string | null> = {
+    introduccion: res.soloSatelite ? "necesita la geología" : null, metodos: null, referencias: null,
+    coordenadas: objetosCoord.length ? null : "elige una concesión o arma un petitorio (cuadrículas de 100 ha)",
     geologia: res.afloramientos.length ? null : "sin zonas favorables en esta cuadrícula",
     arcillas: s2?.capas?.arcillas && bbox ? null : "necesita el análisis Sentinel-2",
     libres: res.libres ? null : "necesita las áreas libres (INGEMMET)",
@@ -155,7 +218,9 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
   const usarPet = conPet && petsLamina.length > 0;
   const [formato, setFormato] = useState<"pdf" | "png">(() => { try { return localStorage.getItem("prospector-rmi:formato-lamina") === "png" ? "png" : "pdf"; } catch { return "pdf"; } });
   const [elegidas, setElegidas] = useState<Set<Tipo>>(() => new Set((Object.keys(NOMBRES) as Tipo[])
-    .filter((t) => !disponible[t] && !(informe && t === "geologia"))));
+    .filter((t) => !disponible[t] && (informe ? t !== "geologia" : !SOLO_INFORME.has(t))
+      // en el informe la ficha de coordenadas ya trae los vértices del petitorio
+      && !(informe && t === "petitorio_vertices" && !disponible.coordenadas))));
 
   const zonas = (relleno: number) => res.afloramientos.map((a: Afloramiento) => ({ clase: a.clase, unidad: a.unidad, geometria: a.geometria, relleno }));
   const leyendaZonas = [
@@ -205,9 +270,43 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
       : q;
   }
 
+  /** peticiones de un tipo: la ficha de coordenadas da una página por objeto (concesión, petitorio); las demás, una */
+  async function paginasDe(t: Tipo): Promise<Record<string, unknown>[]> {
+    if (t !== "coordenadas") return [await peticion(t)];
+    const q = await peticion(t);
+    return objetosCoord.map((o) => ({ ...q, objeto: o }));
+  }
+
+  /** datos comunes de las páginas de texto del informe (resumen, introducción, métodos, referencias): las cifras del
+   *  análisis + la geología de la carta por unidad + criterios usados */
+  async function datosInforme(): Promise<Record<string, unknown>> {
+    const a = await peticionBase("analisis");
+    const porU = new Map<string, { unidad: string; clase: string; ha: number; escala: string }>();
+    for (const z of res.afloramientos) {
+      const x = porU.get(z.unidad);
+      if (x) { x.ha += z.area_ha; if (z.clase < x.clase) x.clase = z.clase; }
+      else porU.set(z.unidad, { unidad: z.unidad, clase: z.clase, ha: z.area_ha, escala: z.escala });
+    }
+    const escalas = new Set(res.afloramientos.map((z) => z.escala));
+    return { ...a, materia, material: materiaId ?? "", hoja100: celda.hoja100,
+      geologia_resumen: [...porU.values()].sort((p, q) => q.ha - p.ha),
+      unidades: (unidadesPrio ?? []).map((u) => ({ nombre: u.nombre })),
+      extra: { filtros, km_fabrica: kmFab, fuente_s2: (s2?.fuente ?? "").replace(/ \(.*\)$/, ""), sin_satelite: !s2?.disponible,
+        carta: escalas.size > 1 ? "1:50 000 y 1:100 000" : res.escala_usada === "100K" ? "1:100 000" : "1:50 000",
+        unidades_elegidas: (unidadesPrio ?? []).map((u) => u.nombre) } };
+  }
+
   async function peticionBase(t: Tipo): Promise<Record<string, unknown>> {
     const base = { tipo: t, autor, empresa, proyecto, celda: celdaReq, subtitulo: esConc ? `Concesión ${celda.nombre}` : `Cuadrícula ${celda.codigo}` };
     switch (t) {
+      case "introduccion":
+      case "metodos":
+      case "referencias":
+        // páginas de texto del informe de investigación (backend/informe.py)
+        return { ...(await datosInforme()), tipo: t };
+      case "coordenadas":
+        // ficha de coordenadas: identificación, plano y cuadro de vértices UTM WGS 84 (informe.coordenadas)
+        return { ...base, objeto: objetosCoord[0] ?? {} };
       case "geologia":
         return { ...base, titulo: `Mapa de geología de interés · ${materia}`, zonas: zonas(95), leyenda: leyendaZonas,
           datos: datosBase, fuente: "INGEMMET · geología integrada (GEOCATMIN)" };
@@ -507,19 +606,70 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
         setFase("Despertando el servidor (hasta 1 min si estaba dormido)…");
         await despertarServidor(150000, ctrl.signal);
         setFase("Preparando las páginas…");
-        const lista: Record<string, unknown>[] = [{ tipo: "portada", autor, empresa, proyecto, materia, hoja100: celda.hoja100,
-          celda: celdaReq,
-          toma: s2?.imagen?.fecha_peru ? `del ${s2.imagen.fecha_peru} (hora de Perú), ${s2.imagen.nubes_cuadricula ?? "—"} % de nubes` : "—",
-          contenido: juego.map((t) => NOMBRES[t]), total: String(juego.length).padStart(2, "0"),
-          concesiones: usarConc ? [{ codigo: concesion!.codigo, nombre: concesion!.nombre, estado: concesion!.estado }] : [] }];
-        for (const [k, t] of juego.entries()) {
-          if (cancelado()) throw new Error("Cancelado.");
-          lista.push({ ...(await peticion(t)), lamina: String(k + 1).padStart(2, "0"), total: String(juego.length).padStart(2, "0") });
+        // INFORME DE INVESTIGACIÓN (25/12/2026): portada · resumen e índice · capítulos (los vacíos se saltan y se
+        // renumeran). Las páginas de texto llevan su capítulo; las láminas, su número de lámina; todas, «página N de T».
+        type Ent = { t: Tipo; q: Record<string, unknown>; texto: string; lamina: boolean };
+        const caps: { titulo: string; subs: { titulo?: string; ents: Ent[] }[] }[] = [];
+        for (const cap of CAPITULOS) {
+          const subs: { titulo?: string; ents: Ent[] }[] = [];
+          for (const sb of cap.subs) {
+            const ents: Ent[] = [];
+            for (const t of sb.tipos) {
+              if (!juego.includes(t)) continue;
+              if (cancelado()) throw new Error("Cancelado.");
+              for (const q of await paginasDe(t)) {
+                const ob = q.objeto as { nombre?: string } | undefined;
+                ents.push({ t, q, lamina: !TEXTO.has(t),
+                  texto: t === "coordenadas" ? `Ficha de coordenadas · ${ob?.nombre ?? ""}` : TITULO_TEXTO[t] ?? NOMBRES[t] });
+              }
+            }
+            if (ents.length) subs.push({ titulo: sb.titulo, ents });
+          }
+          if (subs.length) caps.push({ titulo: cap.titulo, subs });
         }
+        const todas = caps.flatMap((c) => c.subs.flatMap((x) => x.ents));
+        const nPag = todas.length + 2;
+        if (nPag > MAX_PAGINAS) throw new Error(`el informe tendría ${nPag} páginas (máximo ${MAX_PAGINAS}): desmarca algunas`);
+        const nLam = todas.filter((e) => e.lamina).length;
+        const pad = (n: number) => String(n).padStart(2, "0");
+        const indice: { nivel: number; texto: string; pagina: number }[] = [];
+        const cuerpo: Record<string, unknown>[] = [];
+        let pag = 3, lam = 0;
+        caps.forEach((cap, i) => {
+          const n = i + 1;
+          indice.push({ nivel: 0, texto: `${n}. ${cap.titulo}`, pagina: pag });
+          const conTitulos = cap.subs.some((x) => x.titulo);
+          const unaSola = !conTitulos && cap.subs.length === 1 && cap.subs[0].ents.length === 1;
+          let k = 0;
+          for (const sb of cap.subs) {
+            if (conTitulos) { k++; indice.push({ nivel: 1, texto: `${n}.${k} ${sb.titulo}`, pagina: pag }); }
+            for (const e of sb.ents) {
+              if (!conTitulos) k++;
+              const sub = unaSola ? undefined : `${n}.${k}`;
+              if (e.lamina) lam++;
+              const etiqueta = e.lamina ? `Lámina ${lam}. ${TITULO_LAMINA[e.t] ?? NOMBRES[e.t]}` : e.texto;
+              if (conTitulos) indice.push({ nivel: 2, texto: etiqueta, pagina: pag });
+              else if (!unaSola) indice.push({ nivel: 1, texto: `${sub} ${etiqueta}`, pagina: pag });
+              cuerpo.push({ ...e.q, pagina: pag, paginas: nPag,
+                ...(e.lamina ? { lamina: pad(lam), total: pad(nLam) } : { capitulo: { n, titulo: cap.titulo, sub } }) });
+              pag++;
+            }
+          }
+        });
+        const lista: Record<string, unknown>[] = [
+          { tipo: "portada", autor, empresa, proyecto, materia, material: materiaId ?? "", hoja100: celda.hoja100, celda: celdaReq,
+            toma: s2?.imagen?.fecha_peru ? `del ${s2.imagen.fecha_peru} (hora de Perú), ${s2.imagen.nubes_cuadricula ?? "—"} % de nubes` : "—",
+            contenido: todas.map((e) => e.texto), total: pad(nLam), pagina: 1, paginas: nPag,
+            concesiones: usarConc ? [{ codigo: concesion!.codigo, nombre: concesion!.nombre, estado: concesion!.estado, geometria: concesion!.geometria }] : [],
+            petitorios: usarPet ? petsLamina.map((x) => ({ ...x, zona: petitorio100!.zona })) : [] },
+          { ...(await datosInforme()), tipo: "resumen", indice, pagina: 2, paginas: nPag },
+          ...cuerpo,
+        ];
+        setAvance({ hechas: 0, total: lista.length });
         const nombrePdf = `Informe_${celda.codigo}.pdf`;
         const iniciar = async () => {
           if (cancelado()) throw new Error("Cancelado.");
-          const r = await api.informeIniciar({ titulo: `Informe de prospección · ${areaTxt}`, nombre: nombrePdf, paginas: lista });
+          const r = await api.informeIniciar({ titulo: `Informe técnico de investigación · ${areaTxt}`, nombre: nombrePdf, paginas: lista });
           id = r.id;
           // el servidor sigue aunque el celular se apague: se recuerda para bajarlo al volver (App lo revisa al abrir)
           recordarInforme({ id, nombre: nombrePdf, codigo: celda.codigo, t: Date.now() });
@@ -579,39 +729,32 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
       setEstado({ pdf: cancelado() ? "Cancelado." : (err as Error).message }); return;
     }
     setFase("");
-    if (informe) {   // PORTADA con el índice (sin número)
-      setEstado((e) => ({ ...e, portada: "generando" }));
-      try {
-        const blob = await api.lamina({ tipo: "portada", autor, empresa, proyecto, materia, hoja100: celda.hoja100,
-          celda: celdaReq,
-          toma: s2?.imagen?.fecha_peru ? `del ${s2.imagen.fecha_peru} (hora de Perú), ${s2.imagen.nubes_cuadricula ?? "—"} % de nubes` : "—",
-          contenido: juego.map((t) => NOMBRES[t]), total: String(juego.length).padStart(2, "0"),
-          concesiones: usarConc ? [{ codigo: concesion!.codigo, nombre: concesion!.nombre, estado: concesion!.estado }] : [] });
-        paginas.push(await aDataUrl(blob));
-        setEstado((e) => ({ ...e, portada: "listo" }));
-      } catch (err) {
-        setEstado((e) => ({ ...e, portada: (err as Error).message }));
-      }
-    }
-    for (const [k, t] of juego.entries()) {
+    // láminas sueltas en orden; la ficha de coordenadas puede dar varias páginas (concesión y petitorio)
+    const nTot = juego.reduce((s, t) => s + (t === "coordenadas" ? objetosCoord.length : 1), 0);
+    let num = 0;
+    for (const t of juego) {
       if (cancelado()) break;
       setEstado((e) => ({ ...e, [t]: "generando" }));
       try {
-        const blob = await api.lamina({ ...(await peticion(t)), lamina: String(k + 1).padStart(2, "0"), total: String(juego.length).padStart(2, "0") }, ctrl.signal);
-        if (formato === "png" && !informe) bajar(blob, `${celda.codigo}_${t}.png`);
-        else paginas.push(await aDataUrl(blob));
-        setEstado((e) => ({ ...e, [t]: "listo" }));
+        const qs = await paginasDe(t);
+        for (const [i, q] of qs.entries()) {
+          if (cancelado()) break;
+          num++;
+          const blob = await api.lamina({ ...q, lamina: String(num).padStart(2, "0"), total: String(nTot).padStart(2, "0") }, ctrl.signal);
+          if (formato === "png") bajar(blob, `${celda.codigo}_${t}${qs.length > 1 ? `_${i + 1}` : ""}.png`);
+          else paginas.push(await aDataUrl(blob));
+        }
+        setEstado((e) => ({ ...e, [t]: cancelado() ? "" : "listo" }));
       } catch (err) {
         setEstado((e) => ({ ...e, [t]: cancelado() ? "" : (err as Error).message }));
       }
     }
     cancelarRef.current = null;
     if (cancelado()) { setEstado((e) => ({ ...e, pdf: "Cancelado." })); return; }
-    if ((formato === "pdf" || informe) && paginas.length) {
+    if (formato === "pdf" && paginas.length) {
       setEstado((e) => ({ ...e, pdf: "generando" }));
       try {
-        bajar(await api.pdf(paginas, informe ? `Informe de prospección · ${areaTxt}` : `Láminas · ${areaTxt}`),
-          informe ? `Informe_${celda.codigo}.pdf` : `${celda.codigo}_laminas.pdf`);
+        bajar(await api.pdf(paginas, `Láminas · ${areaTxt}`), `${celda.codigo}_laminas.pdf`);
         setEstado((e) => ({ ...e, pdf: "listo" }));
       } catch (err) {
         setEstado((e) => ({ ...e, pdf: (err as Error).message }));
@@ -620,13 +763,31 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
   }
 
   const ocupado = Object.values(estado).includes("generando") || !!fase;
+  const fila = (t: Tipo) => {
+    const no = disponible[t];
+    const st = estado[t];
+    const n = t === "coordenadas" && !no ? objetosCoord.length : 1;
+    return (
+      <li key={t} className={no ? "no" : ""}>
+        <label>
+          <input type="checkbox" disabled={!!no || ocupado} checked={!no && elegidas.has(t)}
+            onChange={() => setElegidas((s) => { const x = new Set(s); if (x.has(t)) x.delete(t); else x.add(t); return x; })} />
+          <span><b>{NOMBRES[t]}</b>{no ? <small>{no}</small>
+            : n > 1 ? <small>{n} páginas: {objetosCoord.map((o) => String(o.nombre ?? "")).join(" · ")}</small> : null}</span>
+        </label>
+        <span className="estado-lam">
+          {st === "generando" ? <Loader2 size={16} className="gira" /> : st === "listo" ? "✓ descargada" : st ? <small className="error-mp">{st}</small> : null}
+        </span>
+      </li>
+    );
+  };
   return (
     <div className="fondo-modal" onClick={() => (!ocupado || informe) && onCerrar()}>
       <div className="modal laminas" onClick={(e) => e.stopPropagation()}>
         <div className="titulo-mp"><b><FileImage size={18} /> {informe ? "Informe PDF" : "Láminas"} · {celda.codigo}</b><button onClick={onCerrar} disabled={ocupado && !informe}
           title={ocupado && informe ? "Cerrar: el servidor sigue armando el informe y se guardará solo al terminar" : "Cerrar"}>×</button></div>
         <small className="explica">{informe
-          ? "Un solo PDF A3: portada con índice, todas las láminas en orden y numeradas, antecedentes de los boletines y análisis de las capas con las cifras de esta cuadrícula. Lo arma el servidor (≈ 2–6 min): la pantalla se mantiene encendida y, si el celular se apaga o cierras la app, el PDF se baja solo al volver a abrirla."
+          ? "Informe técnico de investigación en un solo PDF A3: portada, resumen e índice, y los capítulos Introducción y área de estudio (con la ficha de coordenadas de la concesión y del petitorio), Materiales y métodos, Resultados (láminas numeradas), Antecedentes bibliográficos, Síntesis con conclusiones y recomendaciones, y Referencias. Lo arma el servidor (≈ 2–6 min): la pantalla se mantiene encendida y, si el celular se apaga o cierras la app, el PDF se baja solo al volver a abrirla."
           : "Láminas A3 listas para informe: cuadrícula UTM, norte, escalas, ubicación por departamento, leyenda, datos y membrete."}</small>
         <label className="campo-mp">
           <span><b>Proyecto</b><small>aparece en el cajetín</small></span>
@@ -654,22 +815,16 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
           </label>
         )}
         <ul className="lista-laminas">
-          {(Object.keys(NOMBRES) as Tipo[]).filter((t) => !(informe && t === "geologia")).map((t) => {
-            const no = disponible[t];
-            const st = estado[t];
-            return (
-              <li key={t} className={no ? "no" : ""}>
-                <label>
-                  <input type="checkbox" disabled={!!no || ocupado} checked={!no && elegidas.has(t)}
-                    onChange={() => setElegidas((s) => { const n = new Set(s); if (n.has(t)) n.delete(t); else n.add(t); return n; })} />
-                  <span><b>{NOMBRES[t]}</b>{no && <small>{no}</small>}</span>
-                </label>
-                <span className="estado-lam">
-                  {st === "generando" ? <Loader2 size={16} className="gira" /> : st === "listo" ? "✓ descargada" : st ? <small className="error-mp">{st}</small> : null}
-                </span>
-              </li>
-            );
-          })}
+          {informe
+            // el informe se elige por CAPÍTULOS, en el orden en que sale en el PDF
+            ? CAPITULOS.flatMap((cap, i) => [
+              <li key={`cap-${i}`} className="cap-lam">{cap.titulo}</li>,
+              ...cap.subs.flatMap((sb, j) => [
+                ...(sb.titulo ? [<li key={`sub-${i}-${j}`} className="sub-lam">{sb.titulo}</li>] : []),
+                ...sb.tipos.map(fila),
+              ]),
+            ])
+            : (Object.keys(NOMBRES) as Tipo[]).filter((t) => !SOLO_INFORME.has(t)).map(fila)}
         </ul>
         {!informe && <div className="formato-lam" role="radiogroup" aria-label="Formato">
           <span>Formato:</span>
@@ -685,7 +840,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
             <small>{fase || `${avance.hechas} de ${avance.total} páginas listas en el servidor`}</small>
           </div>
         )}
-        {informe && !!avance?.errores?.length && <small className="error-mp">Páginas con problema: {avance.errores.join(" · ")}</small>}
+        {informe && !!avance?.errores?.length && <small className="error-mp">Páginas que no se pudieron generar (van en el PDF como «no disponible», con su número; vuelve a generar el informe cuando el servicio responda): {avance.errores.join(" · ")}</small>}
         {estado.pdf === "listo" && <small className="ok-pet">✓ PDF descargado: {informe ? `Informe_${celda.codigo}.pdf` : `${celda.codigo}_laminas.pdf`}
           {informe && avance?.mb ? ` · ${String(avance.mb).replace(".", ",")} MB` : ""}</small>}
         {destino && <small className="destino-guardado">Se guardará en {destino}</small>}
