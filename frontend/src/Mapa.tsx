@@ -422,12 +422,13 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
       }).addTo(g);
     if (z >= 10) {
       for (const c of celdasEnVista(s, o, n, e, "25K")) {
-        L.rectangle(rect(c), { pane: "cuadricula", color: "#f8fafc", weight: 1, dashArray: "5 5", fill: false, interactive: false }).addTo(g);
+        L.rectangle(rect(c), { pane: "cuadricula", color: "#f8fafc", weight: 1, opacity: 0.55, dashArray: "4 6", fill: false, interactive: false }).addTo(g);
         if (z >= 11) etiqueta(c, "e25");
       }
     }
     for (const c of celdasEnVista(s, o, n, e, "50K")) {
-      L.rectangle(rect(c), { pane: "cuadricula", color: "#f8fafc", weight: 2.5, fill: false, interactive: false }).addTo(g);
+      // líneas más finas y algo transparentes (25/12/2026, estética): se ve el terreno sin perder la grilla
+      L.rectangle(rect(c), { pane: "cuadricula", color: "#f8fafc", weight: 1.75, opacity: 0.8, fill: false, interactive: false }).addTo(g);
       if (z >= 9 && z < 11) etiqueta(c, "e50");
     }
   }

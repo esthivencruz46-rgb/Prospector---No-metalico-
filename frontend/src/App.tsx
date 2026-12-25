@@ -83,10 +83,13 @@ const fmtM3 = (v: number) => (v >= 1e6 ? `${(v / 1e6).toLocaleString("es-PE", { 
 const COLOR_TRAMO: Record<TipoTramo, string> = { pista: "#3b82f6", trocha: "#b45309", a_pie: "#ec4899" };
 const CORTO_TRAMO: Record<TipoTramo, string> = { pista: "pista", trocha: "trocha", a_pie: "a pie" };
 
+// AL ABRIR LA APP SOLO FÁBRICA Y CUADRÍCULA (25/12/2026, pedido del usuario: menos pedidos a GEOCATMIN y al servidor
+// = la app abre y se mueve más rápido). Al analizar se encienden solas las zonas, la geología de interés y la
+// Prioridad libre (mostrarResultado / verVistaPorDefecto); lo demás, desde el panel de capas.
 const CAPAS_INICIALES: Record<IdCapa, boolean> = {
-  resultados: true, geo50: false, geo100: false, geo50_si: true, geo100_si: false, estructuras: true, fotos_doc: true, catastro: false,
-  areas_libres: false, catastro_nm: false, restringidas: true, s2_arcillas: false,
-  s2_prioridad_libre: true, s2_prioridad_ndvi: false, s2_natural: false, s2_swir: false, s2_ndvi: false, s2_bsi: false, s2_ferruginosas: false,
+  resultados: false, geo50: false, geo100: false, geo50_si: false, geo100_si: false, estructuras: false, fotos_doc: false, catastro: false,
+  areas_libres: false, catastro_nm: false, restringidas: false, s2_arcillas: false,
+  s2_prioridad_libre: false, s2_prioridad_ndvi: false, s2_natural: false, s2_swir: false, s2_ndvi: false, s2_bsi: false, s2_ferruginosas: false,
   fabrica: true, cuadricula: true,
 };
 
@@ -408,6 +411,34 @@ const ICONO_SUG: Record<string, [ReactNode, string]> = {
   "⛏": [<Pickaxe size={16} />, "t-cian"],
 };
 
+/** Fuente del cursor del mapa: la barra de coordenadas se suscribe y guarda la última posición. */
+interface FuenteCursor { fn: ((la: number, lo: number) => void) | null; ultimo: [number, number] | null }
+
+/** Barra de coordenadas con su PROPIO estado (25/12/2026, la interfaz se sentía lenta): el cursor cambia hasta 20
+ *  veces por segundo y, cuando estaba en App, cada movimiento del ratón volvía a dibujar TODA la app. */
+function BarraCoord({ fuente }: { fuente: FuenteCursor }) {
+  const [cursor, setCursor] = useState<[number, number] | null>(fuente.ultimo);
+  useEffect(() => {
+    fuente.fn = (la, lo) => setCursor([la, lo]);
+    if (fuente.ultimo) setCursor(fuente.ultimo);
+    return () => { fuente.fn = null; };
+  }, [fuente]);
+  if (!cursor) return null;
+  const [la, lo] = cursor;
+  const u = utm(la, lo);
+  const c = celdaEn(la, lo, "25K");
+  return (
+    <div className="barra-coord" aria-label="Coordenadas">
+      <span title="Coordenadas geográficas (WGS84)">{gms(la, true)} · {gms(lo, false)}</span>
+      <span title="UTM WGS84 (como en las cartas de INGEMMET y el GPS)">UTM {u.zona}{u.hemisferio} · E {Math.round(u.este).toLocaleString("es-PE")} · N {Math.round(u.norte).toLocaleString("es-PE")}</span>
+      {tieneTierra(c) && <span className="cod" title="Cuadrícula 1:25 000 bajo el cursor">{c.codigo}</span>}
+    </div>
+  );
+}
+
+/** lista vacía FIJA: un `[]` nuevo en cada dibujo hacía que el mapa borrara y volviera a pintar su capa */
+const SIN_C100: Cuadricula100[] = [];
+
 export default function App() {
   const mapaRef = useRef<MapaHandle>(null);
   const [materiales, setMateriales] = useState<Material[]>(MATERIALES_RESPALDO);
@@ -454,8 +485,8 @@ export default function App() {
   const [capas, setCapas] = useState(CAPAS_INICIALES);
   const [verCapas, setVerCapas] = useState(false);
   const [base, setBase] = useState<"satelite" | "mapa" | "relieve">("satelite");
-  // barra inferior: coordenadas del cursor (laptop) o del centro del mapa (celular)
-  const [cursor, setCursor] = useState<[number, number] | null>(null);
+  // barra inferior: coordenadas del cursor (laptop) o del centro del mapa (celular); ver BarraCoord
+  const fuenteCursor = useRef<FuenteCursor>({ fn: null, ultimo: null }).current;
   // indicadores de servicios (INGEMMET / Sentinel-2 / SIDEMCAT), revisados cada minuto (SIDEMCAT en el servidor cada 5 min)
   const [servicios, setServicios] = useState<{ geocatmin: boolean | null; sentinel: boolean | null; sidemcat: boolean | null; sidemcatMotivo: string | null }>(
     { geocatmin: null, sentinel: null, sidemcat: null, sidemcatMotivo: null });
@@ -1540,6 +1571,10 @@ export default function App() {
   // MEDIR (19/12/2026, pedido del usuario: «medir la distancia desde el punto que yo deseo hasta una carretera cercana»)
   const [modoMedir, setModoMedir] = useState(false);
   const [medida, setMedida] = useState<{ lat: number; lon: number; estado: "cargando" | "ok" | "error"; vias: ViaCercana[]; error?: string } | null>(null);
+  // para el mapa: objetos FIJOS mientras no cambien (uno nuevo en cada dibujo de la app borraba y repintaba la capa)
+  const medicionMapa = useMemo(() => (medida?.estado === "ok" ? { lat: medida.lat, lon: medida.lon, vias: medida.vias }
+    : medida ? { lat: medida.lat, lon: medida.lon, vias: [] } : null), [medida]);
+  const concesionesMapa = useMemo(() => (concesion ? [concesion] : undefined), [concesion]);
   function medirEn(lat: number, lon: number) {
     setMedida({ lat, lon, estado: "cargando", vias: [] });
     api.viaCercana(lat, lon)
@@ -1833,7 +1868,7 @@ export default function App() {
   const [eligiendoC100, setEligiendoC100] = useState(false);
   const [miC100, setMiC100] = useState<Record<string, Cuadricula100[]>>(() => { try { return JSON.parse(localStorage.getItem("prospector-rmi:c100-mio") || "{}"); } catch { return {}; } });
   useEffect(() => { try { localStorage.setItem("prospector-rmi:c100-mio", JSON.stringify(miC100)); localStorage.setItem("prospector-rmi:c100-auto", c100Auto ? "si" : "no"); } catch { /* lleno */ } }, [miC100, c100Auto]);
-  const misC100 = celdaArea ? miC100[celdaArea.codigo] ?? [] : [];
+  const misC100 = celdaArea ? miC100[celdaArea.codigo] ?? SIN_C100 : SIN_C100;
   const miPet = useMemo(() => petitorioPropio(misC100, c100?.celdas), [misC100, c100]);
   function alternarMiC100(lat: number, lng: number) {
     if (!celdaArea) return;
@@ -2175,8 +2210,9 @@ export default function App() {
     setPestana("afloramientos");
     // se ve la geología silícea de la escala usada (no todas las unidades: menos ruido);
     // con una formación elegida en el catálogo se deja solo esa
+    // la Prioridad libre también (sin Sentinel-2 = zonas ∩ áreas libres): ya no está encendida al abrir la app
     setCapas((c) => ({ ...c, resultados: true, geo50: false, geo100: false,
-      geo50_si: !formacionSel, geo100_si: false }));
+      geo50_si: !formacionSel, geo100_si: false, ...(r.soloSatelite ? {} : { s2_prioridad_libre: true }) }));
   }
 
   async function buscar(areaBusqueda: number[][] | null = area): Promise<ResultadoBusqueda | null> {
@@ -2194,6 +2230,13 @@ export default function App() {
     }
   }
 
+  /** si no había ninguna vista satelital elegida, se muestra la Prioridad libre (o el BSI en «solo satélite») */
+  function verVistaPorDefecto(s: ResultadoSentinel | null | undefined) {
+    if (!s?.disponible) return;
+    setCapas((x) => (VISTAS_S2.some((v) => x[v.id] && v.id !== "s2_prioridad_libre" && hayVista(v.id, s))
+      ? x : { ...x, ...soloVista(vistaPorDefecto(s)) }));
+  }
+
   async function correrSentinel(pol: number[][], r: ResultadoBusqueda): Promise<ResultadoSentinel | null> {
     setCargandoS2(true);
     try {
@@ -2202,11 +2245,7 @@ export default function App() {
       const preferidos = cortesGuardados();
       if (recalculable(s) && !mismosCortes(cortesDe(s), preferidos)) s = await aplicarCortes(s, preferidos).catch(() => s);
       setS2(s);
-      // si no había ninguna vista satelital elegida, se muestra la Prioridad libre (o el hierro en «solo satélite»)
-      if (s.disponible) {
-        setCapas((x) => (VISTAS_S2.some((v) => x[v.id] && v.id !== "s2_prioridad_libre" && hayVista(v.id, s))
-          ? x : { ...x, ...soloVista(vistaPorDefecto(s)) }));
-      }
+      if (s.disponible) verVistaPorDefecto(s);
       else setAviso(`Sentinel-2 no está activo: ${s.motivo ?? ""}`);
       return s.disponible ? s : null;
     } catch (e) {
@@ -2238,9 +2277,11 @@ export default function App() {
       const nuevo = await buscar(pol);
       if (nuevo) { r = nuevo; setS2(s); }
       else { mostrarResultado(r); setS2(s); }
+      verVistaPorDefecto(s);
     } else if (r) {
       mostrarResultado(r);
       setS2(s);
+      verVistaPorDefecto(s);
     } else {
       r = await buscar(pol);
       if (!r) return;
@@ -2409,8 +2450,15 @@ export default function App() {
       const giro = (screen.orientation?.angle ?? 0);
       h = (h + giro + 360) % 360;
       suave = suave == null ? h : (suave + ((((h - suave) % 360) + 540) % 360 - 180) * 0.25 + 360) % 360;
+      // la brújula avisa ~60 veces por segundo: se pasa a la app como máximo ~8 veces por segundo y solo si giró ≥ 2°
+      // (25/12/2026: cada aviso redibujaba toda la app y el celular se ponía lento mientras seguía el GPS)
+      const ahora = performance.now();
+      const giroDesde = enviado == null ? 360 : Math.abs((((suave - enviado) % 360) + 540) % 360 - 180);
+      if (ahora - tEnviado < 120 || giroDesde < 2) return;
+      tEnviado = ahora; enviado = suave;
       setRumbo(Math.round(suave));
     };
+    let enviado: number | null = null, tEnviado = 0;
     const evento = "ondeviceorientationabsolute" in window ? "deviceorientationabsolute" : "deviceorientation";
     window.addEventListener(evento, brujula as EventListener, true);
     return () => { navigator.geolocation.clearWatch(id); window.removeEventListener(evento, brujula as EventListener, true); };
@@ -2526,13 +2574,13 @@ export default function App() {
         fotosMaterias={fotosMats}
         geologiaLocal={geologiaLocal}
         sinInternet={!enLinea}
-        onCursor={(la, lo) => setCursor([la, lo])}
+        onCursor={(la, lo) => { fuenteCursor.ultimo = [la, lo]; fuenteCursor.fn?.(la, lo); }}
         petitorio={petitorioMapa}
         cuadriculas100={c100Final}
         c100Eligiendo={eligiendoC100}
         marcandoPunto={modoPunto || modoMedir}
         puntosGuardados={misPuntos.puntos}
-        medicion={medida?.estado === "ok" ? { lat: medida.lat, lon: medida.lon, vias: medida.vias } : medida ? { lat: medida.lat, lon: medida.lon, vias: [] } : null}
+        medicion={medicionMapa}
         c100Mios={misC100}
         area={area}
         afloramientos={afloramientosMapa}
@@ -2558,7 +2606,7 @@ export default function App() {
         destino={destino}
         ruta={rutaDestino}
         puntosBoletin={puntosBol}
-        concesionesSel={concesion ? [concesion] : undefined}
+        concesionesSel={concesionesMapa}
         geoConcesion={geoConcMapa}
         barrido={verRanking ? rankingMapa : verSuper ? superMapa : verBarrido ? barridoMapa : undefined}
         curvas={curvas && curvas !== "cargando" && curvasDe === celdaArea?.codigo ? curvas : null}
@@ -4752,18 +4800,7 @@ export default function App() {
         </div>
       )}
 
-      {cursor && (() => {
-        const [la, lo] = cursor;
-        const u = utm(la, lo);
-        const c = celdaEn(la, lo, "25K");
-        return (
-          <div className="barra-coord" aria-label="Coordenadas">
-            <span title="Coordenadas geográficas (WGS84)">{gms(la, true)} · {gms(lo, false)}</span>
-            <span title="UTM WGS84 (como en las cartas de INGEMMET y el GPS)">UTM {u.zona}{u.hemisferio} · E {Math.round(u.este).toLocaleString("es-PE")} · N {Math.round(u.norte).toLocaleString("es-PE")}</span>
-            {tieneTierra(c) && <span className="cod" title="Cuadrícula 1:25 000 bajo el cursor">{c.codigo}</span>}
-          </div>
-        );
-      })()}
+      <BarraCoord fuente={fuenteCursor} />
 
       {fase === "inicio" && !res && !area && !celdaSel && !formacionSel && !verCatalogo && !sugerir && !resaltado && !bienvenidaVista && (
         <div className="bienvenida">

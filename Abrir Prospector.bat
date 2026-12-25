@@ -1,12 +1,23 @@
 @echo off
 title Prospector RMI
-rem Abre Prospector RMI en la laptop: enciende el servidor (con la geologia local) y la app si no estan encendidos,
-rem espera a que respondan y abre el navegador. Para apagar: cerrar las ventanas minimizadas "Prospector - ...".
+rem Abre Prospector RMI en la laptop: enciende el servidor (con la geologia local) y la app, espera a que respondan y
+rem abre el navegador. Para apagar: cerrar las ventanas minimizadas "Prospector - ...".
 rem El servidor se REINICIA siempre (13/12/2026): si quedaba uno viejo encendido, seguia con el codigo anterior
 rem (p. ej. el limite de 24 paginas del informe -> error 422 aunque Render ya estaba corregido).
+rem MAS RAPIDO (25/12/2026): la app se abre COMPILADA (vite preview de frontend\dist-laptop), unas 3 veces mas liviana
+rem que la version de desarrollo que se usaba antes; misma direccion http://localhost:5173, asi las carpetas, los
+rem analisis guardados y los puntos del navegador se conservan. Si el codigo de la app cambio desde la ultima
+rem compilacion, se vuelve a compilar UNA vez (~1 minuto).
 powershell -NoProfile -Command "$p = (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue).OwningProcess | Select-Object -Unique; foreach ($x in $p) { taskkill /T /F /PID $x | Out-Null }; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'multiprocessing.spawn|uvicorn main:app --port 8000' } | ForEach-Object { taskkill /T /F /PID $_.ProcessId | Out-Null }" >nul 2>&1
+powershell -NoProfile -Command "$p = (Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue).OwningProcess | Select-Object -Unique; foreach ($x in $p) { taskkill /T /F /PID $x | Out-Null }" >nul 2>&1
 start "Prospector - servidor" /min /D "%~dp0backend" venv\Scripts\python.exe -m uvicorn main:app --port 8000
-curl -s -o nul http://localhost:5173/ || start "Prospector - app" /min /D "%~dp0frontend" cmd /c npx vite --port 5173 --strictPort
+cd /d "%~dp0frontend"
+powershell -NoProfile -Command "$i = 'dist-laptop\index.html'; if (-not (Test-Path $i)) { exit 1 }; $d = (Get-Item $i).LastWriteTime; $f = @(Get-ChildItem src -Recurse -File) + @(Get-ChildItem public -File) + @(Get-Item index.html, vite.config.ts, package.json, public\geologia\indice.json -ErrorAction SilentlyContinue); if ($f | Where-Object { $_.LastWriteTime -gt $d } | Select-Object -First 1) { exit 1 } else { exit 0 }"
+if errorlevel 1 (
+  echo Actualizando la app, solo esta vez - espere un minuto...
+  call npx vite build --outDir dist-laptop --emptyOutDir
+)
+start "Prospector - app" /min /D "%~dp0frontend" cmd /c npx vite preview --outDir dist-laptop --port 5173 --strictPort
 echo Abriendo Prospector RMI, espere unos segundos...
 set /a intentos=0
 :esperar

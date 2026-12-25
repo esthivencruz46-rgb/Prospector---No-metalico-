@@ -1617,3 +1617,9 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
   border: 1px solid var(--linea, #334155); background: transparent; color: var(--tenue, #94a3b8); cursor: pointer; }
 .filtro-fotos button i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid #fff; }
 .filtro-fotos button.activo { color: #fff; border-color: var(--acento, #4fb3ff); background: rgba(79, 179, 255, .16); }
+
+/* fotos agrupadas de lejos (25/12/2026): círculo con el número de imágenes; tocar = acercarse */
+.marca-foto .cam-foto.grupo { flex-direction: column; gap: 0; border-width: 2px; box-shadow: 0 0 0 4px rgba(255,255,255,.22), 0 2px 8px rgba(0,0,0,.6); }
+.marca-foto .cam-foto.grupo i { display: flex; height: 13px; margin-top: 1px; }
+.marca-foto .cam-foto.grupo i svg { width: 12px; height: 12px; }
+.marca-foto .cam-foto.grupo em { font: 700 11px/1 var(--mono, monospace); font-style: normal; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.7); }

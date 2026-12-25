@@ -2,3 +2,4 @@ node_modules
 dist
 .env
 # android/ se versiona (certificado de INGEMMET y permisos); su propio .gitignore excluye build/
+dist-laptop

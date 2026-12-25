@@ -463,3 +463,69 @@ button.enlace:hover:not(:disabled) { color: #9ad3ff; }
   .flotantes.mas-abierto .insignia { top: 5px; right: 8px; }
 }
 @media (max-width: 360px) { .flotantes.mas-abierto { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* =====================================================================================================
+   RENDIMIENTO (25/12/2026, «la app corre lento»): lo que hacía trabajar al procesador/tarjeta de video en cada
+   cuadro mientras se mueve el mapa, sin cambiar lo que se ve:
+   · sin desenfoque (backdrop-filter) detrás de cabecera, barra y paneles: se recalculaba sobre el mapa en movimiento;
+     los fondos pasan a casi opacos (mismo color).
+   · el pulso de los indicadores INGEMMET/Sentinel-2/SIDEMCAT animaba una sombra SIN FIN (repintaba la cabecera
+     todo el tiempo, aun sin tocar nada): ahora es un anillo fijo.
+   · el contorno negro de las rocas de interés (4 sombras) se quita mientras dura la animación del zoom.
+   ===================================================================================================== */
+:root { --desenfoque: none; --vidrio: rgba(10, 16, 25, .94); }
+.buscador { background: linear-gradient(180deg, rgba(8, 13, 20, .985) 0%, rgba(10, 16, 25, .965) 100%); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.flotantes { background: linear-gradient(180deg, rgba(15, 22, 33, .97), rgba(10, 15, 23, .97)); }
+.sugerencias { background: rgba(10, 16, 25, .985); }
+.servicio.ok i { animation: none; box-shadow: 0 0 0 3px rgba(52, 211, 153, .18), 0 0 6px rgba(52, 211, 153, .55); }
+.leaflet-zoom-anim .leaflet-geologiaSi-pane img, .leaflet-zoom-anim .leaflet-geologiaSi-pane canvas { filter: none; }
+.viendo, .bienvenida, .banda-foco, .banda-ruta, .reabrir-hoja, .aviso, .banner-c100 { background: rgba(10, 16, 25, .95); }
+.leaflet-bar { background: rgba(10, 16, 25, .95); }
+.barra-coord { background: rgba(8, 13, 20, .93) !important; }
+.panel-puntos { background: color-mix(in srgb, var(--fondo) 96%, transparent); }
+
+/* =====================================================================================================
+   ESTÉTICA (25/12/2026, «mejora la estética»; solo apariencia, mismas funciones)
+   ===================================================================================================== */
+/* casillas y opciones a juego con el tema oscuro (antes cuadros blancos del sistema) */
+input[type="checkbox"], input[type="radio"] {
+  -webkit-appearance: none; appearance: none; flex: none; margin: 0; width: 18px; height: 18px; cursor: pointer;
+  border: 1.5px solid rgba(148, 178, 214, .45); background: rgba(255, 255, 255, .035); vertical-align: middle;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35); transition: background-color .15s, border-color .15s, box-shadow .15s;
+}
+input[type="checkbox"] { border-radius: 5px; }
+input[type="radio"] { border-radius: 50%; }
+input[type="checkbox"]:hover:not(:disabled), input[type="radio"]:hover:not(:disabled) { border-color: var(--acento); }
+input[type="checkbox"]:checked {
+  border-color: transparent; box-shadow: 0 0 0 3px rgba(79, 179, 255, .15);
+  background: #3b95f2 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.4l2.9 2.9 5.9-6.6' fill='none' stroke='white' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 13px no-repeat;
+}
+input[type="radio"]:checked { border-color: var(--acento); background: radial-gradient(circle, var(--acento) 0 4px, transparent 4.5px), rgba(79, 179, 255, .12); }
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: .4; cursor: not-allowed; }
+.panel-capas input[type="checkbox"] { width: 18px; height: 18px; }
+
+/* laptop: la ficha de la cuadrícula, la franja de la formación y el catálogo tapaban el buscador (top fijo de 14 px
+   de antes de la cabecera): ahora van debajo de ella */
+@media (min-width: 900px) {
+  .tarjeta-celda, .franja-formacion { top: calc(var(--cab) + 12px); }
+  .panel-catalogo { top: calc(var(--cab) + 10px); }
+}
+
+/* celular: los 3 indicadores (INGEMMET · Sentinel-2 · SIDEMCAT) en UNA cápsula con 3 puntos → más espacio al buscador */
+@media (max-width: 760px) {
+  .servicios { gap: 0; padding: 7px 7px; border-radius: 999px; border: 1px solid rgba(148, 178, 214, .16); background: rgba(255, 255, 255, .035); }
+  .servicio, .servicio.caido { padding: 0 3px; border: 0; background: none; box-shadow: none; }
+}
+
+/* resúmenes plegables (catastro, áreas protegidas…): texto en Inter con cifras tabulares, no en letra de máquina */
+details.plegable > summary small { font-family: var(--display); font-size: 11.5px; font-variant-numeric: tabular-nums; letter-spacing: 0; line-height: 1.4; }
+
+/* cuadrícula del mapa: rótulos con halo suave y peso medio */
+.etq-celda { text-shadow: 0 0 3px rgba(0, 0, 0, .95), 0 1px 2px rgba(0, 0, 0, .9); letter-spacing: .02em; }
+
+/* celular: en la ficha de la cuadrícula la latitud/longitud se partían en dos líneas */
+@media (max-width: 760px) {
+  .datos-celda > div { grid-template-columns: 60px 1fr; gap: 6px; }
+  .datos-celda dd { font-size: 11px; letter-spacing: -.015em; }
+}

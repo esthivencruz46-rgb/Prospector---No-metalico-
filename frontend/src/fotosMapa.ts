@@ -68,12 +68,33 @@ function htmlFoto(l: LugarFotos, i: number): string {
     + `<small class="pf-nota">${esUtm(l) ? "Ubicada con las coordenadas que escribe el documento" : "Ubicada por el nombre del lugar que cita el documento"}: confirmar en el PDF.</small></div>`;
 }
 
-/** Capa «Fotos de los documentos»: un marcador con cámara por lugar; toca = la imagen. */
+/** marcador de un GRUPO de lugares cercanos (vista lejana): número de imágenes; tocar = acercarse */
+function iconoGrupo(n: number, mats: string[]): L.DivIcon {
+  const lado = n >= 100 ? 40 : n >= 20 ? 36 : 32;
+  return L.divIcon({
+    className: "marca-foto",
+    iconSize: [lado, lado], iconAnchor: [lado / 2, lado / 2],
+    html: `<span class="cam-foto grupo" style="width:${lado}px;height:${lado}px;background:${fondo(mats)}">`
+      + `<i>${CAMARA}</i><em>${n}</em></span>`,
+  });
+}
+
+/** px de pantalla dentro de los que se juntan lugares, y zoom desde el que cada lugar va suelto */
+const CELDA_GRUPO = 56;
+const ZOOM_SUELTOS = 11;
+
+interface Elemento { pos: L.LatLng; crear: () => L.Marker; mk?: L.Marker }
+
+/** Capa «Fotos de los documentos»: un marcador con cámara por lugar; toca = la imagen.
+ *  RÁPIDA (25/12/2026): de lejos los lugares cercanos se JUNTAN en un círculo con el número de imágenes (tocar =
+ *  acercarse) y solo se ponen en el mapa los marcadores que están a la vista (al mover el mapa se agregan/quitan sin
+ *  volver a crearlos; el que tiene su ficha abierta no se quita). */
 export class CapaFotos extends L.Layer {
   private grupo = L.layerGroup();
   private lugares: LugarFotos[] | null = null;
   private cargando = false;
   private materia = "";
+  private elementos: Elemento[] = [];
 
   private activa = "arena_silicea";
   private filtro = new Set<string>();
@@ -104,13 +125,17 @@ export class CapaFotos extends L.Layer {
   onAdd(map: L.Map) {
     this.grupo.addTo(map);
     map.on("zoomend", this.dibujar, this);
+    map.on("moveend", this.visibles, this);
     if (this.lugares) this.dibujar(); else this.cargar();
     return this;
   }
 
   onRemove(map: L.Map) {
     map.off("zoomend", this.dibujar, this);
+    map.off("moveend", this.visibles, this);
+    this.grupo.clearLayers();
     this.grupo.remove();
+    this.elementos = [];
     return this;
   }
 
@@ -127,31 +152,93 @@ export class CapaFotos extends L.Layer {
       .finally(() => { this.cargando = false; if (m !== this.materia && this._map) this.cargar(); });
   }
 
+  /** marcador de un lugar (con su ficha de imágenes) */
+  private marcador(l: LugarFotos, conNombre: boolean): L.Marker {
+    let i = 0;
+    const mats = materiasDe(l).filter((m) => !this.filtro.size || this.filtro.has(m));
+    const mk = L.marker([l.lat, l.lon], { icon: icono(l, conNombre, mats), pane: "fotosDoc",
+      zIndexOffset: materiasDe(l).includes(this.activa) ? 1000 : 0, title: `${l.nombre} · ${l.fotos.length} imagen${l.fotos.length > 1 ? "es" : ""}` });
+    mk.bindPopup(() => htmlFoto(l, i), { maxWidth: 360, minWidth: 260, className: "popup-foto", autoPanPadding: [20, 60] });
+    mk.on("popupopen", (e: L.PopupEvent) => {
+      const raiz = e.popup.getElement();
+      if (!raiz) return;
+      raiz.onclick = (ev) => {
+        const b = (ev.target as HTMLElement).closest("button[data-paso]") as HTMLButtonElement | null;
+        if (!b) return;
+        ev.stopPropagation();
+        i = (i + Number(b.dataset.paso) + l.fotos.length) % l.fotos.length;
+        e.popup.setContent(htmlFoto(l, i));
+      };
+    });
+    return mk;
+  }
+
+  /** arma los elementos (lugares sueltos o grupos) para el zoom actual; se ponen en el mapa solo los visibles */
   private dibujar() {
     this.grupo.clearLayers();
-    if (!this._map || !this.lugares) return;
-    const conNombre = this._map.getZoom() >= 11;
-    for (const l0 of this.lugares) {
-      // con filtro: el lugar solo con las imágenes de las materias elegidas (y su color)
-      const l = this.filtro.size ? { ...l0, fotos: l0.fotos.filter((f) => f.materias.some((m) => this.filtro.has(m))) } : l0;
-      if (!l.fotos.length) continue;
-      let i = 0;
-      const mats = materiasDe(l).filter((m) => !this.filtro.size || this.filtro.has(m));
-      const mk = L.marker([l.lat, l.lon], { icon: icono(l, conNombre, mats), pane: "fotosDoc",
-        zIndexOffset: materiasDe(l).includes(this.activa) ? 1000 : 0, title: `${l.nombre} · ${l.fotos.length} imagen${l.fotos.length > 1 ? "es" : ""}` });
-      mk.bindPopup(() => htmlFoto(l, i), { maxWidth: 360, minWidth: 260, className: "popup-foto", autoPanPadding: [20, 60] });
-      mk.on("popupopen", (e: L.PopupEvent) => {
-        const raiz = e.popup.getElement();
-        if (!raiz) return;
-        raiz.onclick = (ev) => {
-          const b = (ev.target as HTMLElement).closest("button[data-paso]") as HTMLButtonElement | null;
-          if (!b) return;
-          ev.stopPropagation();
-          i = (i + Number(b.dataset.paso) + l.fotos.length) % l.fotos.length;
-          e.popup.setContent(htmlFoto(l, i));
-        };
-      });
-      mk.addTo(this.grupo);
+    this.elementos = [];
+    const map = this._map;
+    if (!map || !this.lugares) return;
+    const z = map.getZoom();
+    const conNombre = z >= ZOOM_SUELTOS;
+    // con filtro: cada lugar solo con las imágenes de las materias elegidas (y su color)
+    const lugares = this.lugares
+      .map((l0) => (this.filtro.size ? { ...l0, fotos: l0.fotos.filter((f) => f.materias.some((m) => this.filtro.has(m))) } : l0))
+      .filter((l) => l.fotos.length);
+    if (z >= ZOOM_SUELTOS) {
+      for (const l of lugares) this.elementos.push({ pos: L.latLng(l.lat, l.lon), crear: () => this.marcador(l, conNombre) });
+    } else {
+      // juntar por casillas de CELDA_GRUPO px en el plano del zoom actual (no depende de la vista: no salta al mover)
+      const casillas = new Map<string, LugarFotos[]>();
+      for (const l of lugares) {
+        const pt = map.project([l.lat, l.lon], z);
+        const k = `${Math.floor(pt.x / CELDA_GRUPO)}|${Math.floor(pt.y / CELDA_GRUPO)}`;
+        const g = casillas.get(k);
+        if (g) g.push(l); else casillas.set(k, [l]);
+      }
+      for (const g of casillas.values()) {
+        if (g.length === 1) {
+          const l = g[0];
+          this.elementos.push({ pos: L.latLng(l.lat, l.lon), crear: () => this.marcador(l, false) });
+          continue;
+        }
+        const lat = g.reduce((t, l) => t + l.lat, 0) / g.length, lon = g.reduce((t, l) => t + l.lon, 0) / g.length;
+        const n = g.reduce((t, l) => t + l.fotos.length, 0);
+        const mats = ORDEN_MAT.filter((m) => g.some((l) => materiasDe(l).includes(m)) && (!this.filtro.size || this.filtro.has(m)));
+        const limites = L.latLngBounds(g.map((l) => [l.lat, l.lon] as [number, number]));
+        this.elementos.push({
+          pos: L.latLng(lat, lon),
+          crear: () => {
+            const mk = L.marker([lat, lon], { icon: iconoGrupo(n, mats), pane: "fotosDoc",
+              zIndexOffset: mats.includes(this.activa) ? 1000 : 0,
+              title: `${g.length} lugares · ${n} imágenes · toca para acercarte` });
+            mk.on("click", () => {
+              const m = this._map;
+              if (!m) return;
+              const zMax = Math.min(m.getMaxZoom(), Math.max(z + 2, ZOOM_SUELTOS));
+              if (limites.getNorthEast().equals(limites.getSouthWest())) m.setView(limites.getCenter(), zMax);
+              else m.fitBounds(limites.pad(0.3), { maxZoom: zMax });
+            });
+            return mk;
+          },
+        });
+      }
+    }
+    this.visibles();
+  }
+
+  /** pone en el mapa solo lo que cae en la vista (+ un margen) y quita lo que salió */
+  private visibles() {
+    const map = this._map;
+    if (!map) return;
+    const vista = map.getBounds().pad(0.25);
+    for (const e of this.elementos) {
+      const dentro = vista.contains(e.pos);
+      if (dentro && !e.mk) e.mk = e.crear();
+      if (!e.mk) continue;
+      const puesto = this.grupo.hasLayer(e.mk);
+      if (dentro && !puesto) this.grupo.addLayer(e.mk);
+      else if (!dentro && puesto && !e.mk.isPopupOpen()) this.grupo.removeLayer(e.mk);
     }
   }
 }

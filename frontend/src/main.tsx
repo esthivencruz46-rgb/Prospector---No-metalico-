@@ -26,7 +26,9 @@ window.addEventListener("unhandledrejection", (ev) => {
 const esCapacitor = (window as unknown as { Capacitor?: unknown }).Capacitor !== undefined;
 // 14/12/2026: la web publicada en el servidor de Render (VITE_SIN_SW) va sin service worker: comparte origen con el
 // API y el service worker guardaría sus respuestas
-if (import.meta.env.VITE_SIN_SW && "serviceWorker" in navigator) {
+// 25/12/2026: la laptop abre la versión COMPILADA en localhost:5173 (con service worker); si alguna vez se vuelve a
+// abrir la de desarrollo en esa dirección, se quita para que no sirva archivos guardados de la otra
+if ((import.meta.env.VITE_SIN_SW || import.meta.env.DEV) && "serviceWorker" in navigator) {
   navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => void r.unregister())).catch(() => undefined);
 }
 if (import.meta.env.PROD && !import.meta.env.VITE_SIN_SW && "serviceWorker" in navigator && !esCapacitor) {
