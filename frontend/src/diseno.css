@@ -552,3 +552,52 @@ details.plegable > summary small { font-family: var(--display); font-size: 11.5p
   }
   .flotantes.mas-abierto .grupo-oculto .sep { display: none; }
 }
+
+/* ---------------------------------------------------------------- «Ver información» (26/12/2026)
+   tarjeta de la cuadrícula: arriba «Analizar cuadrícula» y «Ver información» (geología del punto tocado); abajo
+   «Solo geología» y «Solo satélite»; la ficha del punto va dentro de la tarjeta, que se desliza si no cabe */
+.tarjeta-celda .botones button.primario { grid-column: auto; }
+.tarjeta-celda .botones .btn-info { border: 1px solid rgba(79, 179, 255, .5); color: #dcefff;
+  background: linear-gradient(180deg, rgba(79, 179, 255, .16) 0%, rgba(79, 179, 255, .07) 100%); }
+.tarjeta-celda .botones .btn-info span { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.tarjeta-celda .botones .btn-info svg { color: var(--acento); }
+.tarjeta-celda .botones .btn-solo { padding: 7px 8px; font-size: 12.5px; font-weight: 500; }
+.tarjeta-celda.con-info { max-height: calc(100dvh - var(--cab) - 24px); overflow-y: auto; overscroll-behavior: contain; }
+.info-geo { margin-top: 12px; padding: 10px 12px 9px; border-radius: 11px; font-size: 12.5px; line-height: 1.45;
+  background: rgba(255, 255, 255, .025); border: 1px solid var(--linea); border-left: 3px solid var(--acento); }
+.info-geo .ig-cab { display: flex; align-items: center; gap: 7px; color: var(--acento); }
+.info-geo .ig-cab b { color: var(--texto); font-size: 13px; }
+.info-geo .ig-cab .mono { font-family: var(--mono); font-size: 11px; color: var(--suave); }
+.info-geo .cerrar-ig { margin-left: auto; width: 26px; height: 26px; padding: 0; display: grid; place-items: center;
+  background: transparent; border: 1px solid transparent; border-radius: 7px; color: var(--suave); }
+.info-geo .cerrar-ig:hover { background: var(--sup-2); color: var(--texto); }
+.info-geo .nota { margin: 8px 0 2px; }
+.info-geo .ig-error { margin: 8px 0 2px; color: #fca5a5; }
+.info-geo .ig-unidad { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--linea); }
+.info-geo .ig-unidad.secundaria { opacity: .82; }
+.info-geo .ig-esc { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-size: 10.5px; letter-spacing: .09em;
+  text-transform: uppercase; color: var(--cobre); font-weight: 600; }
+.info-geo .ig-manda { color: #86efac; letter-spacing: .04em; text-transform: none; font-weight: 500; font-size: 11px; }
+.info-geo .ig-nombre { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 4px 0 3px; }
+.info-geo .ig-nombre b { font-size: 14px; color: var(--texto); }
+.info-geo .ig-nombre .badge { width: 21px; height: 21px; font-size: 11px; }
+.info-geo .ig-simb { font-family: var(--mono); font-size: 11.5px; color: #fde68a; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid rgba(253, 230, 138, .3); }
+.info-geo .ig-motivo { color: var(--suave); font-size: 12px; margin-bottom: 3px; }
+.info-geo .ig-motivo.tenue { font-style: italic; }
+.info-geo .vidrio-zona { margin: 5px 0 4px; font-size: 12px; }
+.info-geo dl { margin: 5px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.info-geo dt { color: #7f92a8; font-size: 11px; padding-top: 1px; }
+.info-geo dd { margin: 0; color: var(--texto); }
+.info-geo .ig-aviso { display: block; margin-top: 7px; color: #fcd34d; font-size: 11px; }
+.info-geo .ig-fuente { display: block; margin-top: 8px; color: var(--suave); font-size: 11px; }
+.marca-info i { position: relative; display: block; width: 22px; height: 22px; border-radius: 50%; border: 3px solid #22d3ee;
+  background: rgba(34, 211, 238, .2); box-shadow: 0 0 0 2px rgba(11, 17, 24, .85), 0 0 14px rgba(34, 211, 238, .55); box-sizing: border-box; }
+.marca-info i::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px;
+  border-radius: 50%; background: #fff; }
+
+/* láminas / informe PDF: «Seleccionar todo» y «Ninguna» (26/12/2026) */
+.seleccion-lam { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; font-size: 12.5px; color: var(--suave); }
+.seleccion-lam span { margin-right: auto; }
+.seleccion-lam button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; font-size: 12.5px; border-radius: 8px; }
+.seleccion-lam button svg { color: var(--acento); }

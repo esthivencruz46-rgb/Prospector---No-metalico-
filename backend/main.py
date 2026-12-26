@@ -14,6 +14,7 @@ esquema que MineLINK: frontend en Vercel, backend en Render).
 
 import os
 import re
+import sys
 import time
 from urllib.parse import quote
 
@@ -48,6 +49,7 @@ import bibliografia
 import concesiones_info
 import geocatmin_rmi
 import geologia_mapa
+import geologia_texto
 import libres
 import mapa_geologico
 import materias_primas  # carga las materias primas creadas en la app (datos/materias_primas.json)
@@ -59,6 +61,9 @@ import sidemcat
 from materiales import filtro_texto, formaciones_publicas, lista_publica
 
 app = FastAPI(title="Prospector RMI API", version="1.0.0")
+# índice de la geología local (búsqueda «ortosa», ficha del punto): se arma en segundo plano al arrancar
+if "pytest" not in sys.modules:
+    geologia_texto.precalentar()
 # rankings y censos (~1 MB de JSON) viajan comprimidos: en el celular baja ~6 veces menos
 app.add_middleware(GZipMiddleware, minimum_size=20_000)
 
@@ -107,7 +112,14 @@ def health():
     except Exception:  # noqa: BLE001
         geo = {}
     # geologia_local: escalas con copia local (fecha de descarga); sin ella se consulta GEOCATMIN en vivo
-    return {"status": "ok", "sentinel": sentinel_silice.disponible(), "geologia_local": geo}
+    # geologia_texto: búsqueda por texto, capa de búsqueda e información del punto desde esa copia (la app la usa
+    # en vez de GEOCATMIN cuando es true; ver geologia_texto.py)
+    try:
+        texto_local = geologia_texto.listo()
+    except Exception:  # noqa: BLE001
+        texto_local = False
+    return {"status": "ok", "sentinel": sentinel_silice.disponible(), "geologia_local": geo,
+            "geologia_texto": texto_local}
 
 
 _ESTADO: dict = {"t": 0.0, "geocatmin": None, "fallos": 0,
@@ -231,15 +243,26 @@ def formaciones(material: str = "arena_silicea"):
     return formaciones_publicas(material)
 
 
+def _hojas(clave: str, sql50: str) -> list[dict]:
+    """Hojas 1:50 000 con polígonos del filtro: de la copia local si existe (al instante) y si no de GEOCATMIN.
+    GEOCATMIN caído → 424 (no 502: la app reintenta los 502 por minutos pensando que el servidor despierta)."""
+    if geologia_texto.listo():
+        return geologia_texto.hojas(sql50)
+    try:
+        return geocatmin_rmi.hojas_por_sql(clave, sql50)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=424, detail=f"GEOCATMIN de INGEMMET no respondió ({type(e).__name__}). "
+                                                    "Vuelve a intentarlo en unos minutos.") from e
+
+
 @app.get("/formaciones/{fid}/hojas")
 def hojas_formacion(fid: str, material: str = "arena_silicea"):
     """Hojas 1:50 000 donde aparece la formación (para ir a ellas)."""
-    try:
-        return geocatmin_rmi.hojas_de_formacion(material, fid)
-    except geocatmin_rmi.ErrorBusqueda as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
-    except Exception as e:  # noqa: BLE001
-        raise HTTPException(status_code=502, detail=f"GEOCATMIN no respondió ({type(e).__name__}).") from e
+    from materiales import FORMACIONES
+    item = next((f for f in FORMACIONES.get(material, []) if f["id"] == fid), None)
+    if not item:
+        raise HTTPException(status_code=404, detail="Formación desconocida.")
+    return _hojas(f"{material}:{fid}", item["sql50"])
 
 
 @app.get("/geologia/filtro")
@@ -257,10 +280,35 @@ def geologia_hojas(texto: str):
     f = filtro_texto(texto)
     if not f:
         raise HTTPException(status_code=422, detail="Escribe al menos una palabra de 3 letras.")
+    return _hojas(f["id"], f["sql50"])
+
+
+@app.get("/geologia/filtro/imagen")
+def geologia_filtro_imagen(f: str, oeste: float, sur: float, este: float, norte: float,
+                           ancho: int = 1024, alto: int = 768, material: str = "arena_silicea"):
+    """PNG de la vista con los polígonos de una búsqueda («texto:…») o de un ítem del catálogo, desde la copia
+    local (solo en el servidor que la tiene: /health → geologia_texto; si no, 404 y la app usa GEOCATMIN)."""
+    if not (-25 < sur < norte < 5 and -90 < oeste < este < -60):
+        raise HTTPException(status_code=422, detail="Vista fuera del Perú.")
     try:
-        return geocatmin_rmi.hojas_por_sql(f["id"], f["sql50"])
-    except Exception as e:  # noqa: BLE001
-        raise HTTPException(status_code=502, detail=f"GEOCATMIN no respondió ({type(e).__name__}).") from e
+        png = geologia_texto.imagen(f, material, oeste, sur, este, norte, ancho, alto)
+    except geologia_texto.SinCopia as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/geologia/punto")
+def geologia_punto(lat: float, lon: float, material: str = "arena_silicea"):
+    """«Ver información» de la tarjeta de la cuadrícula: unidades 1:50 000 y 1:100 000 en el punto tocado, con su
+    clase A/B/C y la lectura para la materia prima (copia local o GEOCATMIN en vivo)."""
+    if not (-19 < lat < 1 and -82 < lon < -68):
+        raise HTTPException(status_code=422, detail="El punto está fuera del Perú.")
+    try:
+        return geologia_texto.en_punto(lat, lon, material)
+    except geologia_texto.SinRespuesta as e:
+        raise HTTPException(status_code=424, detail=str(e)) from e
 
 
 @app.get("/bibliografia")

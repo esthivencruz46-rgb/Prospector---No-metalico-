@@ -13,6 +13,7 @@ import EditorMaterias from "./EditorMaterias";
 import Laminas from "./Laminas";
 import { aptitudVidrio, NIVEL_TEXTO, type AptitudVidrio } from "./vidrio";
 import { fechaGeologiaLocal, revisarConexion } from "./geologiaLocal";
+import CajaInfoPunto, { infoDeLaApp, type EstadoInfo } from "./InfoPunto";
 import PanelPuntosGuardados, { leerGps, usePuntosGuardados, type PuntoGuardado } from "./PuntosGuardados";
 import ExportarSIG from "./ExportarSIG";
 import CortesS2, { type CapaCorte, type FocoCorte } from "./CortesS2";
@@ -28,7 +29,7 @@ import PanelConcesion, { CLAVE_CONCESION, colorUnidad, concesionGuardada, csvGeo
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
-  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera, BookmarkPlus } from "lucide-react";
+  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera, BookmarkPlus, Info } from "lucide-react";
 import { componerPrioridadSilice, mascaraZonas, type PrioridadLibre } from "./prioridadLibre";
 import {
   borrarAdjunto, borrarAnalisis, borrarTodosLosAnalisis, codigosConAnalisis, elegirRaiz, escritorApp, escritorLaptop,
@@ -490,13 +491,16 @@ export default function App() {
   // indicadores de servicios (INGEMMET / Sentinel-2 / SIDEMCAT), revisados cada minuto (SIDEMCAT en el servidor cada 5 min)
   const [servicios, setServicios] = useState<{ geocatmin: boolean | null; sentinel: boolean | null; sidemcat: boolean | null; sidemcatMotivo: string | null }>(
     { geocatmin: null, sentinel: null, sidemcat: null, sidemcatMotivo: null });
+  // el servidor tiene la copia local de la geología (laptop): búsqueda de texto y capa de formación sin GEOCATMIN
+  const [geoTextoServidor, setGeoTextoServidor] = useState(false);
   // vigilancia: revisión automática (una vez al día por área) cuando INGEMMET responde
   useEffect(() => { if (servicios.geocatmin) vig.revisar(true).catch(() => { /* se reintenta otro día */ }); }, [servicios.geocatmin]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let vivo = true;
     const revisar = () => api.estado().then((e) => {
       if (vivo) setServicios({ geocatmin: e.geocatmin, sentinel: e.sentinel, sidemcat: e.sidemcat ?? null, sidemcatMotivo: e.sidemcat_motivo ?? null });
-    }).catch(() => { if (vivo) setServicios({ geocatmin: null, sentinel: null, sidemcat: null, sidemcatMotivo: null }); });
+      if (vivo) setGeoTextoServidor(!!e.geologia_texto);
+    }).catch(() => { if (vivo) { setServicios({ geocatmin: null, sentinel: null, sidemcat: null, sidemcatMotivo: null }); setGeoTextoServidor(false); } });
     revisar();
     const t = window.setInterval(revisar, 60000);
     return () => { vivo = false; window.clearInterval(t); };
@@ -525,6 +529,12 @@ export default function App() {
   const [fechaGeoLocal, setFechaGeoLocal] = useState<string | null>(null);
   useEffect(() => { fechaGeologiaLocal().then(setFechaGeoLocal); }, []);
   const geologiaLocal = !!fechaGeoLocal && (geoSiempreLocal || !enLinea || !conexion.geocatmin || servicios.geocatmin === false);
+  // «Ver información» (26/12/2026, pedido del usuario): la tarjeta de la cuadrícula trae «Analizar cuadrícula» y «Ver
+  // información» = geología del punto tocado (antes la ficha de INGEMMET salía sola, tarde o nunca, encima de la tarjeta)
+  const [puntoClic, setPuntoClic] = useState<{ lat: number; lon: number } | null>(null);
+  const [infoGeo, setInfoGeo] = useState<EstadoInfo | null>(null);
+  const pedidoInfo = useRef(0);
+  const puntoInfoMapa = useMemo(() => (infoGeo ? { lat: infoGeo.lat, lon: infoGeo.lon } : null), [infoGeo?.lat, infoGeo?.lon]); // eslint-disable-line react-hooks/exhaustive-deps
   const [hoja, setHoja] = useState<"cerrada" | "media" | "abierta">("cerrada");
   // Cuadro de resultados: se puede cerrar (✕) y arrastrar por el tirador
   const [hojaOculta, setHojaOculta] = useState(false);
@@ -652,6 +662,8 @@ export default function App() {
   const fabrica = FABRICA_INICIAL;
   useEffect(() => { try { localStorage.removeItem("prospector-rmi:fabrica"); } catch { /* sin almacenamiento */ } }, []);
   const [celdaSel, setCeldaSel] = useState<Celda | null>(null);
+  // sin tarjeta de cuadrícula no queda abierta la ficha del punto («Ver información»)
+  useEffect(() => { if (!celdaSel) { pedidoInfo.current++; setInfoGeo(null); } }, [celdaSel]);
   const [destino, setDestino] = useState<{ lat: number; lon: number } | null>(null);
   // (24/11/2026) por defecto: aptitud para vidrio flotado según la descripción litológica (vidrio.ts)
   const [orden, setOrden] = useState<"clase" | "distancia" | "oportunidad" | "vidrio">("vidrio");
@@ -2495,6 +2507,25 @@ export default function App() {
     mapaRef.current?.irA(a);
   }
 
+  /** Geología del punto: copia local del servidor (laptop, al instante) o GEOCATMIN en vivo; sin conexión o con
+   *  INGEMMET caído, la copia guardada en la app. */
+  async function verInformacion(lat: number, lon: number) {
+    const n = ++pedidoInfo.current;
+    setInfoGeo({ lat, lon, cargando: true });
+    const fin = (x: Partial<EstadoInfo>) => { if (n === pedidoInfo.current) setInfoGeo({ lat, lon, cargando: false, ...x }); };
+    if (geologiaLocal && !geoTextoServidor) {
+      const d = await infoDeLaApp(lat, lon, materiaId, esSilice);
+      if (d) { fin({ datos: d }); return; }
+    }
+    try {
+      fin({ datos: await api.geologiaPunto(lat, lon, materiaId) });
+    } catch (e) {
+      const d = fechaGeoLocal ? await infoDeLaApp(lat, lon, materiaId, esSilice) : null;
+      if (d) fin({ datos: { ...d, avisos: [`${(e as Error).message} Se muestra la copia guardada en la app.`] } });
+      else fin({ error: (e as Error).message });
+    }
+  }
+
   function clicMapa(lat: number, lng: number, sobreResultado: boolean) {
     if (!sobreResultado) setZonaSel(null);   // clic fuera de las zonas: se suelta la zona elegida
     if (verPetitorio && pet.eligiendo && pet.activo) { pet.alternarCuadricula(cuadricula100En(lat, lng)); return; }
@@ -2513,6 +2544,12 @@ export default function App() {
       return;
     }
     setResaltado(null);
+    setPuntoClic({ lat, lon: lng });
+    if (infoGeo) {           // con «Ver información» abierta, cada clic muestra la geología del punto nuevo
+      setCeldaSel(c);
+      verInformacion(lat, lng);
+      return;
+    }
     setCeldaSel((actual) => (actual?.codigo === c.codigo ? null : c));
   }
 
@@ -2533,6 +2570,12 @@ export default function App() {
     setFocoCelda(c);
     if (sobreResultado) return;   // tocó una zona o muestra: se abre su ficha, sin tarjeta encima
     setResaltado(null);
+    setPuntoClic({ lat, lon: lng });
+    if (infoGeo) {           // con «Ver información» abierta: la del punto nuevo, sin mover el mapa
+      setCeldaSel(c);
+      verInformacion(lat, lng);
+      return;
+    }
     mapaRef.current?.encuadrar(celdaComoPoligono(c));
     // si es la cuadrícula ya analizada, sus resultados siguen abiertos: no hace falta la tarjeta
     setCeldaSel(celdaArea?.codigo === c.codigo && res ? null : c);
@@ -2599,6 +2642,8 @@ export default function App() {
         guia={guia}
         onArrastre={() => { if (siguiendo) setCentrarGps(false); }}
         formacion={formacionSel}
+        filtroLocal={geoTextoServidor}
+        puntoInfo={puntoInfoMapa}
         fabrica={fabrica}
         celdaSel={celdaSel}
         foco={foco}
@@ -2625,7 +2670,7 @@ export default function App() {
 
       {/* ---------- cuadrícula 1:25 000 seleccionada ---------- */}
       {celdaSel && (
-        <div className="tarjeta-celda">
+        <div className={infoGeo ? "tarjeta-celda con-info" : "tarjeta-celda"}>
           <button className="cerrar" aria-label="Cerrar" onClick={() => setCeldaSel(null)}><X size={16} /></button>
           <div className="eti">Cuadrícula 1:25 000</div>
           <div className="cod">{celdaSel.codigo}</div>
@@ -2650,13 +2695,29 @@ export default function App() {
               {guardados.has(celdaSel.codigo) ? "Ver análisis guardado" : "Analizar cuadrícula"}
               <small>{guardados.has(celdaSel.codigo) ? "al instante, sin créditos" : "geología + Sentinel-2"}</small>
             </button>
-            <button disabled={fase === "buscando" || cargandoS2} onClick={() => analizarCelda(celdaSel, false)}>
+            {(() => {
+              const dentro = !!puntoClic && puntoClic.lat <= celdaSel.norte && puntoClic.lat >= celdaSel.sur
+                && puntoClic.lon >= celdaSel.oeste && puntoClic.lon <= celdaSel.este;
+              const q = dentro ? puntoClic! : { lat: (celdaSel.norte + celdaSel.sur) / 2, lon: (celdaSel.oeste + celdaSel.este) / 2 };
+              return (
+                <button className="btn-info" disabled={!!infoGeo?.cargando} onClick={() => verInformacion(q.lat, q.lon)}
+                  title="Unidad geológica, litología, descripción y clase en el punto que tocaste">
+                  <span><Info size={14} /> Ver información</span>
+                  <small>{dentro ? "geología del punto tocado" : "geología del centro"}</small>
+                </button>
+              );
+            })()}
+            <button className="btn-solo" disabled={fase === "buscando" || cargandoS2} onClick={() => analizarCelda(celdaSel, false)}>
               Solo geología <small>sin créditos</small>
             </button>
-            <button disabled={fase === "buscando" || cargandoS2} onClick={() => analizarSoloSatelite(celdaSel)}>
+            <button className="btn-solo" disabled={fase === "buscando" || cargandoS2} onClick={() => analizarSoloSatelite(celdaSel)}>
               Solo satélite <small>sin geología</small>
             </button>
           </div>
+          {infoGeo && (
+            <CajaInfoPunto estado={infoGeo} nombreMateria={materiaSel.nombre} esSilice={esSilice}
+              onCerrar={() => { pedidoInfo.current++; setInfoGeo(null); }} />
+          )}
           <div className="acciones-celda">
             <button className="enlace" onClick={() => setFocoCelda(focoCelda?.codigo === celdaSel.codigo ? null : celdaSel)}
               title={tactil ? "1 toque en una cuadrícula = ver solo ella; 2 toques = ver todo" : "Clic derecho = ver solo esa cuadrícula; clic izquierdo = ver todo"}>

@@ -106,6 +106,27 @@ export interface HojaFormacion {
   poligonos: number;
 }
 
+/** Una unidad geológica en el punto tocado («Ver información» de la tarjeta de la cuadrícula). */
+export interface UnidadPunto {
+  escala: "50K" | "100K";
+  unidad: string;
+  simbolo: string;
+  litologia: string;
+  descripcion: string;
+  rocas: string[];            // LITO1–3 (solo la 1:50 000)
+  clase: Clase | null;        // para la materia prima elegida
+  motivo: string | null;
+  lectura: { nivel: string; roca?: string | null; a_favor: string[]; en_contra: string[]; espesor?: string | null } | null;
+}
+export interface InfoPunto {
+  lat: number; lon: number; material: string;
+  fuente: "local" | "geocatmin" | "app";   // copia de la laptop · GEOCATMIN en vivo · copia guardada en la app
+  fecha: string | null;
+  carta: "50K" | "100K" | null;            // la que manda en ese punto (1:50 000 si cubre)
+  unidades: UnidadPunto[];
+  avisos: string[];
+}
+
 /** Área protegida o restringida para concesiones (GEOCATMIN · SERV_AREA_RESERVADA). */
 export interface Restriccion {
   tipo: string;        // «Área natural protegida (ANP)», «Zona arqueológica»…
@@ -479,7 +500,13 @@ async function pedir<T>(ruta: string, cuerpo?: unknown, ms = 120000): Promise<T>
 export const api = {
   materiales: () => pedir<Material[]>("/materiales", undefined, 60000),
   estado: () => pedir<{ geocatmin: boolean | null; sentinel: boolean; sidemcat?: boolean | null; sidemcat_motivo?: string | null;
-    geologia_local: Record<string, string> }>("/estado", undefined, 30000),
+    geologia_local: Record<string, string>; geologia_texto?: boolean }>("/estado", undefined, 30000),
+  /** «Ver información»: geología del punto (copia local del servidor o GEOCATMIN en vivo; 424 = no respondió) */
+  geologiaPunto: (lat: number, lon: number, material: string) =>
+    pedir<InfoPunto>(`/geologia/punto?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&material=${encodeURIComponent(material)}`, undefined, 45000),
+  /** imagen de la vista con los polígonos de una búsqueda o formación (solo servidor con copia local) */
+  urlFiltroImagen: (fid: string, material: string, b: { oeste: number; sur: number; este: number; norte: number }, ancho: number, alto: number) =>
+    `${API_URL}/geologia/filtro/imagen?f=${encodeURIComponent(fid)}&material=${encodeURIComponent(material)}&oeste=${b.oeste.toFixed(5)}&sur=${b.sur.toFixed(5)}&este=${b.este.toFixed(5)}&norte=${b.norte.toFixed(5)}&ancho=${ancho}&alto=${alto}`,
   buscar: (material: string, poligono: number[][]) =>
     pedir<ResultadoBusqueda>("/buscar", { material, poligono }),
   sentinel: (poligono: number[][], afloramientos: Afloramiento[]) =>

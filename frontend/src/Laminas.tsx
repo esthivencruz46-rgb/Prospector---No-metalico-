@@ -2,7 +2,7 @@
 // que ya tiene del análisis y el servidor dibuja la lámina A3 (backend/laminas.py): marco UTM, norte,
 // escalas, ubicación por departamento, leyenda, datos y membrete.
 import { useEffect, useRef, useState } from "react";
-import { Download, FileImage, Loader2, X } from "lucide-react";
+import { CheckSquare, Download, FileImage, Loader2, Square, X } from "lucide-react";
 import { CLASES_COLOR, conNdviBsi, cortesDe, cortesGuardados, recalculable, recalcular } from "./cortes";
 
 /** Leyenda de 10 clases (tramos de percentil del rango mostrado). */
@@ -814,6 +814,23 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
               <small>{petsLamina.map((x) => `${etiquetaPet(x)}: ${x.cuadriculas.length * 100} ha`).join(" · ")} · contorno {petsLamina.some((x) => x.propio) ? "naranja" : "magenta"}{informe ? " en todo el informe" : ""}</small></span>
           </label>
         )}
+        {(() => {
+          // «Seleccionar todo» / «Ninguna» (26/12/2026, pedido del usuario: para dejar una sola había que quitar una a una)
+          const visibles = informe ? CAPITULOS.flatMap((c) => c.subs.flatMap((sb) => sb.tipos))
+            : (Object.keys(NOMBRES) as Tipo[]).filter((t) => !SOLO_INFORME.has(t));
+          // en el informe la ficha de coordenadas ya trae los vértices del petitorio (igual que la selección inicial)
+          const todas = visibles.filter((t) => !disponible[t] && !(informe && t === "petitorio_vertices" && !disponible.coordenadas));
+          const n = visibles.filter((t) => !disponible[t] && elegidas.has(t)).length;
+          return (
+            <div className="seleccion-lam">
+              <span>{n} {informe ? (n === 1 ? "página elegida" : "páginas elegidas") : (n === 1 ? "lámina elegida" : "láminas elegidas")}</span>
+              <button type="button" disabled={ocupado || todas.every((t) => elegidas.has(t))}
+                onClick={() => setElegidas(new Set(todas))}><CheckSquare size={14} /> Seleccionar todo</button>
+              <button type="button" disabled={ocupado || n === 0}
+                onClick={() => setElegidas(new Set())}><Square size={14} /> Ninguna</button>
+            </div>
+          );
+        })()}
         <ul className="lista-laminas">
           {informe
             // el informe se elige por CAPÍTULOS, en el orden en que sale en el PDF

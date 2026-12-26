@@ -50,10 +50,6 @@ function decodificar(s: string): L.LatLngTuple[] {
   return out;
 }
 
-function esc(s: unknown): string {
-  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
-}
-
 /** Copia local de una escala; `silicea` = solo polígonos con clase A/B/C (arena silícea). */
 export class CapaGeoLocal extends L.Layer {
   private grupo = L.layerGroup();
@@ -114,10 +110,10 @@ export class CapaGeoLocal extends L.Layer {
     const datos = await Promise.all(nuevas.map((h) => leerHoja(this.escala, h)));
     // si el mapa se movió mientras se leían, manda la lectura más reciente (las hojas quedan en caché)
     if (turno !== this.turno || !(this as any)._map) return;
-    nuevas.forEach((h, k) => { const d = datos[k]; if (d && !this.porHoja.has(h)) this.ponerHoja(h, d, idx.fecha[`completo_${this.escala}`] || ""); });
+    nuevas.forEach((h, k) => { const d = datos[k]; if (d && !this.porHoja.has(h)) this.ponerHoja(h, d); });
   }
 
-  private ponerHoja(h: string, d: Hoja, fecha: string) {
+  private ponerHoja(h: string, d: Hoja) {
     const ids: number[] = [];
     for (const [oid, iu, anillos] of d.p) {
       const u = d.u[iu];
@@ -125,16 +121,12 @@ export class CapaGeoLocal extends L.Layer {
       ids.push(oid);
       const ya = this.pols.get(oid);
       if (ya) { ya.usos++; continue; }
+      // sin ficha emergente ni «hit-test» (26/12/2026): la ficha sale con «Ver información» de la tarjeta de la
+      // cuadrícula (unidadesEnPunto), así el canvas no revisa cientos de polígonos en cada movimiento del ratón
       const capa = L.polygon(anillos.map((a) => a.map(decodificar)), {
-        renderer: this.render!, pane: this.panel, color: "#3f3f46", weight: 0.6,
+        renderer: this.render!, pane: this.panel, color: "#3f3f46", weight: 0.6, interactive: false,
         opacity: Math.min(1, this.opacidad + 0.25), fillColor: u[4], fillOpacity: this.opacidad,
       });
-      const fila = (t: string, v: string) => (v ? `<small>${t}:</small> <b>${esc(v)}</b><br/>` : "");
-      capa.bindPopup(() => `<div class="pop"><b>${esc(u[0])}</b> <small>(${this.escala === "50K" ? "1:50 000" : "1:100 000"})</small><br/>`
-        + fila("Símbolo", u[1]) + fila("Litología", u[2])
-        + (u[3] && u[3] !== u[2] ? `<small>Descripción:</small> ${esc(u[3])}<br/>` : "")
-        + (u[5] ? fila("Arena silícea", `clase ${u[5]}`) : "")
-        + `<small>Copia guardada en la app (INGEMMET, ${esc(fecha)}) · sin internet</small></div>`, { maxWidth: 320 });
       this.pols.set(oid, { capa, usos: 1 });
       this.grupo.addLayer(capa);
     }
@@ -149,6 +141,50 @@ export class CapaGeoLocal extends L.Layer {
     }
     this.porHoja.delete(h);
   }
+}
+
+// ---- «Ver información» sin conexión (26/12/2026): unidades de la copia de la app en un punto
+function dentroAnillo(a: L.LatLngTuple[], lat: number, lon: number): boolean {
+  let c = false;
+  for (let i = 0, j = a.length - 1; i < a.length; j = i++) {
+    const [yi, xi] = a[i], [yj, xj] = a[j];
+    if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+
+function contiene(partes: string[][], lat: number, lon: number): boolean {
+  for (const parte of partes) {
+    const ext = decodificar(parte[0]);
+    let s = 90, n = -90, w = 180, e = -180;
+    for (const [la, lo] of ext) { if (la < s) s = la; if (la > n) n = la; if (lo < w) w = lo; if (lo > e) e = lo; }
+    if (lat < s || lat > n || lon < w || lon > e || !dentroAnillo(ext, lat, lon)) continue;
+    if (parte.slice(1).some((h) => dentroAnillo(decodificar(h), lat, lon))) continue;
+    return true;
+  }
+  return false;
+}
+
+export interface UnidadLocal { escala: "50K" | "100K"; unidad: string; simbolo: string; litologia: string; descripcion: string; clase: string }
+
+/** Unidades 1:50 000 y 1:100 000 de la copia de la app en el punto (null si la app no trae la copia). */
+export async function unidadesEnPunto(lat: number, lon: number): Promise<{ fecha: string; unidades: UnidadLocal[] } | null> {
+  const idx = await leerIndice();
+  if (!idx) return null;
+  const h = `${Math.floor(lon / idx.paso)}_${Math.floor(lat / idx.paso)}`;
+  const unidades: UnidadLocal[] = [];
+  for (const escala of ["50K", "100K"] as const) {
+    if (!(idx.hojas[escala] || []).includes(h)) continue;
+    const d = await leerHoja(escala, h);
+    if (!d) continue;
+    for (const [, iu, partes] of d.p) {
+      if (!contiene(partes, lat, lon)) continue;
+      const u = d.u[iu];
+      unidades.push({ escala, unidad: u[0], simbolo: u[1], litologia: u[2], descripcion: u[3], clase: u[5] });
+      break;
+    }
+  }
+  return { fecha: idx.fecha.completo_50K || idx.fecha.completo_100K || "", unidades };
 }
 
 /** SIN INTERNET: rocas de interés de la 1:100 000 (clase A/B/C guardada) SOLO donde no hay ningún polígono de la

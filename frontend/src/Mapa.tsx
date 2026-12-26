@@ -224,6 +224,48 @@ class CapaComplemento100 extends L.Layer {
   }
 }
 
+/** Búsqueda («ortosa») o formación del catálogo dibujada por el SERVIDOR con su copia local de la geología
+ *  (26/12/2026, «demora mucho»: con GEOCATMIN y `layerDefs` cada movimiento del mapa tardaba segundos —un LIKE sobre
+ *  157 000 polígonos— y no salía nada con INGEMMET caído). Solo si /estado dice `geologia_texto`. */
+class CapaFiltroLocal extends L.Layer {
+  private imagen: L.ImageOverlay | null = null;
+  private espera: number | undefined;
+  private pedido = 0;
+  constructor(private fid: string, private material: string, private panel = "geologia") { super(); }
+  onAdd(m: L.Map) { m.on("moveend", this.programar, this); this.actualizar(); return this; }
+  onRemove(m: L.Map) {
+    m.off("moveend", this.programar, this);
+    window.clearTimeout(this.espera);
+    this.pedido++;
+    if (this.imagen) m.removeLayer(this.imagen);
+    this.imagen = null;
+    return this;
+  }
+  private programar() { window.clearTimeout(this.espera); this.espera = window.setTimeout(() => this.actualizar(), 200); }
+  private actualizar() {
+    const m = this._map;
+    if (!m) return;
+    const vista = m.getBounds();
+    if (!vista.intersects(LIMITES_PERU)) { if (this.imagen) { m.removeLayer(this.imagen); this.imagen = null; } return; }
+    const b = L.latLngBounds(
+      [Math.max(vista.getSouth(), LIMITES_PERU.getSouth()), Math.max(vista.getWest(), LIMITES_PERU.getWest())],
+      [Math.min(vista.getNorth(), LIMITES_PERU.getNorth()), Math.min(vista.getEast(), LIMITES_PERU.getEast())]);
+    const a = m.latLngToContainerPoint(b.getNorthWest()), z = m.latLngToContainerPoint(b.getSouthEast());
+    const ancho = Math.round(z.x - a.x), alto = Math.round(z.y - a.y);
+    if (ancho < 8 || alto < 8) return;
+    const url = api.urlFiltroImagen(this.fid, this.material, { oeste: b.getWest(), sur: b.getSouth(), este: b.getEast(), norte: b.getNorth() },
+      Math.min(ancho, 2048), Math.min(alto, 2048));
+    const n = ++this.pedido;
+    const nueva = L.imageOverlay(url, b, { pane: this.panel, opacity: 1, interactive: false, zIndex: 20 });
+    const listo = (ok: boolean) => {
+      if (n !== this.pedido || !this._map || !ok) { m.removeLayer(nueva); return; }
+      if (this.imagen) m.removeLayer(this.imagen);
+      this.imagen = nueva;
+    };
+    nueva.once("load", () => listo(true)).once("error", () => listo(false)).addTo(m);
+  }
+}
+
 /** «Rocas de interés · 1:50 000» = la 1:50 000 (GEOCATMIN directo o copia de la app) + la 1:100 000 en los huecos
  *  sin hoja 50K (servidor en línea; sin internet, la copia de la app recortada en el navegador). */
 class CapaInteres extends L.Layer {
@@ -285,6 +327,10 @@ interface Props {
   /** el usuario arrastró el mapa (deja de centrar en el GPS) */
   onArrastre?: () => void;
   formacion: Formacion | null; // formación elegida en el catálogo
+  /** el servidor tiene la copia local de la geología (/estado → geologia_texto): la formación/búsqueda la dibuja él */
+  filtroLocal?: boolean;
+  /** punto consultado con «Ver información» (se marca en el mapa mientras la ficha está abierta) */
+  puntoInfo?: { lat: number; lon: number } | null;
   fabrica: [number, number]; // [lat, lon]
   celdaSel: Celda | null;
   /** «Solo esta cuadrícula»: se oscurece todo lo que está fuera de ella. */
@@ -467,33 +513,9 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     const geo50 = dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_50K_INTEGRADA/MapServer`, layers: [7], opacity: op("geo50"), pane: "geologia", zIndex: 11, ...opcionesImagen } as any);
     const geo100_si = dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_100K_INTEGRADA/MapServer`, layers: [6], layerDefs: { 6: sqlSilice(["DESCRIP"]) }, opacity: op("geo100_si"), pane: "geologiaSi", zIndex: 12, ...opcionesImagen } as any);
     const geo50_si = dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_50K_INTEGRADA/MapServer`, layers: [7], layerDefs: { 7: sqlSilice(["LITOLOGIA", "DESCRIP"]) }, opacity: op("geo50_si"), pane: "geologiaSi", zIndex: 13, ...opcionesImagen } as any);
-    // Clic en la geología → unidad y litología (identify por JSONP gracias a useCors:false)
-    for (const [capa, escala] of [[geo50, "50K"], [geo100, "100K"], [geo50_si, "50K"], [geo100_si, "100K"]] as const) {
-      (capa as any).bindPopup((err: unknown, fc: any) => {
-        if (err) return false;
-        const a = fc?.features?.[0]?.properties;
-        if (!a) return false;
-        // el «identify» puede traer los campos por nombre o por alias: se buscan sin importar mayúsculas/espacios
-        const campo = (...nombres: string[]) => {
-          for (const [k, v] of Object.entries(a)) {
-            const kk = k.toUpperCase().replace(/[^A-Z0-9]/g, "");
-            if (nombres.includes(kk)) {
-              const t = String(v ?? "").trim();
-              if (t && !["NULL", "<NULL>", "-"].includes(t.toUpperCase())) return t;
-            }
-          }
-          return "";
-        };
-        const lito = campo("LITOLOGIA"), desc = campo("DESCRIP", "DESCRIPCION"), nombre = campo("NAME");
-        const rocas = [campo("LITO1"), campo("LITO2"), campo("LITO3")];
-        const fila = (t: string, v: string) => (v ? `<small>${t}:</small> <b>${escapar(v)}</b><br/>` : "");
-        return `<div class="pop"><b>${escapar(campo("UNIDAD") || nombre)}</b> <small>(${escala === "50K" ? "1:50 000" : "1:100 000"})</small><br/>`
-          + fila("Litología", lito) + fila("Roca principal", rocas[0]) + fila("Roca secundaria", rocas[1]) + fila("Roca terciaria", rocas[2])
-          + (desc && desc !== lito ? `<small>Descripción:</small> ${escapar(desc)}<br/>` : "")
-          + (escala === "100K" && nombre ? fila("Código", nombre) : "")
-          + `<small>GEOCATMIN · INGEMMET</small></div>`;
-      });
-    }
+    // Clic en la geología: ya NO se abre la ficha de INGEMMET (identify) sola (26/12/2026, pedido del usuario): la
+    // tarjeta de la cuadrícula trae «Ver información» (GET /geologia/punto, copia local o GEOCATMIN). Así un clic
+    // no dispara hasta 4 consultas lentas a GEOCATMIN y la ficha no tapa la tarjeta.
     // Áreas protegidas y restringidas para concesiones (mismas capas que consulta backend/restricciones.py).
     // INGEMMET las dibuja en colores muy claros (verde lima, menta, lila) y su servicio NO admite cambiar
     // la simbología (supportsDynamicLayers = false): se oscurecen en el navegador con un filtro CSS en
@@ -672,29 +694,37 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     dibujarGrilla();
   }, [p.capas]);
 
-  // ---- formación elegida en el catálogo: solo sus polígonos (filtro en GEOCATMIN)
+  // ---- formación elegida en el catálogo o búsqueda de texto: solo sus polígonos. Con la copia local del servidor
+  //      los dibuja él (al instante, también con INGEMMET caído); si no, filtro `layerDefs` en GEOCATMIN.
   useEffect(() => {
     const g = capaFormacion.current;
     if (!g) return;
     g.clearLayers();
     const f = p.formacion;
     if (!f) return;
-    const capas = [
-      dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_50K_INTEGRADA/MapServer`, layers: [7], layerDefs: { 7: f.sql50 }, opacity: 0.85, pane: "geologia", zIndex: 20, ...opcionesImagen } as any),
-    ];
+    if (p.filtroLocal) {
+      g.addLayer(new CapaFiltroLocal(f.id, p.sqlInteres?.id ?? "arena_silicea"));
+      return;
+    }
     if (f.sql100) {
-      capas.unshift(dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_100K_INTEGRADA/MapServer`, layers: [6], layerDefs: { 6: f.sql100 }, opacity: 0.6, pane: "geologia", zIndex: 19, ...opcionesImagen } as any));
+      g.addLayer(dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_100K_INTEGRADA/MapServer`, layers: [6], layerDefs: { 6: f.sql100 }, opacity: 0.6, pane: "geologia", zIndex: 19, ...opcionesImagen } as any));
     }
-    for (const c of capas) {
-      (c as any).bindPopup((err: unknown, fc: any) => {
-        if (err) return false;
-        const a = fc?.features?.[0]?.properties;
-        if (!a) return false;
-        return `<div class="pop"><b>${escapar(a.UNIDAD)}</b><br/>${escapar(a.LITOLOGIA || a.DESCRIP || a.NAME)}${a.LITO1 && a.LITO1 !== "<Null>" ? `<br/><small>Roca dominante: ${escapar(a.LITO1)}</small>` : ""}<br/><small>${escapar(f.nombre)} · GEOCATMIN</small></div>`;
-      });
-      c.addTo(g);
-    }
-  }, [p.formacion]);
+    g.addLayer(dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_50K_INTEGRADA/MapServer`, layers: [7], layerDefs: { 7: f.sql50 }, opacity: 0.85, pane: "geologia", zIndex: 20, ...opcionesImagen } as any));
+  }, [p.formacion, p.filtroLocal]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- punto de «Ver información»
+  const marcaInfo = useRef<L.Marker | null>(null);
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    if (marcaInfo.current) { m.removeLayer(marcaInfo.current); marcaInfo.current = null; }
+    const q = p.puntoInfo;
+    if (!q) return;
+    marcaInfo.current = L.marker([q.lat, q.lon], {
+      interactive: false, keyboard: false, zIndexOffset: 900,
+      icon: L.divIcon({ className: "marca-info", html: "<i></i>", iconSize: [22, 22], iconAnchor: [11, 11] }),
+    }).addTo(m);
+  }, [p.puntoInfo]);
 
   // ---- fábrica: posición y ficha
   useEffect(() => {

@@ -100,7 +100,9 @@ def main():
     if os.path.isdir(SALIDA):
         shutil.rmtree(SALIDA)
     indice = {"fecha": dict(con.execute("select clave, valor from meta").fetchall()), "paso": PASO, "hojas": {}}
+    colores_oid: dict[str, dict[str, str]] = {}    # OBJECTID → color, para la capa de búsqueda de la laptop
     for escala in ("50K", "100K"):
+        colores_oid[escala] = {}
         os.makedirs(os.path.join(SALIDA, escala))
         unidades: dict[tuple, int] = {}
         lista_u: list[list] = []
@@ -121,6 +123,7 @@ def main():
             unidad = _limpio(a.get("UNIDAD")) or etq
             lito, desc = _limpio(a.get("LITOLOGIA")), _limpio(a.get("DESCRIP"))
             color = _hex(col) if col else _color_hash(unidad)
+            colores_oid[escala][str(oid)] = color
             textos = {k: _limpio(a.get(k)) for k in ("UNIDAD", "LITOLOGIA", "DESCRIP", "NAME", "LITO1", "LITO2", "LITO3")}
             c = clasificar("arena_silicea", textos)
             clase = c[0] if c else ""
@@ -158,6 +161,9 @@ def main():
         print(f"{escala}: {n} polígonos, {vert:,} vértices, {len(hojas)} archivos, {total / 1e6:.1f} MB", flush=True)
     with open(os.path.join(SALIDA, "indice.json"), "w", encoding="utf-8") as f:
         json.dump(indice, f, ensure_ascii=False)
+    # mismos colores para la capa de búsqueda de la laptop (geologia_texto.imagen; ver scripts/colores_geologia.py)
+    with open(os.path.join(BACK, "datos", "geologia_colores.json"), "w", encoding="utf-8") as f:
+        json.dump(colores_oid, f, separators=(",", ":"))
 
 
 
