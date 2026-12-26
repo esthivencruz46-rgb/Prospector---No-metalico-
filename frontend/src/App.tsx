@@ -534,13 +534,15 @@ export default function App() {
   const [puntoClic, setPuntoClic] = useState<{ lat: number; lon: number } | null>(null);
   const [infoGeo, setInfoGeo] = useState<EstadoInfo | null>(null);
   const pedidoInfo = useRef(0);
+  // true = la ficha se abrió con UN toque (celular) y va sola, abajo, sin la tarjeta de la cuadrícula
+  const infoSuelta = useRef(false);
   const puntoInfoMapa = useMemo(() => (infoGeo ? { lat: infoGeo.lat, lon: infoGeo.lon } : null), [infoGeo?.lat, infoGeo?.lon]); // eslint-disable-line react-hooks/exhaustive-deps
   const [hoja, setHoja] = useState<"cerrada" | "media" | "abierta">("cerrada");
   // Cuadro de resultados: se puede cerrar (✕) y arrastrar por el tirador
   const [hojaOculta, setHojaOculta] = useState(false);
   const [actualizandoLibres, setActualizandoLibres] = useState<string | null>(null);
   // Cuadrícula enfocada: todo lo de afuera se oscurece (áreas protegidas, libres, geología…).
-  // Laptop: clic derecho = enfocar, clic izquierdo = ver todo. Celular: 1 toque / 2 toques.
+  // Laptop: clic derecho = enfocar, clic izquierdo = ver todo. Celular: 2 toques = enfocar (1 toque = información del punto).
   const [focoCelda, setFocoCelda] = useState<Celda | null>(null);
   const tactil = useMemo(() => window.matchMedia?.("(pointer: coarse)").matches ?? false, []);
   const [verConcesiones, setVerConcesiones] = useState(false);
@@ -663,7 +665,10 @@ export default function App() {
   useEffect(() => { try { localStorage.removeItem("prospector-rmi:fabrica"); } catch { /* sin almacenamiento */ } }, []);
   const [celdaSel, setCeldaSel] = useState<Celda | null>(null);
   // sin tarjeta de cuadrícula no queda abierta la ficha del punto («Ver información»)
-  useEffect(() => { if (!celdaSel) { pedidoInfo.current++; setInfoGeo(null); } }, [celdaSel]);
+  // (la ficha SUELTA de 1 toque se cierra si se abre una tarjeta por otro camino, p. ej. el buscador)
+  useEffect(() => {
+    if (celdaSel ? infoSuelta.current : !infoSuelta.current) { pedidoInfo.current++; infoSuelta.current = false; setInfoGeo(null); }
+  }, [celdaSel]);
   const [destino, setDestino] = useState<{ lat: number; lon: number } | null>(null);
   // (24/11/2026) por defecto: aptitud para vidrio flotado según la descripción litológica (vidrio.ts)
   const [orden, setOrden] = useState<"clase" | "distancia" | "oportunidad" | "vidrio">("vidrio");
@@ -2553,7 +2558,28 @@ export default function App() {
     setCeldaSel((actual) => (actual?.codigo === c.codigo ? null : c));
   }
 
-  /** Clic derecho / 1 toque: ver solo la cuadrícula tocada (y abrir su tarjeta). */
+  /** 1 toque en el celular (26/12/2026, pedido del usuario: «un toque, ver la geología o el lugar que deseo; dos toques,
+   *  analizar la cuadrícula 1:25 000»): la ficha del punto sola, abajo, sin la tarjeta que tapaba la geología. */
+  function toqueMapa(lat: number, lng: number, sobreResultado: boolean) {
+    if ((verPetitorio && pet.eligiendo && pet.activo) || eligiendoC100 || modoPunto || modoMedir || modoRuta) {
+      enfocarEn(lat, lng, sobreResultado);    // los modos (petitorio, punto, medir, ruta) siguen igual
+      return;
+    }
+    if (sobreResultado) return;              // tocó una zona o muestra: se abre su ficha
+    setZonaSel(null);
+    infoSuelta.current = true;
+    setCeldaSel(null);
+    setPuntoClic({ lat, lon: lng });
+    verInformacion(lat, lng);
+  }
+
+  function cerrarInfo() {
+    pedidoInfo.current++;
+    infoSuelta.current = false;
+    setInfoGeo(null);
+  }
+
+  /** Clic derecho / 2 toques: ver solo la cuadrícula tocada (y abrir su tarjeta). */
   function enfocarEn(lat: number, lng: number, sobreResultado: boolean) {
     if (verPetitorio && pet.eligiendo && pet.activo) { if (tactil) pet.alternarCuadricula(cuadricula100En(lat, lng)); return; }
     if (eligiendoC100) { if (tactil) alternarMiC100(lat, lng); return; }
@@ -2571,7 +2597,8 @@ export default function App() {
     if (sobreResultado) return;   // tocó una zona o muestra: se abre su ficha, sin tarjeta encima
     setResaltado(null);
     setPuntoClic({ lat, lon: lng });
-    if (infoGeo) {           // con «Ver información» abierta: la del punto nuevo, sin mover el mapa
+    if (tactil) cerrarInfo();           // 2 toques = la cuadrícula para analizarla (sin la ficha del punto)
+    else if (infoGeo) {      // laptop, clic derecho con «Ver información» abierta: la del punto nuevo, sin mover el mapa
       setCeldaSel(c);
       verInformacion(lat, lng);
       return;
@@ -2658,12 +2685,13 @@ export default function App() {
         curvas={curvas && curvas !== "cargando" && curvasDe === celdaArea?.codigo ? curvas : null}
         onClickMapa={clicMapa}
         onEnfocar={enfocarEn}
+        onToque={toqueMapa}
         onVerTodo={() => { if (!modoRuta && !modoPunto && !modoMedir) setFocoCelda(null); }}
       />
 
       {foco && !celdaSel && !sugerir && (
         <div className="banda-foco">
-          <span><Scan size={14} /> Viendo solo <b>{foco.codigo}</b> <small>· {tactil ? "2 toques" : "clic izquierdo"} = ver todo</small></span>
+          <span><Scan size={14} /> Viendo solo <b>{foco.codigo}</b> <small>· {tactil ? "1 toque = información" : "clic izquierdo = ver todo"}</small></span>
           <button onClick={() => setFocoCelda(null)}>Ver todo</button>
         </div>
       )}
@@ -2720,7 +2748,7 @@ export default function App() {
           )}
           <div className="acciones-celda">
             <button className="enlace" onClick={() => setFocoCelda(focoCelda?.codigo === celdaSel.codigo ? null : celdaSel)}
-              title={tactil ? "1 toque en una cuadrícula = ver solo ella; 2 toques = ver todo" : "Clic derecho = ver solo esa cuadrícula; clic izquierdo = ver todo"}>
+              title={tactil ? "2 toques en una cuadrícula = ver solo ella y analizarla; 1 toque = información del punto" : "Clic derecho = ver solo esa cuadrícula; clic izquierdo = ver todo"}>
               <Scan size={13} /> {focoCelda?.codigo === celdaSel.codigo ? "Ver todo el mapa" : "Ver solo esta"}
             </button>
             <button className="enlace guardar" onClick={() => setGuardando(celdaSel)}>
@@ -2729,6 +2757,28 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* ---------- 1 toque (celular): ficha del punto sola, con «Analizar cuadrícula» ---------- */}
+      {infoGeo && !celdaSel && (() => {
+        const c = celdaEn(infoGeo.lat, infoGeo.lon, "25K");
+        const hayCelda = tieneTierra(c);
+        return (
+          <div className="tarjeta-celda con-info info-suelta">
+            <CajaInfoPunto estado={infoGeo} nombreMateria={materiaSel.nombre} esSilice={esSilice} onCerrar={cerrarInfo} />
+            {hayCelda && (
+              <div className="acciones-info">
+                <button className="primario" disabled={fase === "buscando" || cargandoS2} onClick={() => {
+                  cerrarInfo();
+                  setFocoCelda(c);
+                  mapaRef.current?.encuadrar(celdaComoPoligono(c));
+                  setCeldaSel(celdaArea?.codigo === c.codigo && res ? null : c);
+                }}><Scan size={14} /> Cuadrícula {c.codigo}</button>
+                <small>{tactil ? "o toca dos veces el mapa para analizar una cuadrícula" : "abrir la cuadrícula para analizarla"}</small>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* ---------- ¿descargar el mapa geológico de la cuadrícula guardada? ---------- */}
       {ofertaMapa && !guardando && (() => {
@@ -4877,8 +4927,10 @@ export default function App() {
             setBienvenidaVista(true);
             try { localStorage.setItem("prospector-rmi:bienvenida-vista", "1"); } catch { /* sin almacenamiento */ }
           }}><X size={14} /></button>
-          <span><b>Toca una cuadrícula</b> del mapa o escribe su código arriba, y elige <b>«Analizar cuadrícula»</b>.</span>
-          <small>Clic derecho (o un toque) enfoca la cuadrícula · ★ guarda en carpetas · la biblioteca reúne tus carpetas y las formaciones de interés.</small>
+          <span>{tactil
+            ? <><b>Un toque</b> muestra la geología del punto · <b>dos toques</b> abren la cuadrícula para <b>«Analizar cuadrícula»</b>.</>
+            : <><b>Toca una cuadrícula</b> del mapa o escribe su código arriba, y elige <b>«Analizar cuadrícula»</b> o <b>«Ver información»</b>.</>}</span>
+          <small>{tactil ? "También puedes escribir el código de la cuadrícula arriba" : "Clic derecho enfoca la cuadrícula"} · ★ guarda en carpetas · la biblioteca reúne tus carpetas y las formaciones de interés.</small>
         </div>
       )}
     </div>

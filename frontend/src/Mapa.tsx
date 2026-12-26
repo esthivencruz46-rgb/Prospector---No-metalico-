@@ -365,9 +365,11 @@ interface Props {
   curvas?: { png: string; sur: number; oeste: number; norte: number; este: number } | null;
   // sobreResultado: el toque cayó sobre un afloramiento o cantera
   onClickMapa: (lat: number, lng: number, sobreResultado: boolean) => void;
-  /** Clic derecho (laptop) o 1 toque (celular): ver solo la cuadrícula tocada. */
+  /** Clic derecho (laptop) o 2 toques (celular): ver solo la cuadrícula tocada y abrir su tarjeta (para analizarla). */
   onEnfocar: (lat: number, lng: number, sobreResultado: boolean) => void;
-  /** Clic izquierdo (laptop) o 2 toques (celular): volver a ver todo el mapa. */
+  /** 1 toque (celular, 26/12/2026): información del punto tocado; sin ella, 1 toque = onEnfocar como antes. */
+  onToque?: (lat: number, lng: number, sobreResultado: boolean) => void;
+  /** Clic izquierdo (laptop): volver a ver todo el mapa. */
   onVerTodo: () => void;
 }
 
@@ -446,6 +448,8 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
   const onEnfocarRef = useRef(p.onEnfocar);
   const onVerTodoRef = useRef(p.onVerTodo);
   onEnfocarRef.current = p.onEnfocar;
+  const onToqueRef = useRef(p.onToque);
+  onToqueRef.current = p.onToque;
   onVerTodoRef.current = p.onVerTodo;
   verGrillaRef.current = p.capas.cuadricula;
   const onCursorRef = useRef(p.onCursor);
@@ -614,7 +618,8 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     resultados.current = L.layerGroup().addTo(m);
     marcaFabrica.current = L.marker(p.fabrica, { icon: ICONO_FABRICA, draggable: false, zIndexOffset: 1000, title: "Fábrica" });
     // Laptop: clic izquierdo = ver todo (y elegir la cuadrícula) · clic derecho = ver solo esa cuadrícula.
-    // Celular: 1 toque = ver solo esa cuadrícula · 2 toques seguidos = ver todo (sin zoom con doble toque).
+    // Celular (26/12/2026, pedido del usuario): 1 toque = información del punto (geología) · 2 toques seguidos = ver solo
+    // esa cuadrícula y su tarjeta para analizarla (sin zoom con doble toque). «Ver todo» queda en la banda del enfoque.
     const tactil = window.matchMedia?.("(pointer: coarse)").matches ?? false;
     if (tactil) m.doubleClickZoom.disable();
     // barra de coordenadas: cursor en la laptop (máx. ~20 veces por segundo); centro del mapa en el celular
@@ -633,6 +638,7 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     m.whenReady(() => setTimeout(alCentro, 0));
     let espera: number | undefined;
     let ultimoToque = 0;
+    let primerToque: [number, number] = [0, 0];
     m.on("contextmenu", (e: L.LeafletMouseEvent) => {
       if (tactil) return;
       e.originalEvent?.preventDefault();
@@ -651,14 +657,15 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
       }
       const ahora = Date.now();
       window.clearTimeout(espera);
-      if (ahora - ultimoToque < 320) {      // segundo toque: ver todo
+      if (ahora - ultimoToque < 320) {      // segundo toque: la cuadrícula (tarjeta «Analizar cuadrícula»)
         ultimoToque = 0;
-        onVerTodoRef.current();
+        onEnfocarRef.current(primerToque[0], primerToque[1], sobre);
         return;
       }
       ultimoToque = ahora;
       const { lat, lng } = e.latlng;
-      espera = window.setTimeout(() => onEnfocarRef.current(lat, lng, sobre), 320);
+      primerToque = [lat, lng];
+      espera = window.setTimeout(() => (onToqueRef.current ?? onEnfocarRef.current)(lat, lng, sobre), 320);
     });
     m.on("moveend", dibujarGrilla);
     mapa.current = m;

@@ -601,3 +601,18 @@ details.plegable > summary small { font-family: var(--display); font-size: 11.5p
 .seleccion-lam span { margin-right: auto; }
 .seleccion-lam button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; font-size: 12.5px; border-radius: 8px; }
 .seleccion-lam button svg { color: var(--acento); }
+
+/* 1 toque en el celular = ficha del punto SOLA (26/12/2026): abajo, como en Google Maps, para que la geología tocada
+   siga a la vista; con un botón a su cuadrícula (dos toques también la abren) */
+.tarjeta-celda.info-suelta { padding-top: 12px; }
+.tarjeta-celda.info-suelta .info-geo { margin-top: 0; }
+.acciones-info { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-top: 10px; }
+.acciones-info button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; font-size: 13px; }
+.acciones-info small { color: var(--suave); font-size: 11px; }
+@media (max-width: 899px) {
+  .tarjeta-celda.info-suelta { top: auto; left: 8px; right: 8px; bottom: calc(10px + env(safe-area-inset-bottom));
+    max-height: 50dvh; z-index: 1100; border-radius: 16px; }
+}
+/* el botón a la cuadrícula queda fijo al pie de la ficha (sin deslizar hasta el final) */
+.tarjeta-celda.info-suelta .acciones-info { position: sticky; bottom: -14px; z-index: 2; margin: 10px -18px -14px; padding: 10px 18px 12px;
+  background: #0b111a; border-top: 1px solid var(--linea); }
