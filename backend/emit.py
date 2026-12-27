@@ -93,8 +93,10 @@ def token_info() -> dict:
         vence = datetime.fromtimestamp(int(carga["exp"]), timezone.utc)
     except Exception:  # noqa: BLE001
         return {"con_cuenta": True, "token_vence": None}
-    return {"con_cuenta": vence > datetime.now(timezone.utc), "token_vence": vence.strftime("%Y-%m-%d"),
-            "token_vencido": vence <= datetime.now(timezone.utc)}
+    ahora = datetime.now(timezone.utc)
+    # días que le quedan (la app avisa desde 7 días antes; negativo = ya venció)
+    return {"con_cuenta": vence > ahora, "token_vence": vence.strftime("%Y-%m-%d"),
+            "token_vencido": vence <= ahora, "dias": (vence.date() - ahora.date()).days}
 
 
 def _token() -> str:

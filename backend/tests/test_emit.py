@@ -169,3 +169,18 @@ def test_minerales_por_pixel_con_archivo_sintetico(tmp_path, monkeypatch):
     assert {c["clave"]: c["pct"] for c in uds["Fm. Abajo"]["g1"]} == {"hematita": 50.0}
     assert uds["Fm. Arriba"]["g1"] == [] and uds["Fm. Arriba"]["g1_sin_deteccion_pct"] == 100.0
     assert abs(uds["Fm. Arriba"]["ha"] - 100 * r3["pixel_ha"]) < 0.5
+
+
+def test_estado_avisa_el_vencimiento_del_token(monkeypatch):
+    import base64
+    import json
+    from datetime import datetime, timedelta, timezone
+    import emit
+    vence = datetime.now(timezone.utc) + timedelta(days=5, hours=2)
+    tok = "x." + base64.urlsafe_b64encode(json.dumps({"exp": int(vence.timestamp())}).encode()).decode().rstrip("=") + ".y"
+    monkeypatch.setenv("EARTHDATA_TOKEN", tok)
+    t = emit.token_info()
+    assert t["con_cuenta"] is True and t["token_vencido"] is False and t["dias"] in (5, 6)
+    assert tok not in json.dumps(t)                        # nunca devuelve el token
+    import main
+    assert main._token_earthdata()["token_vence"] == vence.strftime("%Y-%m-%d")

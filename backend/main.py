@@ -188,7 +188,17 @@ def estado_servicios():
                 _ESTADO["t_sid"] = _t.time()
     return {"geocatmin": _ESTADO["geocatmin"], "geocatmin_respaldo": _ESTADO.get("respaldo"),
             "sentinel": sentinel_silice.disponible(),
-            "sidemcat": _ESTADO["sidemcat"], "sidemcat_motivo": _ESTADO["sidemcat_motivo"], **health()}
+            "sidemcat": _ESTADO["sidemcat"], "sidemcat_motivo": _ESTADO["sidemcat_motivo"],
+            "earthdata": _token_earthdata(), **health()}
+
+
+def _token_earthdata() -> dict:
+    """Vencimiento del token de Earthdata (EMIT): la app avisa una semana antes (27/12/2026). Sin mostrar el token."""
+    try:
+        import emit
+        return emit.token_info()
+    except Exception:  # noqa: BLE001
+        return {"con_cuenta": False}
 
 
 @app.get("/materiales")

@@ -513,7 +513,8 @@ export interface Social {
 export const api = {
   materiales: () => pedir<Material[]>("/materiales", undefined, 60000),
   estado: () => pedir<{ geocatmin: boolean | null; sentinel: boolean; sidemcat?: boolean | null; sidemcat_motivo?: string | null;
-    geologia_local: Record<string, string>; geologia_texto?: boolean; geocatmin_respaldo?: boolean | null }>("/estado", undefined, 30000),
+    geologia_local: Record<string, string>; geologia_texto?: boolean; geocatmin_respaldo?: boolean | null;
+    earthdata?: { con_cuenta: boolean; token_vence?: string | null; token_vencido?: boolean; dias?: number } }>("/estado", undefined, 30000),
   /** «Ver información»: geología del punto (copia local del servidor o GEOCATMIN en vivo; 424 = no respondió) */
   geologiaPunto: (lat: number, lon: number, material: string) =>
     pedir<InfoPunto>(`/geologia/punto?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&material=${encodeURIComponent(material)}`, undefined, 45000),

@@ -35,7 +35,7 @@ import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import Respaldo, { respaldoPendiente } from "./Respaldo";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
-  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera, BookmarkPlus, Info, DatabaseBackup } from "lucide-react";
+  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera, BookmarkPlus, Info, DatabaseBackup, KeyRound } from "lucide-react";
 import { componerPrioridadSilice, mascaraZonas, type PrioridadLibre } from "./prioridadLibre";
 import {
   borrarAdjunto, borrarAnalisis, borrarTodosLosAnalisis, codigosConAnalisis, elegirRaiz, escritorApp, escritorLaptop,
@@ -503,6 +503,9 @@ export default function App() {
     { geocatmin: null, sentinel: null, sidemcat: null, sidemcatMotivo: null });
   // el servidor tiene la copia local de la geología (laptop): búsqueda de texto y capa de formación sin GEOCATMIN
   const [geoTextoServidor, setGeoTextoServidor] = useState(false);
+  // token de Earthdata (EMIT de la NASA): vence cada 60 días; aviso desde 7 días antes (27/12/2026, pedido del usuario)
+  const [tokenNasa, setTokenNasa] = useState<{ vence: string; dias: number; vencido: boolean } | null>(null);
+  const [tokenVisto, setTokenVisto] = useState(() => { try { return localStorage.getItem("prospector-rmi:aviso-token") ?? ""; } catch { return ""; } });
   // vigilancia: revisión automática (una vez al día por área) cuando INGEMMET responde
   useEffect(() => { if (servicios.geocatmin) vig.revisar(true).catch(() => { /* se reintenta otro día */ }); }, [servicios.geocatmin]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -512,6 +515,11 @@ export default function App() {
       // INGEMMET principal caído pero su servidor de respaldo en línea: las capas que este tiene cambian de servidor
       usarRespaldoGeocatmin(e.geocatmin === false && !!e.geocatmin_respaldo);
       if (vivo) setGeoTextoServidor(!!e.geologia_texto);
+      const tk = e.earthdata;
+      if (vivo) setTokenNasa((v) => {
+        const n = tk?.token_vence ? { vence: tk.token_vence, dias: tk.dias ?? 999, vencido: !!tk.token_vencido } : null;
+        return v && n && v.vence === n.vence && v.dias === n.dias && v.vencido === n.vencido ? v : n;
+      });
     }).catch(() => { if (vivo) { setServicios({ geocatmin: null, sentinel: null, sidemcat: null, sidemcatMotivo: null }); setGeoTextoServidor(false); } });
     revisar();
     const t = window.setInterval(revisar, 60000);
@@ -2642,6 +2650,34 @@ export default function App() {
               onClick={() => { setEligiendoC100(false); guardarYAnalizarMiPetitorio(); }}>Como concesión</button>)}
         </div>
       )}
+      {(() => {
+        // AVISO DEL TOKEN DE EARTHDATA: una semana antes de vencer y después; «Entendido» lo calla hasta el día siguiente
+        if (!tokenNasa || (!tokenNasa.vencido && tokenNasa.dias > 7)) return null;
+        const hoy = new Date().toISOString().slice(0, 10);
+        const marca = `${tokenNasa.vence}|${hoy}`;
+        if (tokenVisto === marca) return null;
+        const f = tokenNasa.vence.split("-").reverse().join("/");
+        const sinInternet = !enLinea || (!conexion.geocatmin && !!fechaGeoLocal);
+        return (
+          <div className={`aviso-token${sinInternet ? " arriba" : ""}${tokenNasa.vencido ? " vencido" : ""}`} role="status">
+            <div className="tit-token">
+              <KeyRound size={14} />
+              {tokenNasa.vencido
+                ? <b>El token de Earthdata (EMIT de la NASA) venció el {f}: el mapa de minerales no funciona hasta reemplazarlo.</b>
+                : <b>El token de Earthdata (EMIT de la NASA) vence el {f} ({tokenNasa.dias === 0 ? "hoy" : tokenNasa.dias === 1 ? "mañana" : `en ${tokenNasa.dias} días`}).</b>}
+              <button onClick={() => { setTokenVisto(marca); try { localStorage.setItem("prospector-rmi:aviso-token", marca); } catch { /* sin almacenamiento */ } }}>Entendido</button>
+            </div>
+            <details>
+              <summary>Cómo reemplazarlo (2 minutos)</summary>
+              <ol>
+                <li>Entra a <a href="https://urs.earthdata.nasa.gov" target="_blank" rel="noreferrer">urs.earthdata.nasa.gov</a> con tu usuario → «Generate Token» (si ya hay 2, revoca el viejo primero).</li>
+                <li>Render: servicio <i>prospector-rmi-api</i> → «Environment» → <i>EARTHDATA_TOKEN</i> → pega el nuevo → «Save» (se reinicia solo; celular y web quedan listos).</li>
+                <li>Laptop: abre <i>backend/.env</i> con el Bloc de notas, reemplaza lo que va después de <i>EARTHDATA_TOKEN=</i>, guarda, cierra la ventana «Prospector - servidor» y vuelve a abrir «Abrir Prospector.bat».</li>
+              </ol>
+            </details>
+          </div>
+        );
+      })()}
       {(!enLinea || (!conexion.geocatmin && !!fechaGeoLocal)) && (
         <div className="aviso-sin-internet" role="status">
           <WifiOff size={14} /> {enLinea ? "INGEMMET no responde" : "Sin internet"}
