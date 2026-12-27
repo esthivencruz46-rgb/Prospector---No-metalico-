@@ -16,6 +16,7 @@ import { costoPlanta, leerCostos, tipoMaterial, usd } from "./costos";
 import { etiquetaPet, type ResultadoC100 } from "./cuadriculas100";
 import { guardarArchivo, pantallaEncendida, recordarInforme, tomarInforme } from "./guardar";
 import { enfoqueEmit, nombreCorto, type ClaseEmit, type MineralesEmit } from "./EmitCelda";
+import { filtrarPng, leerSel } from "./emitFiltro";
 
 type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "emit_g2" | "emit_g1" | "protegidas" | "concesiones" | "libres"
   | "geologia_completa" | "geologia_desc" | "topografia" | "vista3d" | "carta_nacional" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "petitorio" | "petitorio_vertices" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "figuras" | "analisis" | "geologia"
@@ -350,28 +351,40 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
         const g = t === "emit_g2" ? "g2" : "g1";
         const foco = enfoqueEmit(materiaId ?? "arena_silicea");
         const nf = (v: number, d = 1) => v.toLocaleString("es-PE", { maximumFractionDigits: d });
-        const cls = ((m.clases[g] as ClaseEmit[] | undefined) ?? []).filter((c) => c.pct >= 0.1 && c.clave !== "vegetacion").slice(0, 10);
+        // minerales elegidos en la hoja EMIT (27/12/2026): la lámina muestra lo mismo que el mapa
+        const selG = leerSel(materiaId ?? "arena_silicea")[g];
+        const todasG = (m.clases[g] as ClaseEmit[] | undefined) ?? [];
+        const elegidos = selG ? todasG.filter((c) => selG.includes(c.clave) && c.clave !== "vegetacion") : null;
+        const png = elegidos ? await filtrarPng(m.capas[g], elegidos.map((c) => c.color)) : m.capas[g];
+        const cls = (elegidos ?? todasG.filter((c) => c.pct >= 0.1 && c.clave !== "vegetacion")).slice(0, 10);
+        const nomEleg = (elegidos ?? []).map((c) => nombreCorto(c.nombre));
         const sin = (m.clases[`${g}_sin_deteccion_pct`] as number | undefined) ?? 0;
         const veg = ((m.clases.g2 as ClaseEmit[] | undefined) ?? []).find((c) => c.clave === "vegetacion");
         const marca = (c: ClaseEmit) => (foco.buscar.includes(c.clave) ? " · de interés" : foco.ensucia.includes(c.clave) ? " · ensucia" : "");
         const filasU = m.unidades.slice(0, 4).map((u) => {
-          const ms = u[g].filter((c) => c.clave !== "vegetacion" && c.clave !== "otros").slice(0, 3);
+          const ms = u[g].filter((c) => c.clave !== "vegetacion" && (selG ? selG.includes(c.clave) : c.clave !== "otros")).slice(0, 3);
           return [`${u.unidad.replace(/^Grupo [^-]+ - /, "")} (${u.clase}, ${nf(u.ha, 0)} ha)`,
-            ms.length ? ms.map((c) => `${nombreCorto(c.nombre)} ${nf(c.pct)} %`).join(" · ") : "sin detección", "lista"];
+            ms.length ? ms.map((c) => `${nombreCorto(c.nombre)} ${nf(c.pct)} %`).join(" · ") : selG ? "sin los minerales elegidos" : "sin detección", "lista"];
         });
         const op = Number(localStorage.getItem("prospector-rmi:emit-opacidad")) || 0.85;
         return { ...base,
-          titulo: g === "g2" ? "Minerales EMIT (NASA): carbonatos, arcillas y sulfatos" : "Minerales EMIT (NASA): óxidos de hierro y ferromagnesianos",
+          titulo: elegidos && nomEleg.length && nomEleg.length <= 3
+            ? `Minerales EMIT (NASA): ${nomEleg.join(", ").toLowerCase()}`
+            : (g === "g2" ? "Minerales EMIT (NASA): carbonatos, arcillas y sulfatos" : "Minerales EMIT (NASA): óxidos de hierro y ferromagnesianos")
+              + (elegidos ? " (selección)" : ""),
           capas: [...(s2?.capas?.natural && bbox ? [capa(s2.capas.natural, 1)] : []),
-            { png: m.capas[g], crs: "4326", bbox: [m.bbox[1], m.bbox[0], m.bbox[3], m.bbox[2]], opacidad: op }],
+            { png, crs: "4326", bbox: [m.bbox[1], m.bbox[0], m.bbox[3], m.bbox[2]], opacidad: op }],
           leyenda: cls.length ? cls.map((c) => ({ color: c.color, texto: `${nombreCorto(c.nombre)} · ${nf(c.pct, 2)} % · ${nf(c.ha, 0)} ha${marca(c)}` }))
-            : [{ color: "#94a3b8", texto: "Sin minerales detectados en este grupo" }],
+            : [{ color: "#94a3b8", texto: elegidos ? "Los minerales elegidos no aparecen en esta área" : "Sin minerales detectados en este grupo" }],
           datos: [...datosBase.slice(0, 2),
             ["Toma EMIT", `${m.fecha_utc.slice(0, 10).split("-").reverse().join("/")} ${m.fecha_utc.slice(11, 16)} UTC · nubes de la escena ${m.nubes_escena ?? "—"} %`],
             ["Sensor · píxel", "EMIT L2B MIN v002 (Estación Espacial Internacional) · 60 m"],
             ["Grupo espectral", g === "g2" ? "≈ 2 µm: carbonatos, arcillas, micas y sulfatos" : "≈ 1 µm: óxidos de hierro (Fe³⁺) y Fe²⁺ (piroxeno, anfíbol, clorita)"],
             m.area === "poligono" ? ["Área (solo la concesión)", `${nf(m.ha_area, 0)} ha · ${nf(m.cubre_pct, 0)} % con dato`]
               : ["Área con dato", `${nf(m.cubre_pct, 0)} % de la cuadrícula`],
+            ...(elegidos ? [["Minerales mostrados", nomEleg.length
+              ? `${nomEleg.join(" + ")}: ${nf(elegidos.reduce((a, c) => a + c.ha, 0), 0)} ha · ${nf(elegidos.reduce((a, c) => a + c.pct, 0), 2)} % del área con dato (los demás del grupo no se pintan)`
+              : "ninguno de los elegidos aparece en esta área", "lista"] as [string, string, string]] : []),
             ["Sin detección", `${nf(sin)} % del área con dato`],
             ...(g === "g2" && veg ? [["Pasto seco (no se pinta)", `${nf(veg.pct)} %`]] : []),
             ["Lo que se mira", foco.texto],

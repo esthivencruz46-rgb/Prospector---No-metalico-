@@ -6,9 +6,12 @@
 // carbonatos, arcillas, sulfatos) + % y ha de cada clase. Con `poligono` (concesión o petitorio de cualquier estado) las
 // cifras son solo de adentro y la imagen queda transparente fuera; con `zonas`, % de cada mineral por UNIDAD geológica.
 // La capa elegida va al mapa con `onCapa` (pane «emit» de Mapa, z 392); el resultado va a las láminas con `onResultado`.
+// 27/12/2026: se puede ver SOLO uno o varios minerales de cada grupo (casillas y «solo» en la leyenda; emitFiltro.ts
+// deja transparentes los demás en el navegador); la elección se guarda por materia prima y la siguen las láminas.
 import { useEffect, useRef, useState } from "react";
 import { Orbit, Layers } from "lucide-react";
 import { API_URL, pedirCrudo, textoDetalle } from "./api";
+import { filtrarPng, guardarSel, leerSel, type GrupoEmit, type SelEmit } from "./emitFiltro";
 
 interface Toma { fecha_utc: string; nubes: number | null; titulo: string; mb: number; cubre_pct?: number | null; vista_previa?: string; nc?: string }
 interface Cobertura {
@@ -76,6 +79,8 @@ export default function EmitCelda({ sur, oeste, norte, este, materia, poligono, 
   const [errMin, setErrMin] = useState<string | null>(null);
   const [ver, setVer] = useState<"g1" | "g2" | null>(null);
   const [opac, setOpac] = useState(() => Number(localStorage.getItem(CLAVE_OPAC)) || 0.85);
+  const [sel, setSel] = useState<SelEmit>(() => leerSel(materia));
+  useEffect(() => { setSel(leerSel(materia)); }, [materia]);
   const onCapaRef = useRef(onCapa);
   onCapaRef.current = onCapa;
   const onResRef = useRef(onResultado);
@@ -100,10 +105,19 @@ export default function EmitCelda({ sur, oeste, norte, este, materia, poligono, 
     setErrMin(null); setCargando(null);
   }, [claveArea]);
 
-  // la capa en el mapa sigue a la elección; al cambiar de cuadrícula o cerrar, se quita
+  // la capa en el mapa sigue a la elección (grupo y minerales); al cambiar de cuadrícula o cerrar, se quita
   useEffect(() => {
-    onCapaRef.current(min && ver ? { url: min.capas[ver], bbox: min.bbox, opacidad: opac } : null);
-  }, [min, ver, opac]);
+    if (!min || !ver) { onCapaRef.current(null); return; }
+    const lista = sel[ver];
+    const fija = { bbox: min.bbox, opacidad: opac };
+    if (!lista) { onCapaRef.current({ url: min.capas[ver], ...fija }); return; }
+    let vivo = true;
+    const colores = ((min.clases[ver] as ClaseEmit[] | undefined) ?? []).filter((c) => lista.includes(c.clave)).map((c) => c.color);
+    filtrarPng(min.capas[ver], colores)
+      .then((url) => { if (vivo) onCapaRef.current({ url, ...fija }); })
+      .catch(() => { if (vivo) onCapaRef.current({ url: min.capas[ver], ...fija }); });
+    return () => { vivo = false; };
+  }, [min, ver, opac, sel]);
   useEffect(() => { onResRef.current?.(min); }, [min]);
   useEffect(() => () => onCapaRef.current(null), []);
   useEffect(() => {
@@ -151,6 +165,18 @@ export default function EmitCelda({ sur, oeste, norte, este, materia, poligono, 
   const enConc = min?.area === "poligono";
   const gTabla = ver ?? foco.grupo;
   const tono = (clave: string) => (foco.buscar.includes(clave) ? "busca" : foco.ensucia.includes(clave) ? "ensucia" : "");
+  // minerales que se pueden elegir (los de la leyenda; la vegetación seca no se pinta)
+  const elegibles = (g: GrupoEmit) => clases(g).filter((c) => c.pct >= 0.05 && c.clave !== "vegetacion").map((c) => c.clave);
+  const ponSel = (g: GrupoEmit, lista: string[] | null) => {
+    const todas = elegibles(g);
+    const v = lista && todas.length && todas.every((k) => lista.includes(k)) && lista.length === todas.length ? null : lista;
+    setSel((s) => { const n = { ...s, [g]: v }; guardarSel(materia, n); return n; });
+  };
+  const alternar = (g: GrupoEmit, clave: string) => {
+    const cur = sel[g] ?? elegibles(g);
+    ponSel(g, cur.includes(clave) ? cur.filter((k) => k !== clave) : [...cur, clave]);
+  };
+  const visible = (g: GrupoEmit, clave: string) => clave !== "vegetacion" && (!sel[g] || sel[g]!.includes(clave));
   return (
     <details className="plegable emit-celda">
       <summary>
@@ -189,30 +215,66 @@ export default function EmitCelda({ sur, oeste, norte, este, materia, poligono, 
             </label>
           )}
           {enConc && <small className="nota">Solo dentro de la concesión: {num(min.ha_area, 0)} ha (cada píxel cuenta por la parte que cae dentro).</small>}
-          {(["g2", "g1"] as const).filter((g) => !ver || g === ver).map((g) => (
-            <div key={g} className="leyenda-emit">
-              <small className="tit-emit">{g === "g2" ? "Carbonatos, arcillas, sulfatos (≈ 2 µm)" : "Hierro y ferromagnesianos (≈ 1 µm)"} · sin detección {num(sinDet(g))} %</small>
-              <ul>
-                {clases(g).filter((c) => c.pct >= 0.05).map((c) => (
-                  <li key={c.clave} className={tono(c.clave)}>
-                    <i style={{ background: c.color }} />
-                    <span>{c.nombre}</span>
-                    <b className="mono">{num(c.pct, 2)} %</b>
-                    <small className="mono">{num(c.ha, 0)} ha</small>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+          {(["g2", "g1"] as const).filter((g) => !ver || g === ver).map((g) => {
+            const todas = elegibles(g);
+            const busca = todas.filter((k) => foco.buscar.includes(k));
+            const ensucia = todas.filter((k) => foco.ensucia.includes(k));
+            const vis = clases(g).filter((c) => visible(g, c.clave));
+            const filtrado = !!sel[g];
+            return (
+              <div key={g} className="leyenda-emit">
+                <small className="tit-emit">{g === "g2" ? "Carbonatos, arcillas, sulfatos (≈ 2 µm)" : "Hierro y ferromagnesianos (≈ 1 µm)"} · sin detección {num(sinDet(g))} %</small>
+                {todas.length > 1 && (
+                  <div className="atajos-emit" role="group" aria-label="Minerales que se ven">
+                    <span>Ver:</span>
+                    <button className={!filtrado ? "activo" : ""} onClick={() => ponSel(g, null)}>Todos</button>
+                    {busca.length > 0 && busca.length < todas.length && (
+                      <button className={filtrado && sel[g]!.length === busca.length && busca.every((k) => sel[g]!.includes(k)) ? "activo" : ""}
+                        onClick={() => ponSel(g, busca)}>Lo que se busca</button>
+                    )}
+                    {ensucia.length > 0 && ensucia.length < todas.length && (
+                      <button className={filtrado && sel[g]!.length === ensucia.length && ensucia.every((k) => sel[g]!.includes(k)) ? "activo" : ""}
+                        onClick={() => ponSel(g, ensucia)}>Lo que ensucia</button>
+                    )}
+                    <button className={filtrado && sel[g]!.length === 0 ? "activo" : ""} onClick={() => ponSel(g, [])}>Ninguno</button>
+                  </div>
+                )}
+                <ul>
+                  {clases(g).filter((c) => c.pct >= 0.05).map((c) => {
+                    const veg = c.clave === "vegetacion";
+                    const on = visible(g, c.clave);
+                    return (
+                      <li key={c.clave} className={`${tono(c.clave)}${on || veg ? "" : " apagada"}`}>
+                        <input type="checkbox" checked={on} disabled={veg} aria-label={`Ver ${c.nombre}`}
+                          title={veg ? "La vegetación seca no se pinta" : on ? "Quitar del mapa" : "Mostrar en el mapa"}
+                          onChange={() => alternar(g, c.clave)} />
+                        <i style={{ background: c.color }} />
+                        <span>{c.nombre}</span>
+                        <b className="mono">{num(c.pct, 2)} %</b>
+                        <small className="mono">{num(c.ha, 0)} ha</small>
+                        {veg || todas.length < 2 ? <em /> : (
+                          <button className="enlace solo-emit" title={`Ver solo ${nombreCorto(c.nombre)}`} onClick={() => ponSel(g, [c.clave])}>solo</button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {filtrado && (vis.length
+                  ? <small className="suma-emit">En el mapa: <b>{vis.map((c) => nombreCorto(c.nombre)).join(" + ")}</b> ={" "}
+                      <b className="mono">{num(vis.reduce((a, c) => a + c.ha, 0), 0)} ha</b> · {num(vis.reduce((a, c) => a + c.pct, 0), 2)} % del área con dato</small>
+                  : <small className="suma-emit">{sel[g]!.length ? "Ninguno de los minerales elegidos aparece en esta área." : "No hay minerales elegidos."} Toca «Todos» para verlos.</small>)}
+              </div>
+            );
+          })}
 
           {min.unidades?.length > 0 && (
             <div className="emit-unidades">
-              <small className="tit-emit">Por unidad geológica · {gTabla === "g2" ? "carbonatos y arcillas" : "hierro y ferromagnesianos"} (% de la unidad con dato)</small>
+              <small className="tit-emit">Por unidad geológica · {gTabla === "g2" ? "carbonatos y arcillas" : "hierro y ferromagnesianos"}{sel[gTabla] ? " (solo lo elegido)" : ""} (% de la unidad con dato)</small>
               <table className="tabla-emit">
                 <thead><tr><th>Unidad</th><th>ha</th><th>Minerales</th></tr></thead>
                 <tbody>
                   {min.unidades.map((u) => {
-                    const ms = u[gTabla].filter((c) => c.clave !== "vegetacion" && c.clave !== "otros").slice(0, 4);
+                    const ms = u[gTabla].filter((c) => c.clave !== "vegetacion" && (sel[gTabla] ? visible(gTabla, c.clave) : c.clave !== "otros")).slice(0, 4);
                     const veg = u.g2.find((c) => c.clave === "vegetacion");
                     return (
                       <tr key={u.unidad}>
@@ -221,7 +283,7 @@ export default function EmitCelda({ sur, oeste, norte, este, materia, poligono, 
                         <td>
                           {ms.length ? ms.map((c) => (
                             <span key={c.clave} className={`min-u ${tono(c.clave)}`}><i style={{ background: c.color }} />{nombreCorto(c.nombre)} <b className="mono">{num(c.pct, 1)} %</b></span>
-                          )) : <span className="min-u vacio">sin detección</span>}
+                          )) : <span className="min-u vacio">{sel[gTabla] ? "sin los minerales elegidos" : "sin detección"}</span>}
                           {gTabla === "g2" && veg && veg.pct >= 1 && <small className="veg-u">pasto seco {num(veg.pct, 0)} %</small>}
                         </td>
                       </tr>
