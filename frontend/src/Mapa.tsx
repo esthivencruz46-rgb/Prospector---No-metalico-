@@ -349,6 +349,8 @@ interface Props {
   /** concesiones elegidas por el usuario (03/12/2026): solo el borde, cian, con su nombre */
   /** geología dentro de la concesión elegida (18/12/2026): un color por unidad, debajo de su borde */
   geoConcesion?: { color: string; unidad: string; simbolo: string; ha: number; pct: number; geometria: { type: string; coordinates: unknown } }[] | null;
+  /** EMIT (NASA, 27/12/2026): mapa de minerales por píxel de 60 m de la cuadrícula (PNG en la grilla lat/lon de la NASA) */
+  capaEmit?: { url: string; bbox: [number, number, number, number]; opacidad: number } | null;
   concesionesSel?: { codigo: string; nombre: string; estado: string; titular: string; ha_poligono: number; geometria: { type: string; coordinates: unknown } }[];
   /** barrido de región: cuadrículas pintadas por puntaje (1 = la mejor) */
   barrido?: { codigo: string; sur: number; oeste: number; norte: number; este: number; puntaje: number | null; puesto: number | null }[];
@@ -960,6 +962,24 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     g.addTo(m);
     capaGeoConc.current = g;
   }, [p.geoConcesion]);
+
+  // ---- EMIT (NASA): minerales por píxel de 60 m de la cuadrícula, en el pane «emit» (z 392: encima de la geología y
+  // del catastro, debajo del velo del enfoque —que tiene el hueco justo en la cuadrícula— y de las zonas A/B/C)
+  const capaEmitRef = useRef<{ capa: L.ImageOverlay; url: string } | null>(null);
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    if (!m.getPane("emit")) m.createPane("emit").style.zIndex = "392";
+    const c = p.capaEmit;
+    const actual = capaEmitRef.current;
+    if (actual && c && actual.url === c.url) { actual.capa.setOpacity(c.opacidad); return; }
+    actual?.capa.remove();
+    capaEmitRef.current = null;
+    if (!c) return;
+    const capa = L.imageOverlay(c.url, [[c.bbox[0], c.bbox[1]], [c.bbox[2], c.bbox[3]]],
+      { pane: "emit", opacity: c.opacidad, interactive: false, className: "capa-emit" }).addTo(m);
+    capaEmitRef.current = { capa, url: c.url };
+  }, [p.capaEmit]);
 
   // ---- barrido de región: rectángulos coloreados por puntaje (violeta claro → oscuro) y puesto 1–10
   const capaBarrido = useRef<L.LayerGroup | null>(null);

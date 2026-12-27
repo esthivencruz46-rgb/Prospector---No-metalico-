@@ -23,7 +23,7 @@ import PanelPetitorio, { usePetitorio, type Expediente } from "./Petitorio";
 import { cuadriculas100, etiquetaPet, petitorioPropio, type ResultadoC100 } from "./cuadriculas100";
 import Ranking, { type CeldaCalor } from "./Ranking";
 import RankingMateria, { MATERIAS_CON_RANKING, MateriaCelda } from "./RankingMateria";
-import EmitCelda from "./EmitCelda";
+import EmitCelda, { type CapaEmit } from "./EmitCelda";
 import Biblioteca from "./Biblioteca";
 import Supermaduras, { SupermadurasCelda } from "./Supermaduras";
 import BoletinesCelda, { type PuntoBoletin } from "./BoletinesCelda";
@@ -473,6 +473,7 @@ export default function App() {
   const [verSuper, setVerSuper] = useState(false);
   const [verBiblio, setVerBiblio] = useState(false);
   const [verResp, setVerResp] = useState(false);   // copia de seguridad (26/12/2026)
+  const [capaEmit, setCapaEmit] = useState<CapaEmit | null>(null);   // EMIT: minerales por píxel (27/12/2026)
   // CONCESIÓN ELEGIDA (03/12/2026): UNA; su borde en el mapa y, si se marca al generar, en las láminas / informe PDF
   const [concesion, setConcesion] = useState<ConcesionElegida | null>(concesionGuardada);
   const [verConc, setVerConc] = useState(false);
@@ -2690,6 +2691,7 @@ export default function App() {
         puntosBoletin={puntosBol}
         concesionesSel={concesionesMapa}
         geoConcesion={geoConcMapa}
+        capaEmit={capaEmit}
         barrido={verRanking ? rankingMapa : verSuper ? superMapa : verBarrido ? barridoMapa : undefined}
         curvas={curvas && curvas !== "cargando" && curvasDe === celdaArea?.codigo ? curvas : null}
         onClickMapa={clicMapa}
@@ -4199,8 +4201,9 @@ export default function App() {
               <MateriaCelda material={materiaSel.id} codigo={celdaArea.base ?? celdaArea.codigo}
                 onRanking={() => { setVerRanking(true); setVerSuper(false); setVerBarrido(false); setVerPetitorio(false); setVerCapas(false); }} />
             )}
-            {celdaArea && (materiaSel?.id === "dolomita" || materiaSel?.id === "caliza") && (
-              <EmitCelda sur={celdaArea.sur} oeste={celdaArea.oeste} norte={celdaArea.norte} este={celdaArea.este} materia={materiaSel.id} />
+            {celdaArea && (
+              <EmitCelda sur={celdaArea.sur} oeste={celdaArea.oeste} norte={celdaArea.norte} este={celdaArea.este}
+                materia={materiaSel?.id ?? "arena_silicea"} onCapa={setCapaEmit} />
             )}
             {celdaArea && esSilice && (
               <SupermadurasCelda codigo={celdaArea.base ?? celdaArea.codigo}

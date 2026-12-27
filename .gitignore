@@ -10,6 +10,7 @@ frontend/dist/
 
 # mosaicos del DEM Copernicus (se bajan solos, ~19 MB cada uno)
 backend/cache_dem/
+backend/cache_emit/
 
 # geología descargada de INGEMMET (~500 MB) y cachés locales
 backend/datos/geologia.sqlite

@@ -44,3 +44,90 @@ def test_cobertura_emit(cliente):
 
 def test_cobertura_emit_fuera_del_peru(cliente):
     assert cliente.get("/emit/cobertura", params={"sur": 10, "oeste": -75, "norte": 11, "este": -74}).status_code == 422
+
+
+# ---- mapa de minerales por píxel (27/12/2026): sin internet, con un NetCDF sintético en la misma estructura que la NASA
+def test_clases_de_la_biblioteca_emit():
+    import emit
+    casos = {("carbonate_dolomite", 2): "dolomita", ("carbonate_calcite+dolomite.5", 2): "cal_dol",
+             ("carbonate_calcite", 2): "calcita", ("talc+calcite.parkcity", 2): "ferromag",
+             ("kaolgrp_kaolinite_wxl", 2): "caolinita", ("alunite.5+kaol.5", 2): "alunita",
+             ("micagrp_biotite", 2): "ferromag", ("micagrp_vermiculite_GDS458", 2): "vermiculita",
+             ("micagrp_illite", 2): "illita", ("organic_vegetation-dry-grass-golden", 2): "vegetacion",
+             ("fe3+_hematite.fine.gr.gds76", 1): "hematita", ("fe3+_hematite.1+goethite.9hg1", 1): "goetita",
+             ("fe3+_hematite.4+goeth.1+qtz", 1): "hematita", ("fe3+_sulfate_kjarosite200", 1): "jarosita",
+             ("fe2+_pyroxene_augite", 1): "fe2_mafico", ("fe2+_olivine-fine-gr", 1): "fe2_mafico",
+             ("fe2+_chlorite.clinochlor", 1): "fe2_clorita", ("fe2+_feldspar_orthoclase", 1): "feldespato",
+             ("sulfide_pyrite", 1): "sulfuros", ("organic_green_plastic_tarp_1um", 1): "otros"}
+    for (nombre, grupo), esperado in casos.items():
+        assert emit.clase_de(nombre, grupo) == esperado, nombre
+
+
+def test_minerales_sin_cuenta_y_token_vencido(cliente, monkeypatch):
+    import base64
+    import json
+    import emit
+    monkeypatch.delenv("EARTHDATA_TOKEN", raising=False)
+    r = cliente.get("/emit/minerales", params={"sur": -15.375, "oeste": -75.375, "norte": -15.25, "este": -75.25})
+    assert r.status_code == 424 and "EARTHDATA_TOKEN" in r.json()["detail"]
+    viejo = "x." + base64.urlsafe_b64encode(json.dumps({"exp": 1700000000}).encode()).decode().rstrip("=") + ".y"
+    monkeypatch.setenv("EARTHDATA_TOKEN", viejo)
+    inf = emit.token_info()
+    assert inf["token_vencido"] and not inf["con_cuenta"] and inf["token_vence"] == "2023-11-14"
+    r = cliente.get("/emit/minerales", params={"sur": -15.375, "oeste": -75.375, "norte": -15.25, "este": -75.25})
+    assert r.status_code == 424 and "venció" in r.json()["detail"]
+
+
+def test_minerales_por_pixel_con_archivo_sintetico(tmp_path, monkeypatch):
+    import base64
+    import io
+    import json
+    import h5py
+    import numpy as np
+    import emit
+    # toma de 20 × 20 píxeles de swath; la grilla orto (0,001°) es el mismo arreglo girado (como hace la GLT de la NASA)
+    ruta = tmp_path / "toma.nc"
+    o0, n0, paso = -75.40, -15.20, 0.001
+    with h5py.File(ruta, "w") as h:
+        h.attrs["geotransform"] = np.array([o0, paso, 0.0, n0, 0.0, -paso])
+        h.attrs["time_coverage_start"] = b"2025-08-30T14:59:29+0000"
+        md = h.create_group("mineral_metadata")
+        nombres = ["fe3+_hematite.fine.gr.gds76", "carbonate_dolomite", "carbonate_calcite", "organic_vegetation-dry-grass-golden"]
+        md["index"] = np.array([2, 184, 215, 97], np.uint32)
+        md["name"] = np.array([n.encode() for n in nombres], dtype=h5py.string_dtype())
+        md["group"] = np.array([1, 2, 2, 2], np.uint32)
+        g2 = np.full((20, 20), 97, np.int16)
+        g2[:, :10] = 184                       # mitad izquierda del swath: dolomita
+        g2[:5, 10:] = 215                      # franja de calcita
+        g1 = np.zeros((20, 20), np.int16)
+        g1[15:, :] = 2                         # hematita abajo
+        h["group_1_mineral_id"] = g1
+        h["group_2_mineral_id"] = g2
+        h["group_1_band_depth"] = np.full((20, 20), 0.05, np.float32)
+        h["group_2_band_depth"] = np.full((20, 20), 0.1, np.float32)
+        yy, xx = np.mgrid[0:20, 0:20]
+        loc = h.create_group("location")
+        loc["glt_x"] = (xx + 1).astype(np.int32)
+        loc["glt_y"] = (yy + 1).astype(np.int32)
+
+    class Local(io.FileIO):
+        def __init__(self, url, token):
+            super().__init__(str(ruta), "r")
+            self.leidos = ruta.stat().st_size
+
+    monkeypatch.setattr(emit, "_Remoto", Local)
+    monkeypatch.setattr(emit, "CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setenv("EARTHDATA_TOKEN", "x." + base64.urlsafe_b64encode(json.dumps({"exp": 4102444800}).encode()).decode().rstrip("=") + ".y")
+    toma = {"titulo": "EMIT_L2B_MIN_002_PRUEBA", "fecha_utc": "2025-08-30T14:59:29", "nubes": 0.0, "nc": "https://x/toma.nc"}
+    monkeypatch.setattr(emit, "cobertura", lambda *a: {"tomas": [toma], "mejor": toma})
+    emit._cache.clear()
+    r = emit.minerales(-15.22, -75.40, -15.20, -75.38)      # el recuadro = los 20 × 20 píxeles
+    assert r["cubre_pct"] == 100.0
+    assert [round(v, 3) for v in r["bbox"]] == [-15.22, -75.4, -15.2, -75.38]
+    g2 = {c["clave"]: c["pct"] for c in r["clases"]["g2"]}
+    assert g2 == {"dolomita": 50.0, "calcita": 12.5, "vegetacion": 37.5}
+    g1 = {c["clave"]: c["pct"] for c in r["clases"]["g1"]}
+    assert g1 == {"hematita": 25.0} and r["clases"]["g1_sin_deteccion_pct"] == 75.0
+    assert r["capas"]["g2"].startswith("data:image/png;base64,")
+    assert r["espectros"]["g2"][0]["nombre"] == "carbonate_dolomite"
+    assert list((tmp_path / "cache").glob("*.json"))      # queda en caché: una toma no cambia
