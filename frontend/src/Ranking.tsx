@@ -11,7 +11,7 @@ import Paginador, { usePaginas } from "./Paginador";
 import { guardarArchivo } from "./guardar";
 import ActualizacionRanking, { type Actualizacion } from "./ActualizacionRanking";
 import { EditorCostos, useCostos } from "./CostoPlanta";
-import { costoPlanta, kmDeRanking, tipoMaterial, usd } from "./costos";
+import { costoPlanta, hayCostos, kmDeRanking, soles } from "./costos";
 
 export interface UnidadRanking { id: string; nombre: string; prioridad: number; rango?: number; km2: number }
 export interface FilaRanking {
@@ -89,10 +89,12 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
   const [dist, setDist] = useState<(typeof DIST)[number]>(0);
   const [carretera, setCarretera] = useState<(typeof CARRETERA)[number]>(0);
   const [soloQuimBuena, setSoloQuimBuena] = useState(false);
-  // COSTO PUESTO EN PLANTA (26/12/2026): US$/t con la ruta de la fila (o la recta × 1,35) y los parámetros del usuario
-  const pc = useCostos();
-  const [porCosto, setPorCosto] = useState(false);
-  const costoDe = (f: FilaDesc) => costoPlanta(kmDeRanking(f.ruta, f.km_fabrica), tipoMaterial(`${f.roca ?? ""} ${f.unidad}`), pc);
+  // COSTO PUESTO EN PLANTA (27/12/2026): soles por t con la ruta de la fila (o la recta × 1,35) y los montos del usuario
+  const pc = useCostos("arena_silicea");
+  const conCostos = hayCostos(pc);
+  const [porCostoSel, setPorCosto] = useState(false);
+  const porCosto = porCostoSel && conCostos;
+  const costoDe = (f: FilaDesc) => costoPlanta(kmDeRanking(f.ruta, f.km_fabrica), pc);
   const [exactas, setExactas] = useState(false);
 
   const [version, setVersion] = useState(0);
@@ -169,7 +171,7 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
     if (criterio === "desc") {
       const n = (v: number | null) => (v == null ? "" : String(Math.round(v * 100) / 100).replace(".", ","));
       const q = (t: string) => `"${(t ?? "").replace(/"/g, "'")}"`;
-      const cab = "puesto;cuadricula;aptitud;puntaje;unidad;roca;km2_libres_utilizables;km2_unidad;a_favor;en_contra;estratos;espesor_unidad;selva;km_fabrica;carta;descripcion_INGEMMET;paginas_en_boletines;boletin_aptitud;boletin_cita;boletin_referencia;boletin_quimica;km_carretera;km_pista;km_trocha;km_sin_via;quimica_cercana;quimica_SiO2;quimica_Fe2O3;quimica_km;quimica_grado;costo_puesto_planta_usd_t;costo_material";
+      const cab = "puesto;cuadricula;aptitud;puntaje;unidad;roca;km2_libres_utilizables;km2_unidad;a_favor;en_contra;estratos;espesor_unidad;selva;km_fabrica;carta;descripcion_INGEMMET;paginas_en_boletines;boletin_aptitud;boletin_cita;boletin_referencia;boletin_quimica;km_carretera;km_pista;km_trocha;km_sin_via;quimica_cercana;quimica_SiO2;quimica_Fe2O3;quimica_km;quimica_grado;costo_puesto_planta_soles_t";
       const filas = listaDesc.map((f, i) => [i + 1, f.codigo, NIVEL_TEXTO[f.nivel], f.puntaje, q(f.unidad), f.roca ?? "", n(f.km2_libre), n(f.km2),
         q(f.a_favor.slice(1).join(" · ")), q(f.en_contra.join(" · ")), q(f.estratos.map((e) => e.texto).join(" · ")), f.espesor ?? "",
         f.selva ? "sí" : "no", f.km_fabrica, f.carta === "50K" ? "1:50 000" : "1:100 000", q(f.descripcion),
@@ -178,7 +180,7 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
         q((f.boletin?.quimica ?? []).map((x) => `SiO2 ${x.SiO2}${x.Fe2O3 != null ? ` Fe2O3 ${x.Fe2O3}` : ""} (${x.codigo} p. ${x.pagina})`).join(" · ")),
         n(f.ruta?.km_total ?? null), n(f.ruta?.km_pista ?? null), n(f.ruta?.km_trocha ?? null), n(f.ruta?.km_a_pie ?? null),
         q(f.quimica_cerca ? `${f.quimica_cerca.nombre} (${f.quimica_cerca.celda})` : ""), f.quimica_cerca?.sio2_txt ?? "", f.quimica_cerca?.fe2o3_txt ?? "",
-        n(f.quimica_cerca?.km ?? null), f.quimica_cerca?.grado ?? "", n(costoDe(f).total), costoDe(f).tipo].join(";"));
+        n(f.quimica_cerca?.km ?? null), f.quimica_cerca?.grado ?? "", conCostos ? n(costoDe(f).total) : ""].join(";"));
       void guardarArchivo(new Blob(["\ufeff" + [cab, ...filas].join("\r\n")], { type: "text/csv" }), "ranking_por_descripcion_vidrio.csv");
       return;
     }
@@ -254,11 +256,12 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
           </div>
           {criterio === "desc" && (
             <div className="checks-vf">
-              <label className="exactas-rk"><input type="checkbox" checked={porCosto} onChange={(e) => setPorCosto(e.target.checked)} />
-                Ordenar por costo puesto en planta (US$/t, más barato primero)</label>
+              <label className="exactas-rk" title={conCostos ? "" : "Primero ingresa tus montos abajo"}>
+                <input type="checkbox" checked={porCosto} disabled={!conCostos} onChange={(e) => setPorCosto(e.target.checked)} />
+                Ordenar por costo puesto en planta (S/ por t, más barato primero){conCostos ? "" : " · ingresa tus montos"}</label>
               <details className="plegable param-costo">
-                <summary><b>Costo puesto en planta: parámetros</b><small>flete, acopio, extracción, beneficio · * = distancia estimada</small></summary>
-                <EditorCostos />
+                <summary><b>Costo puesto en planta: tus montos</b><small>pago por t, flete por t, pago por km · * = distancia estimada</small></summary>
+                <EditorCostos materia="arena_silicea" />
               </details>
             </div>
           )}
@@ -322,9 +325,9 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
                         {f.ruta ? <i className="tkm" title={`Por carretera: ${f.ruta.km_pista} km de pista, ${f.ruta.km_trocha} km de trocha, ${f.ruta.km_a_pie} km sin vía · ${f.km_fabrica} km en línea recta`}>
                           {Math.round(f.ruta.km_total)} km por carretera{f.ruta.km_trocha >= 5 ? ` · ${Math.round(f.ruta.km_trocha)} trocha` : ""}</i>
                           : <i className="tkm" title="En línea recta (ruta no trazada)">{f.km_fabrica} km recta</i>}
-                        {(() => { const c = costoDe(f); return (
-                          <i className="costo-rk" title={"Costo puesto en planta (referencial, parámetros editables abajo): " + c.partidas.map((x) => `${x.concepto} ${usd(x.usd_t)}`).join(" · ") + (c.km.estimada ? " · distancia estimada (recta × 1,35)" : "")}>
-                            ≈ {usd(c.total)}/t{c.km.estimada ? "*" : ""}</i>); })()}
+                        {conCostos && (() => { const c = costoDe(f); return (
+                          <i className="costo-rk" title={"Costo puesto en planta (con tus montos): " + c.partidas.map((x) => `${x.concepto} ${soles(x.soles_t)}`).join(" · ") + (c.km.estimada ? " · distancia estimada (recta × 1,35)" : "")}>
+                            ≈ {soles(c.total)}/t{c.km.estimada ? "*" : ""}</i>); })()}
                         {f.quimica_cerca && <i className={`qrk ${f.quimica_cerca.grado}`}
                           title={`${f.quimica_cerca.nombre} (${f.quimica_cerca.celda}, a ${f.quimica_cerca.km} km, misma unidad) · ${f.quimica_cerca.fuente}`}>
                           SiO₂ {f.quimica_cerca.sio2_txt} % · Fe₂O₃ {f.quimica_cerca.fe2o3_txt} %</i>}

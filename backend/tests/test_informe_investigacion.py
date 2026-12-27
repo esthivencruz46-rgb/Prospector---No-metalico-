@@ -186,22 +186,28 @@ def test_pdf_de_laminas_separa_las_hojas_de_texto():
 
 
 def test_costo_puesto_en_planta_en_el_analisis(monkeypatch):
-    """26/12/2026: la página «analisis» trae la sección «Costo puesto en planta» con las partidas que manda la app."""
+    """27/12/2026: la página «analisis» trae «Costo puesto en planta» EN SOLES con los montos del usuario (pago por t,
+    flete por t, pago por km) y el total aproximado para la cantidad que él pone."""
     import relieve
     monkeypatch.setattr(relieve, "dem", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("sin DEM")))
     visto = {}
     real = L.pagina_texto
     monkeypatch.setattr(L, "pagina_texto", lambda p: visto.setdefault("p", p) and real(p))
-    costo = {"total": 21.36, "tipo": "arena", "destino": "Depósito eólico", "frente_actual": -3.64, "precio_actual": 25,
-             "partidas": [{"concepto": "Extracción", "usd_t": 2.35, "detalle": "US$ 2/t extraída ÷ rendimiento 85 %"},
-                          {"concepto": "Flete en carretera", "usd_t": 5.4, "detalle": "90 km × US$ 0,06/t·km"}],
-             "parametros": ["producción 100 000 t/año", "acopio: al pie de la carretera"]}
+    costo = {"moneda": "PEN", "total": 48.5, "destino": "Depósito eólico", "km_total": 95, "toneladas": 1000, "total_cantidad": 48500,
+             "partidas": [{"concepto": "Pago por tonelada", "soles_t": 15, "detalle": "S/ 15,00 por t"},
+                          {"concepto": "Flete por tonelada", "soles_t": 5, "detalle": "S/ 5,00 por t"},
+                          {"concepto": "Pago por km (transporte)", "soles_t": 28.5, "detalle": "95 km × S/ 0,30 por t·km"}],
+             "parametros": ["pago por tonelada S/ 15,00", "cantidad 1 000 t"]}
     png = informe.analisis({"celda": CELDA, "materia": "Arena silícea", "material": "arena_silicea", "costo": costo,
                             "ruta_km": 95, "ruta_pista": 90, "ruta_trocha": 5})
     _png(png)
     sec = next(s for s in visto["p"]["secciones"] if s["titulo"] == "Costo puesto en planta")
-    assert sec["tabla"]["filas"][-1] == ["Total", "", "21,36"]
-    assert "US$ 21,36/t" in sec["parrafos"][0] and "US$ 3,64/t menos" in sec["parrafos"][1]
+    assert sec["tabla"]["cab"][-1] == "Soles (S/)"
+    assert sec["tabla"]["filas"][-2] == ["Total por tonelada", "", "48,50"]
+    assert sec["tabla"]["filas"][-1] == ["Total para 1 000 t", "", "48 500,00"]
+    assert "S/ 48,50 por tonelada" in sec["parrafos"][0] and "95,0 km" in sec["parrafos"][0]
+    assert "S/ 48 500,00" in sec["parrafos"][1]
+    assert not any("US$" in x for x in sec["parrafos"])
     # sin costo (sin ruta) la página sale igual, sin la sección
     visto.clear()
     informe.analisis({"celda": CELDA, "materia": "Arena silícea", "material": "arena_silicea"})

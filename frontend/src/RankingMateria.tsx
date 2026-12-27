@@ -12,7 +12,7 @@ import { guardarArchivo } from "./guardar";
 import type { CeldaCalor } from "./Ranking";
 import ActualizacionRanking, { type Actualizacion } from "./ActualizacionRanking";
 import { EditorCostos, useCostos } from "./CostoPlanta";
-import { costoPlanta, kmDeRanking, usd } from "./costos";
+import { costoPlanta, hayCostos, kmDeRanking, soles } from "./costos";
 
 type Nivel = "alta" | "media" | "baja" | "no";
 interface Cita { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean; nivel: Nivel; puntaje: number; a_favor: string[]; en_contra: string[];
@@ -79,9 +79,11 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
   const [soloBoletin, setSoloBoletin] = useState(false);
   const [soloQuimica, setSoloQuimica] = useState(false);
   // COSTO PUESTO EN PLANTA (26/12/2026): roca (dolomía, caliza, feldespato) con la ruta de la fila (o la recta × 1,35)
-  const pc = useCostos();
-  const [porCosto, setPorCosto] = useState(false);
-  const costoDe = (f: FilaMateria) => costoPlanta(kmDeRanking(f.ruta, f.km_fabrica), "roca", pc);
+  const pc = useCostos(material);
+  const conCostos = hayCostos(pc);
+  const [porCostoSel, setPorCosto] = useState(false);
+  const porCosto = porCostoSel && conCostos;
+  const costoDe = (f: FilaMateria) => costoPlanta(kmDeRanking(f.ruta, f.km_fabrica), pc);
 
   const [version, setVersion] = useState(0);
   const recargar = useCallback(() => setVersion((v) => v + 1), []);
@@ -108,7 +110,7 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
 
   function csv() {
     const cab = "puesto;prioridad;motivo;cuadricula;km_carretera;km_planta_recta;unidad;carta;roca;lectura_carta;a_favor;en_contra;ha_lectura_alta;ha_lectura_media;ha_lectura_baja;"
-      + "boletin_lectura;boletin_cita;boletin_pagina;quimica_cercana;libre_pct;utilizable_pct;ha_interes_libre_utilizable;concesiones;areas_restringidas;descripcion;costo_puesto_planta_usd_t";
+      + "boletin_lectura;boletin_cita;boletin_pagina;quimica_cercana;libre_pct;utilizable_pct;ha_interes_libre_utilizable;concesiones;areas_restringidas;descripcion;costo_puesto_planta_soles_t";
     const t = (s: unknown) => String(s ?? "").replace(/[;\r\n]+/g, " ");
     const n = (v: number | null | undefined) => (v == null ? "" : String(Math.round(v * 10) / 10).replace(".", ","));
     const filas = lista.map((f, i) => [i + 1, f.prioridad, f.motivo, f.codigo, f.ruta ? n(f.ruta.km_total) : "", f.km_fabrica, f.mejor.unidad, f.mejor.escala === "100K" ? "1:100 000" : "1:50 000",
@@ -117,7 +119,7 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
       f.boletin?.cita ? `${f.boletin.cita.codigo} p. ${f.boletin.cita.pagina}${f.boletin.cita.lugar ? ` (cerca de ${f.boletin.cita.lugar})` : ""}` : "",
       f.quimica.map((q) => `${q.sitio} (${q.km} km, ${q.grado}, ${q.unidad ?? "—"}): ${textoQuimica(material, q)}`).join(" | "),
       n(f.libre?.libre_pct), n(f.libre?.util_pct), n(f.libre?.ha_interes_util), f.libre?.n_concesiones ?? "",
-      (f.libre?.restricciones ?? []).map((r) => r.nombre).join(", "), f.mejor.descripcion, n(costoDe(f).total)].map(t).join(";"));
+      (f.libre?.restricciones ?? []).map((r) => r.nombre).join(", "), f.mejor.descripcion, conCostos ? n(costoDe(f).total) : ""].map(t).join(";"));
     void guardarArchivo(new Blob(["﻿" + [cab, ...filas].join("\r\n")], { type: "text/csv" }), `ranking_${material}.csv`);
   }
 
@@ -150,11 +152,12 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
               Solo si un boletín describe la roca (lectura alta o media)</label>
             <label className="exactas-rk"><input type="checkbox" checked={soloQuimica} onChange={(e) => setSoloQuimica(e.target.checked)} />
               Solo con análisis químico cerca</label>
-            <label className="exactas-rk"><input type="checkbox" checked={porCosto} onChange={(e) => setPorCosto(e.target.checked)} />
-              Ordenar por costo puesto en planta (US$/t, más barato primero)</label>
+            <label className="exactas-rk" title={conCostos ? "" : "Primero ingresa tus montos abajo"}>
+              <input type="checkbox" checked={porCosto} disabled={!conCostos} onChange={(e) => setPorCosto(e.target.checked)} />
+              Ordenar por costo puesto en planta (S/ por t, más barato primero){conCostos ? "" : " · ingresa tus montos"}</label>
             <details className="plegable param-costo">
-              <summary><b>Costo puesto en planta: parámetros</b><small>flete, acopio, extracción, beneficio · * = distancia estimada</small></summary>
-              <EditorCostos tipo="roca" />
+              <summary><b>Costo puesto en planta: tus montos</b><small>pago por t, flete por t, pago por km · * = distancia estimada</small></summary>
+              <EditorCostos materia={material} />
             </details>
           </div>
           <div className="resumen-rk">
@@ -182,9 +185,9 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
                         ? `Desde el punto de la zona (${f.mejor.unidad}) más cercano a una vía: ${(f.ruta.km_sin_via ?? 0).toLocaleString("es-PE", { maximumFractionDigits: 1 })} km sin vía hasta ${f.ruta.via?.tipo ?? "la vía"}${f.ruta.via?.nombre ? ` ${f.ruta.via.nombre}` : ""} + ${num(f.ruta.km_carretera ?? 0)} km por carretera a la planta (pista ${num(f.ruta.km_pista)} · trocha ${num(f.ruta.km_trocha)})`
                         : `Por carretera desde la planta: pista ${num(f.ruta.km_pista)} · trocha ${num(f.ruta.km_trocha)} · a pie ${num(f.ruta.km_a_pie)} km · recta ${f.km_fabrica} km`)
                       : "Sin ruta trazada: distancia en línea recta"}>{f.ruta ? `${Math.round(f.ruta.km_total)} km por carretera${f.ruta.metodo === "zona" ? " (desde la zona)" : ""}` : `${f.km_fabrica} km en recta`}</i>
-                    {(() => { const c = costoDe(f); return (
-                      <i className="costo-rk" title={"Costo puesto en planta (referencial, parámetros editables abajo): " + c.partidas.map((x) => `${x.concepto} ${usd(x.usd_t)}`).join(" · ") + (c.km.estimada ? " · distancia estimada (recta × 1,35)" : "")}>
-                        ≈ {usd(c.total)}/t{c.km.estimada ? "*" : ""}</i>); })()}
+                    {conCostos && (() => { const c = costoDe(f); return (
+                      <i className="costo-rk" title={"Costo puesto en planta (con tus montos): " + c.partidas.map((x) => `${x.concepto} ${soles(x.soles_t)}`).join(" · ") + (c.km.estimada ? " · distancia estimada (recta × 1,35)" : "")}>
+                        ≈ {soles(c.total)}/t{c.km.estimada ? "*" : ""}</i>); })()}
                   </span>
                   <small className="desc-rk"><b>{f.mejor.roca}</b>{f.mejor.descripcion ? ` — ${f.mejor.descripcion}` : ""}</small>
                   {(f.mejor.favor.length > 0 || f.mejor.contra.length > 0) && (

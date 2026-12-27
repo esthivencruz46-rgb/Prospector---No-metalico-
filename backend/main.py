@@ -898,7 +898,7 @@ class PeticionLamina(BaseModel):
     ruta_camion: str = ""             # veredicto de acceso para camión (rutas._resumen_camion)
     ruta_destino: str = ""            # coordenadas del punto de destino (grados y UTM)
     ruta_inicio: str = ""             # coordenadas del punto de inicio = la planta (grados y UTM)
-    costo: dict = {}                  # costo puesto en planta (costos.ts): {total, tipo, destino, partidas[{concepto, usd_t, detalle}], parametros}
+    costo: dict = {}                  # costo puesto en planta en soles (costos.ts): {total, destino, km_total, toneladas, total_cantidad, partidas[{concepto, soles_t, detalle}], parametros}
     unidades: list[dict] = []          # unidades elegidas para la Prioridad (página «unidades» del informe)
     concesiones: list[dict] = []       # concesiones elegidas por el usuario: [{codigo, nombre, estado, geometria}] → solo el borde
     # cuadrículas de 100 ha (1 km UTM, como el catastro) con sus ha y petitorios propuestos (lámina «petitorio»)

@@ -29,7 +29,6 @@ import Supermaduras, { SupermadurasCelda } from "./Supermaduras";
 import BoletinesCelda, { type PuntoBoletin } from "./BoletinesCelda";
 import SocialCelda from "./SocialCelda";
 import CostoPlanta from "./CostoPlanta";
-import { tipoMaterial } from "./costos";
 import PanelConcesion, { CLAVE_CONCESION, colorUnidad, concesionGuardada, csvGeologia, tocaCelda } from "./Concesiones";
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import Respaldo, { respaldoPendiente } from "./Respaldo";
@@ -3851,12 +3850,8 @@ export default function App() {
                     )}
                   </div>
                 )}
-                {(() => {
-                  // COSTO PUESTO EN PLANTA (26/12/2026): con los km de la ruta; arena o roca según la zona del destino
-                  const z = res?.afloramientos.find((x) => puntoYPoligono(destino.lat, destino.lon, x.geometria).dentro);
-                  const t = tipoMaterial(z ? `${z.unidad} ${z.litologia ?? ""} ${z.descripcion ?? ""}` : "", materiaId);
-                  return <CostoPlanta km={{ pista: rutaDestino.resumen.pista, trocha: rutaDestino.resumen.trocha, a_pie: rutaDestino.resumen.a_pie }} tipoInicial={t} />;
-                })()}
+                {/* COSTO PUESTO EN PLANTA (27/12/2026): en soles, con los km de la ruta y los montos del usuario */}
+                <CostoPlanta km={{ pista: rutaDestino.resumen.pista, trocha: rutaDestino.resumen.trocha, a_pie: rutaDestino.resumen.a_pie }} materia={materiaId} />
                 {rutaDestino.punto_destino && (
                   <div className="punto-ruta">
                     <span className="eti">Destino</span>

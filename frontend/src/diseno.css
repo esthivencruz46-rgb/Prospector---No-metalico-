@@ -670,6 +670,16 @@ details.param-costo.plegable { margin: 0; border-left: 3px solid var(--cobre); }
 .campo-costo small { color: var(--tenue); font-size: 10.5px; }
 .editor-costos .nota { color: var(--tenue); font-size: 10.5px; }
 .tags-rk i.costo-rk { font-style: normal; font-family: var(--mono); color: var(--cobre); border-color: color-mix(in srgb, var(--cobre) 45%, transparent); }
+/* costo en soles con los montos del usuario (27/12/2026) */
+.km-costo { color: var(--tenue); font-family: var(--mono); font-size: 11px; }
+.monto-costo { display: flex; align-items: center; gap: 6px; }
+.monto-costo input { flex: 1; min-width: 0; }
+.monto-costo small { white-space: nowrap; }
+.campo-costo .ayuda-costo { font-style: italic; }
+.check-costo span { display: inline-flex; align-items: center; gap: 6px; color: var(--texto); }
+.check-costo input { width: auto; }
+.total-costo .total-cantidad { font-size: 14px; color: var(--cobre); }
+.costo-planta > .nota { color: var(--suave); font-size: 11.5px; }
 
 /* ---- Fecha de los datos del ranking y «Actualizar ahora» (26/12/2026, ActualizacionRanking.tsx) ---- */
 .actualizacion-rk { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 8px; padding: 6px 10px;
