@@ -238,3 +238,20 @@ def test_bloques_de_la_toma_se_piden_a_la_vez(monkeypatch):
     M = emit._Remoto.BLOQUE
     r.precargar([(2 * M + 10, 2 * M), (7 * M, 100), (None, 5), (9 * M, 0)])
     assert sorted(pedidos) == [2, 4, 7]                       # 2–4 sin el 3 (ya leído) y el 7
+
+
+def test_cobertura_no_se_traba_al_precargar(cliente, monkeypatch):
+    """27/12/2026: la 2.ª consulta de la misma cuadrícula (de la memoria) llamaba a _precargar con el cerrojo tomado y
+    el servidor quedaba trabado (threading.Lock no es reentrante). _precargar debe poder tomar el cerrojo."""
+    import emit
+    llamadas = []
+
+    def precargar(toma):
+        assert emit._cerrojo.acquire(timeout=2), "el cerrojo seguía tomado"
+        emit._cerrojo.release()
+        llamadas.append(toma["titulo"] if toma else None)
+    monkeypatch.setattr(emit, "_precargar", precargar)
+    q = "/emit/cobertura?sur=-15.2&oeste=-75.4&norte=-15.1&este=-75.3"
+    assert cliente.get(q).status_code == 200          # calculada
+    assert cliente.get(q).status_code == 200          # de la memoria
+    assert len(llamadas) == 2

@@ -168,9 +168,9 @@ def cobertura(sur: float, oeste: float, norte: float, este: float) -> dict:
     clave = tuple(round(v, 4) for v in (sur, oeste, norte, este))
     with _cerrojo:
         c = _cache.get(clave)
-        if c and time.time() - c[0] < DURA:
-            _precargar(c[1].get("mejor"))
-            return {**c[1], **token_info()}
+    if c and time.time() - c[0] < DURA:
+        _precargar(c[1].get("mejor"))     # FUERA del cerrojo: _precargar lo toma (threading.Lock no es reentrante)
+        return {**c[1], **token_info()}
     tomas, pagina = [], 1
     while pagina <= 5:
         r = requests.get(CMR, params={"collection_concept_id": COLECCION, "bounding_box": f"{oeste},{sur},{este},{norte}",
