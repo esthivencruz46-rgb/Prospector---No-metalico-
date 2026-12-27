@@ -120,7 +120,7 @@ def test_minerales_por_pixel_con_archivo_sintetico(tmp_path, monkeypatch):
     monkeypatch.setenv("EARTHDATA_TOKEN", "x." + base64.urlsafe_b64encode(json.dumps({"exp": 4102444800}).encode()).decode().rstrip("=") + ".y")
     toma = {"titulo": "EMIT_L2B_MIN_002_PRUEBA", "fecha_utc": "2025-08-30T14:59:29", "nubes": 0.0, "nc": "https://x/toma.nc"}
     monkeypatch.setattr(emit, "cobertura", lambda *a: {"tomas": [toma], "mejor": toma})
-    emit._cache.clear()
+    emit._cache.clear(); emit._ram.clear(); emit._resultados.clear()
     r = emit.minerales(-15.22, -75.40, -15.20, -75.38)      # el recuadro = los 20 × 20 píxeles
     assert r["cubre_pct"] == 100.0
     assert [round(v, 3) for v in r["bbox"]] == [-15.22, -75.4, -15.2, -75.38]
@@ -130,4 +130,42 @@ def test_minerales_por_pixel_con_archivo_sintetico(tmp_path, monkeypatch):
     assert g1 == {"hematita": 25.0} and r["clases"]["g1_sin_deteccion_pct"] == 75.0
     assert r["capas"]["g2"].startswith("data:image/png;base64,")
     assert r["espectros"]["g2"][0]["nombre"] == "carbonate_dolomite"
-    assert list((tmp_path / "cache").glob("*.json"))      # queda en caché: una toma no cambia
+    assert r["area"] == "recuadro" and r["desde_copia"] is False
+    assert list((tmp_path / "cache" / "tomas").glob("*.npz"))   # la toma COMPLETA queda guardada: una toma no cambia
+
+    # 2) la toma se lee UNA vez: otra área de la misma toma sale de la copia (sin volver a la NASA)
+    class SinRed:
+        def __init__(self, *a):
+            raise AssertionError("no debía volver a leer la toma")
+    monkeypatch.setattr(emit, "_Remoto", SinRed)
+    emit._ram.clear()                                        # ni siquiera en memoria: sale del disco
+    r2 = emit.minerales(-15.22, -75.40, -15.21, -75.39)     # cuarto inferior izquierdo: dolomita y hematita
+    assert r2["desde_copia"] is True and r2["mb_leidos"] == 0.0
+    assert {c["clave"]: c["pct"] for c in r2["clases"]["g2"]} == {"dolomita": 100.0}
+    assert {c["clave"]: c["pct"] for c in r2["clases"]["g1"]} == {"hematita": 50.0}
+
+    # 3) RECORTE AL POLÍGONO (concesión / petitorio): mitad izquierda; cifras solo dentro, fuera transparente
+    def caja(o, s_, e, n):
+        return {"type": "Polygon", "coordinates": [[[o, s_], [e, s_], [e, n], [o, n], [o, s_]]]}
+    zonas = [
+        {"unidad": "Fm. Arriba", "clase": "B", "geometria": caja(-75.40, -15.21, -75.38, -15.20)},   # mitad de arriba
+        {"unidad": "Fm. Abajo", "clase": "C", "geometria": caja(-75.40, -15.215, -75.39, -15.21)},
+        {"unidad": "Fm. Abajo", "clase": "A", "geometria": caja(-75.40, -15.22, -75.39, -15.215)},
+        {"unidad": "Fm. Fuera", "clase": "A", "geometria": caja(-75.39, -15.22, -75.38, -15.21)},     # fuera del polígono
+    ]
+    r3 = emit.minerales(-15.22, -75.40, -15.20, -75.38, poligono=caja(-75.40, -15.22, -75.39, -15.20), zonas=zonas)
+    assert r3["area"] == "poligono" and r3["cubre_pct"] == 100.0
+    assert abs(r3["ha_area"] - 200 * r3["pixel_ha"]) < 0.5
+    assert {c["clave"]: c["pct"] for c in r3["clases"]["g2"]} == {"dolomita": 100.0}     # sin la calcita de la derecha
+    assert {c["clave"]: c["pct"] for c in r3["clases"]["g1"]} == {"hematita": 25.0}
+    from PIL import Image
+    png = Image.open(io.BytesIO(base64.b64decode(r3["capas"]["g2"].split(",", 1)[1])))
+    alfa = np.asarray(png)[..., 3]
+    assert (alfa[:, :10] > 0).all() and (alfa[:, 10:] == 0).all()
+    # 4) MINERALES POR UNIDAD: las zonas de la misma unidad se juntan (mejor clase); lo de fuera no aparece
+    uds = {u["unidad"]: u for u in r3["unidades"]}
+    assert set(uds) == {"Fm. Arriba", "Fm. Abajo"}
+    assert uds["Fm. Abajo"]["clase"] == "A" and uds["Fm. Arriba"]["clase"] == "B"
+    assert {c["clave"]: c["pct"] for c in uds["Fm. Abajo"]["g1"]} == {"hematita": 50.0}
+    assert uds["Fm. Arriba"]["g1"] == [] and uds["Fm. Arriba"]["g1_sin_deteccion_pct"] == 100.0
+    assert abs(uds["Fm. Arriba"]["ha"] - 100 * r3["pixel_ha"]) < 0.5

@@ -15,8 +15,9 @@ import { gms, puntoYPoligono, utm, type Celda } from "./geo";
 import { costoPlanta, leerCostos, tipoMaterial, usd } from "./costos";
 import { etiquetaPet, type ResultadoC100 } from "./cuadriculas100";
 import { guardarArchivo, pantallaEncendida, recordarInforme, tomarInforme } from "./guardar";
+import { enfoqueEmit, nombreCorto, type ClaseEmit, type MineralesEmit } from "./EmitCelda";
 
-type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "protegidas" | "concesiones" | "libres"
+type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "emit_g2" | "emit_g1" | "protegidas" | "concesiones" | "libres"
   | "geologia_completa" | "geologia_desc" | "topografia" | "vista3d" | "carta_nacional" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "petitorio" | "petitorio_vertices" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "figuras" | "analisis" | "geologia"
   | "introduccion" | "metodos" | "referencias" | "coordenadas" | "social";
 /** páginas de texto del informe (pie «Página N de T» y título de capítulo); las demás son LÁMINAS con cajetín */
@@ -31,7 +32,7 @@ const CAPITULOS: { titulo: string; subs: { titulo?: string; tipos: Tipo[] }[] }[
   { titulo: "Materiales y métodos", subs: [{ tipos: ["metodos"] }] },
   { titulo: "Resultados", subs: [
     { titulo: "Geología y relieve", tipos: ["geologia_completa", "geologia_desc", "topografia", "vista3d"] },
-    { titulo: "Teledetección Sentinel-2", tipos: ["natural", "swir", "ndvi", "bsi", "ferruginosas", "arcillas"] },
+    { titulo: "Teledetección Sentinel-2", tipos: ["natural", "swir", "ndvi", "bsi", "ferruginosas", "arcillas", "emit_g2", "emit_g1"] },
     { titulo: "Condición legal y social del área", tipos: ["protegidas", "concesiones", "libres", "social"] },
     { titulo: "Áreas prioritarias y petitorio", tipos: ["geologia_libre", "prioridad", "prioridad_ndvi", "petitorio", "petitorio_vertices"] }] },
   { titulo: "Antecedentes bibliográficos", subs: [{ tipos: ["antecedentes", "unidades", "lugares", "estratigrafia", "figuras"] }] },
@@ -53,6 +54,7 @@ const TITULO_LAMINA: Partial<Record<Tipo, string>> = {
   vista3d: "Vista 3D de la concesión", natural: "Imagen en color natural Sentinel-2 (4-3-2)",
   swir: "Imagen geológica Sentinel-2 (12-11-2)", ndvi: "Índice de vegetación (NDVI)", bsi: "Índice de suelo desnudo (BSI)",
   ferruginosas: "Anomalías ferruginosas", arcillas: "Arcillas, micas y sulfatos (B11/B12)",
+  emit_g2: "Minerales EMIT (NASA): carbonatos, arcillas y sulfatos", emit_g1: "Minerales EMIT (NASA): óxidos de hierro y ferromagnesianos",
   protegidas: "Áreas protegidas y restringidas", concesiones: "Concesiones mineras", libres: "Zonas libres y aptas para cantera",
   geologia_libre: "Geología elegida en zonas libres", prioridad: "Prioridad libre", prioridad_ndvi: "Prioridad geología + NDVI",
   petitorio: "Cuadrículas de 100 ha y petitorio", lugares: "Lugares citados en los boletines",
@@ -99,6 +101,8 @@ interface Props {
   analisis3d?: (codigo: string) => Promise<{ s2?: ResultadoSentinel | null } | undefined>;
   geologia3d?: GeologiaConcesion;
   fabrica: [number, number];
+  /** mapa de minerales EMIT (NASA) ya leído en la hoja de resultados (27/12/2026): láminas «emit_g2» / «emit_g1» */
+  emit?: MineralesEmit | null;
   onCerrar: () => void;
 }
 
@@ -119,6 +123,8 @@ const NOMBRES: Record<Tipo, string> = {
   swir: "Imagen geológica · Sentinel-2 (12-11-2): bandas y motivo",
   ndvi: "NDVI · vegetación", bsi: "BSI · suelo y roca desnuda",
   ferruginosas: "Anomalías ferruginosas (férrico + ferroso) al 100 %", arcillas: "Arcillas, micas y sulfatos (B11/B12) al 100 %",
+  emit_g2: "Minerales EMIT (NASA, 60 m): carbonatos, arcillas y sulfatos, con % por unidad",
+  emit_g1: "Minerales EMIT (NASA, 60 m): óxidos de hierro y ferromagnesianos, con % por unidad",
   protegidas: "Áreas protegidas y restringidas", concesiones: "Concesiones mineras (catastro de INGEMMET)",
   libres: "Zonas libres para petitorio y aptas para cantera",
   social: "Condición social: comunidades campesinas y nativas, pueblos indígenas y conflictos", geologia_completa: "Mapa geológico de la cuadrícula",
@@ -139,7 +145,7 @@ const NOMBRES: Record<Tipo, string> = {
   geologia: "Geología de interés (zonas A/B/C)",
 };
 
-export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, concesion, res, s2, materia, materiaId, prioridadLibre, prioridadNdvi, geologiaLibre, petitorio100, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, onCerrar }: Props) {
+export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, concesion, res, s2, materia, materiaId, prioridadLibre, prioridadNdvi, geologiaLibre, petitorio100, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, emit, onCerrar }: Props) {
   const porUnidad = !!ambitoUnidades?.length;
   const listaUds = (ambitoUnidades ?? []).map((u) => u.replace(/^Grupo [^-]+ - /, "")).join(", ");
   const [autor, setAutor] = useState(() => { try { return localStorage.getItem(CLAVE_AUTOR) ?? ""; } catch { return ""; } });
@@ -186,6 +192,8 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
     coordenadas: objetosCoord.length ? null : "elige una concesión o arma un petitorio (cuadrículas de 100 ha)",
     geologia: res.afloramientos.length ? null : "sin zonas favorables en esta cuadrícula",
     arcillas: s2?.capas?.arcillas && bbox ? null : "necesita el análisis Sentinel-2",
+    emit_g2: emit ? null : "abre «EMIT · NASA» en la hoja de resultados y toca «Ver minerales en el mapa»",
+    emit_g1: emit ? null : "abre «EMIT · NASA» en la hoja de resultados y toca «Ver minerales en el mapa»",
     libres: res.libres ? null : "necesita las áreas libres (INGEMMET)",
     prioridad: prioridadLibre ? null : "necesita zonas A/B y las áreas libres (INGEMMET)",
     geologia_libre: geologiaLibre ? null : "elige unidades y espera las áreas libres (INGEMMET)",
@@ -296,7 +304,10 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
       unidades: (unidadesPrio ?? []).map((u) => ({ nombre: u.nombre })),
       extra: { filtros, km_fabrica: kmFab, fuente_s2: (s2?.fuente ?? "").replace(/ \(.*\)$/, ""), sin_satelite: !s2?.disponible,
         carta: escalas.size > 1 ? "1:50 000 y 1:100 000" : res.escala_usada === "100K" ? "1:100 000" : "1:50 000",
-        unidades_elegidas: (unidadesPrio ?? []).map((u) => u.nombre) } };
+        unidades_elegidas: (unidadesPrio ?? []).map((u) => u.nombre),
+        // EMIT (NASA) en métodos y referencias, solo si sus láminas van en el informe
+        emit: emit && (elegidas.has("emit_g2") || elegidas.has("emit_g1"))
+          ? { fecha: emit.fecha_utc.slice(0, 10).split("-").reverse().join("/"), nubes: emit.nubes_escena, area: emit.area } : null } };
   }
 
   // la MISMA ruta para la lámina «ruta» y el costo de la página «analisis» (sin ruta trazada se calcula una sola vez)
@@ -331,6 +342,41 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
             ["Filtro de la Prioridad libre", `Pasan las clases bajo ${P(c4.arcilla)}`],
             ["Presentación", `Sobre la imagen real 4-3-2, opacidad ${Math.round(op * 100)} %`], ["Excluido", "Vegetación, nubes y agua (no se mide)"]],
           fuente: "Sentinel-2 L2A (ESA Copernicus) · INGEMMET" };
+      }
+      case "emit_g2":
+      case "emit_g1": {
+        // MINERALES EMIT (NASA, 27/12/2026): la capa del grupo sobre la imagen real; leyenda con % y ha; % por unidad
+        const m = emit!;
+        const g = t === "emit_g2" ? "g2" : "g1";
+        const foco = enfoqueEmit(materiaId ?? "arena_silicea");
+        const nf = (v: number, d = 1) => v.toLocaleString("es-PE", { maximumFractionDigits: d });
+        const cls = ((m.clases[g] as ClaseEmit[] | undefined) ?? []).filter((c) => c.pct >= 0.1 && c.clave !== "vegetacion").slice(0, 10);
+        const sin = (m.clases[`${g}_sin_deteccion_pct`] as number | undefined) ?? 0;
+        const veg = ((m.clases.g2 as ClaseEmit[] | undefined) ?? []).find((c) => c.clave === "vegetacion");
+        const marca = (c: ClaseEmit) => (foco.buscar.includes(c.clave) ? " · de interés" : foco.ensucia.includes(c.clave) ? " · ensucia" : "");
+        const filasU = m.unidades.slice(0, 4).map((u) => {
+          const ms = u[g].filter((c) => c.clave !== "vegetacion" && c.clave !== "otros").slice(0, 3);
+          return [`${u.unidad.replace(/^Grupo [^-]+ - /, "")} (${u.clase}, ${nf(u.ha, 0)} ha)`,
+            ms.length ? ms.map((c) => `${nombreCorto(c.nombre)} ${nf(c.pct)} %`).join(" · ") : "sin detección", "lista"];
+        });
+        const op = Number(localStorage.getItem("prospector-rmi:emit-opacidad")) || 0.85;
+        return { ...base,
+          titulo: g === "g2" ? "Minerales EMIT (NASA): carbonatos, arcillas y sulfatos" : "Minerales EMIT (NASA): óxidos de hierro y ferromagnesianos",
+          capas: [...(s2?.capas?.natural && bbox ? [capa(s2.capas.natural, 1)] : []),
+            { png: m.capas[g], crs: "4326", bbox: [m.bbox[1], m.bbox[0], m.bbox[3], m.bbox[2]], opacidad: op }],
+          leyenda: cls.length ? cls.map((c) => ({ color: c.color, texto: `${nombreCorto(c.nombre)} · ${nf(c.pct, 2)} % · ${nf(c.ha, 0)} ha${marca(c)}` }))
+            : [{ color: "#94a3b8", texto: "Sin minerales detectados en este grupo" }],
+          datos: [...datosBase.slice(0, 2),
+            ["Toma EMIT", `${m.fecha_utc.slice(0, 10).split("-").reverse().join("/")} ${m.fecha_utc.slice(11, 16)} UTC · nubes de la escena ${m.nubes_escena ?? "—"} %`],
+            ["Sensor · píxel", "EMIT L2B MIN v002 (Estación Espacial Internacional) · 60 m"],
+            ["Grupo espectral", g === "g2" ? "≈ 2 µm: carbonatos, arcillas, micas y sulfatos" : "≈ 1 µm: óxidos de hierro (Fe³⁺) y Fe²⁺ (piroxeno, anfíbol, clorita)"],
+            m.area === "poligono" ? ["Área (solo la concesión)", `${nf(m.ha_area, 0)} ha · ${nf(m.cubre_pct, 0)} % con dato`]
+              : ["Área con dato", `${nf(m.cubre_pct, 0)} % de la cuadrícula`],
+            ["Sin detección", `${nf(sin)} % del área con dato`],
+            ...(g === "g2" && veg ? [["Pasto seco (no se pinta)", `${nf(veg.pct)} %`]] : []),
+            ["Lo que se mira", foco.texto],
+            ...filasU],
+          fuente: "NASA EMIT L2B MIN v002 (LP DAAC, Tetracorder)" + (s2?.capas?.natural ? " · Sentinel-2 L2A (ESA)" : "") + " · INGEMMET" };
       }
       case "natural": {
         const im = s2?.imagen;
@@ -644,7 +690,9 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
                   texto: t === "coordenadas" ? `Ficha de coordenadas · ${ob?.nombre ?? ""}` : TITULO_TEXTO[t] ?? NOMBRES[t] });
               }
             }
-            if (ents.length) subs.push({ titulo: sb.titulo, ents });
+            // con EMIT el subcapítulo de teledetección lo dice en el título
+            const conEmit = ents.some((e) => e.t.startsWith("emit")), conS2 = ents.some((e) => !e.t.startsWith("emit"));
+            if (ents.length) subs.push({ titulo: !conEmit ? sb.titulo : conS2 ? "Teledetección: Sentinel-2 y EMIT (NASA)" : "Teledetección: minerales EMIT (NASA)", ents });
           }
           if (subs.length) caps.push({ titulo: cap.titulo, subs });
         }

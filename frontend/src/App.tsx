@@ -23,7 +23,7 @@ import PanelPetitorio, { usePetitorio, type Expediente } from "./Petitorio";
 import { cuadriculas100, etiquetaPet, petitorioPropio, type ResultadoC100 } from "./cuadriculas100";
 import Ranking, { type CeldaCalor } from "./Ranking";
 import RankingMateria, { MATERIAS_CON_RANKING, MateriaCelda } from "./RankingMateria";
-import EmitCelda, { type CapaEmit } from "./EmitCelda";
+import EmitCelda, { type CapaEmit, type MineralesEmit } from "./EmitCelda";
 import Biblioteca from "./Biblioteca";
 import Supermaduras, { SupermadurasCelda } from "./Supermaduras";
 import BoletinesCelda, { type PuntoBoletin } from "./BoletinesCelda";
@@ -474,6 +474,8 @@ export default function App() {
   const [verBiblio, setVerBiblio] = useState(false);
   const [verResp, setVerResp] = useState(false);   // copia de seguridad (26/12/2026)
   const [capaEmit, setCapaEmit] = useState<CapaEmit | null>(null);   // EMIT: minerales por píxel (27/12/2026)
+  // último mapa de minerales EMIT de la cuadrícula / concesión (para las láminas del informe)
+  const [emitRes, setEmitRes] = useState<{ codigo: string; m: MineralesEmit } | null>(null);
   // CONCESIÓN ELEGIDA (03/12/2026): UNA; su borde en el mapa y, si se marca al generar, en las láminas / informe PDF
   const [concesion, setConcesion] = useState<ConcesionElegida | null>(concesionGuardada);
   const [verConc, setVerConc] = useState(false);
@@ -3215,6 +3217,7 @@ export default function App() {
           concesion3d={concesion && (celdaArea.escala === "CONC" || tocaCelda(concesion, celdaArea.codigo)) ? concesion : null}
           analisis3d={obtenerAnalisis} geologia3d={geoConcVigente?.estado === "ok" ? geoConcVigente.datos : undefined} res={res} s2={s2Laminas} materia={materiaSel.nombre} materiaId={materiaSel.id}
           ambitoUnidades={indicesPorUnidad && capasUnidad ? [...unidadesPrio] : null} fabrica={fabrica} opacidades={opac}
+          emit={emitRes?.codigo === celdaArea.codigo ? emitRes.m : null}
           mejorZona={(() => {
             if (!prioLibre) return null;
             const m = res.afloramientos.filter((a) => a.clase !== "C").map((a) => ({ unidad: a.unidad, ha: prioLibre.porZona[a.id]?.haLibre ?? 0 }))
@@ -4203,7 +4206,11 @@ export default function App() {
             )}
             {celdaArea && (
               <EmitCelda sur={celdaArea.sur} oeste={celdaArea.oeste} norte={celdaArea.norte} este={celdaArea.este}
-                materia={materiaSel?.id ?? "arena_silicea"} onCapa={setCapaEmit} />
+                materia={materiaSel?.id ?? "arena_silicea"} onCapa={setCapaEmit}
+                poligono={celdaArea.escala === "CONC" ? celdaArea.poligono : null}
+                zonas={res && !res.soloSatelite ? res.afloramientos : undefined}
+                inicial={emitRes?.codigo === celdaArea.codigo ? emitRes.m : null}
+                onResultado={(m) => setEmitRes(m ? { codigo: celdaArea.codigo, m } : null)} />
             )}
             {celdaArea && esSilice && (
               <SupermadurasCelda codigo={celdaArea.base ?? celdaArea.codigo}

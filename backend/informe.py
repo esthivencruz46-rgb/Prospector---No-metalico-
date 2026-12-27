@@ -420,6 +420,9 @@ def metodos(p: dict) -> bytes:
     fuentes = [["Geología", "INGEMMET · GEOCATMIN (geología integrada)", _carta_txt(p), f"consulta {hoy}"]]
     if not sin_sat:
         fuentes.append(["Imagen satelital", f"Sentinel-2 L2A · {ex.get('fuente_s2') or 'ESA Copernicus'}", "10–20 m", im.get("fecha") or "—"])
+    em = ex.get("emit") or {}
+    if em:
+        fuentes.append(["Minerales (espectrometría)", "NASA EMIT L2B MIN v002 (LP DAAC)", "60 m", em.get("fecha") or "—"])
     fuentes += [["Catastro minero", "INGEMMET · GEOCATMIN", "vectorial", f"en vivo, {hoy}"],
                 ["Áreas reservadas", "INGEMMET · SERNANP · SERFOR", "vectorial", f"en vivo, {hoy}"],
                 ["Cobertura del suelo", "Esri Land Cover / ESA WorldCover", "10 m", "último año"],
@@ -445,6 +448,20 @@ def metodos(p: dict) -> bytes:
                                  "BSI|: ((B11 + B4) − (B8 + B2)) / ((B11 + B4) + (B8 + B2)): suelo y roca desnuda (Rikimaru et al., 2002).",
                                  "Anomalía ferruginosa|: rango(B4/B2 + B4/B3) + rango(B11/B8A): óxidos férricos y minerales ferrosos (van der Meer et al., 2014).",
                                  "Arcillas|: B11/B12: absorción a 2,2 µm de arcillas, micas y sulfatos."]})
+    if em:
+        secc.append({"titulo": "Minerales superficiales con EMIT (NASA)",
+                     "parrafos": [f"Se usó el producto EMIT L2B «Estimated Mineral Identification» de la toma del {em.get('fecha') or '—'} "
+                                  f"({em.get('nubes', '—')} % de nubes en la escena): espectrómetro de 285 bandas (0,38–2,5 µm) en la "
+                                  "Estación Espacial Internacional que identifica, por píxel de 60 m, el mineral dominante en superficie "
+                                  "comparando su espectro con una biblioteca de 312 referencias (Tetracorder; Clark et al., 2003). Da dos "
+                                  "resultados independientes: grupo 1 (≈ 1 µm: óxidos de hierro y Fe²⁺) y grupo 2 (≈ 2 µm: carbonatos, "
+                                  "arcillas, micas y sulfatos). "
+                                  + ("Las cifras se calcularon solo dentro del polígono de la concesión, pesando cada píxel por la parte "
+                                     "que cae dentro, y por unidad geológica. " if em.get("area") == "poligono"
+                                     else "Las cifras se calcularon por unidad geológica dentro del área. ")
+                                  + "La NASA valida diez minerales (calcita, dolomita, clorita, vermiculita, goethita, hematita, yeso, "
+                                    "caolinita, illita/moscovita y montmorillonita); el cuarzo no tiene absorciones en ese rango y la "
+                                    "vegetación y las nubes tapan la señal."]})
     secc.append({"titulo": "Condición legal y uso del suelo", "nueva_columna": True,
                  "parrafos": ["El catastro minero (titulados, en trámite, extinguidos) y las áreas reservadas se consultan en vivo en "
                               "GEOCATMIN. Las áreas prohibidas (ANP de uso indirecto, zonas arqueológicas, defensa…) se excluyen; las "
@@ -572,6 +589,16 @@ def referencias(p: dict) -> bytes:
         "van der Meer, F. D., van der Werff, H. M. A. y van Ruitenbeek, F. J. A. (2014). Potential of ESA's Sentinel-2 for geological "
         "applications. Remote Sensing of Environment, 148, 124–133.",
     ]
+    em = (p.get("extra") or {}).get("emit") or {}
+    if em:
+        datos = sorted(datos + [
+            "Green, R. O. et al. (2023). EMIT L2B Estimated Mineral Identification and Band Depth and Uncertainty 60 m V002"
+            + (f", toma del {em['fecha']}" if em.get("fecha") else "")
+            + ". NASA EOSDIS Land Processes DAAC. https://doi.org/10.5067/EMIT/EMITL2BMIN.002"])
+        metodos_ = sorted(metodos_ + [
+            "Clark, R. N., Swayze, G. A., Livo, K. E., Kokaly, R. F., Sutley, S. J., Dalton, J. B., McDougal, R. R. y Gent, C. A. "
+            "(2003). Imaging spectroscopy: Earth and planetary remote sensing with the USGS Tetracorder and expert systems. "
+            "Journal of Geophysical Research, 108(E12), 5131."])
     norma = ["Decreto Supremo N.º 014-92-EM (1992). Texto Único Ordenado de la Ley General de Minería. Lima: Ministerio de Energía y Minas.",
              "Decreto Supremo N.º 020-2020-EM (2020). Reglamento de Procedimientos Mineros. Lima: Ministerio de Energía y Minas."]
     docs = [_ref_doc(k) for k in _docs_citados(p)]

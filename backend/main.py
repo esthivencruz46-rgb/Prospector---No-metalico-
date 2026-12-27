@@ -415,22 +415,47 @@ def emit_cobertura(sur: float, oeste: float, norte: float, este: float):
         raise HTTPException(424, f"El catálogo de la NASA (CMR) no respondió: {type(e).__name__}") from e
 
 
-@app.get("/emit/minerales")
-def emit_minerales(sur: float, oeste: float, norte: float, este: float, titulo: str | None = None):
-    """Mapa de minerales EMIT por píxel (60 m) del recuadro: hierro/ferromagnesianos (grupo 1) y carbonatos/arcillas
-    (grupo 2), leído POR PARTES de la nube de la NASA con el token de Earthdata del usuario (EARTHDATA_TOKEN).
-    Nunca 502/503/504 (la app los reintenta): 424 = sin cuenta o la NASA no respondió; 422 = datos inválidos."""
+def _emit_minerales(sur: float, oeste: float, norte: float, este: float, titulo: str | None = None,
+                    poligono: dict | None = None, zonas: list[dict] | None = None):
     if not (-19 <= sur < norte <= 1 and -82 <= oeste < este <= -68) or (norte - sur) * (este - oeste) > 0.1:
         raise HTTPException(422, "Recuadro fuera del Perú o mayor que una hoja 1:50 000")
     import emit
     try:
-        return emit.minerales(sur, oeste, norte, este, titulo)
+        return emit.minerales(sur, oeste, norte, este, titulo, poligono=poligono, zonas=zonas)
     except emit.SinCuenta as e:
         raise HTTPException(424, str(e)) from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     except Exception as e:  # noqa: BLE001
         raise HTTPException(424, f"La NASA no respondió al leer la toma EMIT: {type(e).__name__}: {str(e)[:120]}") from e
+
+
+@app.get("/emit/minerales")
+def emit_minerales(sur: float, oeste: float, norte: float, este: float, titulo: str | None = None):
+    """Mapa de minerales EMIT por píxel (60 m) del recuadro: hierro/ferromagnesianos (grupo 1) y carbonatos/arcillas
+    (grupo 2), leído POR PARTES de la nube de la NASA con el token de Earthdata del usuario (EARTHDATA_TOKEN).
+    Nunca 502/503/504 (la app los reintenta): 424 = sin cuenta o la NASA no respondió; 422 = datos inválidos."""
+    return _emit_minerales(sur, oeste, norte, este, titulo)
+
+
+class PeticionEmit(BaseModel):
+    sur: float
+    oeste: float
+    norte: float
+    este: float
+    titulo: str | None = None
+    poligono: dict | None = None      # GeoJSON de la concesión / petitorio: cifras solo dentro (27/12/2026)
+    zonas: list[dict] = []            # [{unidad, clase, geometria}]: minerales por unidad geológica
+
+
+@app.post("/emit/minerales")
+def emit_minerales_post(p: PeticionEmit):
+    """Como GET /emit/minerales, recortado al polígono (concesión de cualquier estado, petitorio, UTM) y con el % de
+    cada mineral dentro de cada unidad geológica de las zonas."""
+    if len(p.zonas) > 600:
+        raise HTTPException(422, "Demasiadas zonas (máximo 600)")
+    zonas = [{"unidad": z.get("unidad"), "clase": z.get("clase"), "geometria": z.get("geometria")} for z in p.zonas]
+    return _emit_minerales(p.sur, p.oeste, p.norte, p.este, p.titulo, poligono=p.poligono, zonas=zonas)
 
 
 @app.get("/ranking/materia/{material}")

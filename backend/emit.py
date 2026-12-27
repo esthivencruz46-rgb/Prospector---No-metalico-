@@ -18,7 +18,12 @@ menos confianza.
    ortorrectificación (GLT) y los dos mapas comprimidos de minerales, ~6–8 MB— y se arma la imagen del recuadro en la
    grilla lat/lon de la NASA (~0,00054° ≈ 60 m). Las latitudes/longitudes/elevación del archivo (~38 MB sin comprimir)
    no se leen. El número de cada píxel es el `index` de `mineral_metadata` (verificado: 213 de 213 ids coinciden con
-   su grupo). Resultado en caché (memoria + backend/cache_emit/, gitignore): una toma no cambia.
+   su grupo). La toma se lee ENTERA una sola vez (los mapas vienen en un solo bloque comprimido: cuesta lo mismo que
+   la cuadrícula) y se guarda (memoria: 2; backend/cache_emit/tomas/, gitignore: 30): cuadrículas y concesiones
+   vecinas de la misma toma salen al instante.
+3. Con `poligono` (concesión de cualquier estado, petitorio, concesión por UTM) las cifras son SOLO de adentro (cada
+   píxel pesa por la parte que cae dentro) y la imagen queda transparente fuera; con `zonas`, % de cada mineral
+   dentro de cada UNIDAD geológica.
 """
 from __future__ import annotations
 
@@ -29,6 +34,7 @@ import os
 import re
 import threading
 import time
+from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -43,7 +49,7 @@ _cerrojo_lectura = threading.Lock()        # h5py con archivos de Python: una le
 DURA = 24 * 3600
 CACHE_DIR = Path(__file__).resolve().parent / "cache_emit"
 MIN_CUBRE = 80                             # % del recuadro que debe cubrir la toma elegida sola
-VERSION_CAPAS = 2                          # subir si cambian colores o clases (invalida la caché de disco)
+VERSION_CAPAS = 3                          # subir si cambian colores o clases (invalida la caché de disco)
 
 
 class SinCuenta(Exception):
@@ -325,7 +331,21 @@ def _png(rgba: np.ndarray) -> str:
     return "data:image/png;base64," + base64.b64encode(b.getvalue()).decode()
 
 
-def _leer(url: str, sur: float, oeste: float, norte: float, este: float) -> dict:
+# ------------------------------------------------------------------ una toma completa, UNA sola vez (27/12/2026)
+# Los mapas de minerales y la GLT vienen en UN bloque comprimido cada uno: leer la cuadrícula o la toma entera cuesta
+# lo mismo (~8 MB). Por eso se lee la toma COMPLETA (~75 km de franja) y se guarda: las cuadrículas y concesiones
+# vecinas que caen en la misma toma salen al instante (memoria: las 2 últimas; disco: las 30 últimas, .npz).
+TOMAS_RAM = 2
+MAX_TOMAS_DISCO = 30
+_ram: OrderedDict = OrderedDict()
+_resultados: OrderedDict = OrderedDict()   # pedidos ya calculados (recuadro + polígono + zonas)
+
+
+def _archivo_toma(titulo: str) -> Path:
+    return CACHE_DIR / "tomas" / (re.sub(r"[^A-Za-z0-9_.-]", "_", titulo) + ".npz")
+
+
+def _leer_toma(url: str) -> dict:
     import h5py
     f = _Remoto(url, _token())
     try:
@@ -334,110 +354,258 @@ def _leer(url: str, sur: float, oeste: float, norte: float, este: float) -> dict
             dec = [x.decode() if isinstance(x, bytes) else str(x) for x in md["name"][:]]
             meta = {int(i): (n, int(g)) for i, n, g in zip(md["index"][:], dec, md["group"][:])}
             gt = [float(v) for v in h.attrs["geotransform"]]
-            ny, nx = h["location/glt_x"].shape
-            x0 = max(0, int(np.floor((oeste - gt[0]) / gt[1])))
-            x1 = min(nx, int(np.ceil((este - gt[0]) / gt[1])))
-            y0 = max(0, int(np.floor((norte - gt[3]) / gt[5])))
-            y1 = min(ny, int(np.ceil((sur - gt[3]) / gt[5])))
-            if x1 <= x0 or y1 <= y0:
-                raise ValueError("la toma no cubre la cuadrícula")
-            gx = h["location/glt_x"][y0:y1, x0:x1]
-            gy = h["location/glt_y"][y0:y1, x0:x1]
-            ok = (gx > 0) & (gy > 0)
-            ids, bds = {}, {}
+            gx = h["location/glt_x"][:]
+            gy = h["location/glt_y"][:]
+            ids = {}
             for g in (1, 2):
-                a = h[f"group_{g}_mineral_id"][:]
+                a = h[f"group_{g}_mineral_id"][:].astype(np.int32)
                 bd = h[f"group_{g}_band_depth"][:]
-                v = np.zeros(gx.shape, np.int32)
-                d = np.zeros(gx.shape, np.float32)
-                v[ok] = a[gy[ok] - 1, gx[ok] - 1]
-                d[ok] = bd[gy[ok] - 1, gx[ok] - 1]
-                v[(d < 0) | ~np.isfinite(d)] = 0
-                ids[g], bds[g] = v, d
+                a[(bd < 0) | ~np.isfinite(bd) | (a < 0)] = 0
+                ids[g] = a.astype(np.int16)
             fecha = h.attrs.get("time_coverage_start")
     finally:
         f.close()
+    return {"meta": meta, "gt": gt, "ids": ids,
+            "gx": np.clip(gx, -1, 32767).astype(np.int16), "gy": np.clip(gy, -1, 32767).astype(np.int16),
+            "fecha": fecha.decode() if isinstance(fecha, bytes) else str(fecha or ""), "mb": round(f.leidos / 1e6, 1)}
+
+
+def _guardar_toma(titulo: str, t: dict) -> None:
+    p = _archivo_toma(titulo)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    info = json.dumps({"meta": {str(k): v for k, v in t["meta"].items()}, "gt": t["gt"], "fecha": t["fecha"]})
+    tmp = p.parent / (p.name + ".tmp")
+    with open(tmp, "wb") as fh:
+        np.savez_compressed(fh, gx=t["gx"], gy=t["gy"], g1=t["ids"][1], g2=t["ids"][2],
+                            info=np.frombuffer(info.encode("utf-8"), np.uint8))
+    os.replace(tmp, p)
+    viejas = sorted(p.parent.glob("*.npz"), key=lambda x: x.stat().st_mtime)
+    for x in viejas[:-MAX_TOMAS_DISCO]:
+        x.unlink(missing_ok=True)
+    for x in CACHE_DIR.glob("*.json"):           # copias por cuadrícula del formato anterior (hasta el 27/12/2026)
+        x.unlink(missing_ok=True)
+
+
+def _de_disco(titulo: str) -> dict | None:
+    p = _archivo_toma(titulo)
+    if not p.exists():
+        return None
+    try:
+        with np.load(p, allow_pickle=False) as z:
+            info = json.loads(bytes(z["info"]).decode("utf-8"))
+            t = {"meta": {int(k): (v[0], int(v[1])) for k, v in info["meta"].items()}, "gt": info["gt"],
+                 "fecha": info["fecha"], "gx": z["gx"], "gy": z["gy"], "ids": {1: z["g1"], 2: z["g2"]}, "mb": 0.0}
+        os.utime(p)                       # la más usada queda al final al limpiar
+        return t
+    except Exception:  # noqa: BLE001  (archivo cortado: se vuelve a leer de la NASA)
+        return None
+
+
+def _toma(toma: dict) -> tuple[dict, bool]:
+    """(datos de la toma completa, ¿salió de la copia del servidor?)."""
+    tit = toma["titulo"]
+    with _cerrojo:
+        if tit in _ram:
+            _ram.move_to_end(tit)
+            return _ram[tit], True
+    with _cerrojo_lectura:                # h5py con archivos de Python: una lectura a la vez
+        with _cerrojo:
+            if tit in _ram:
+                return _ram[tit], True
+        t = _de_disco(tit)
+        copia = t is not None
+        if t is None:
+            t = _leer_toma(toma["nc"])
+            try:
+                _guardar_toma(tit, t)
+            except OSError:
+                pass
+        with _cerrojo:
+            _ram[tit] = t
+            while len(_ram) > TOMAS_RAM:
+                _ram.popitem(last=False)
+    return t, copia
+
+
+def _ventana(t: dict, sur: float, oeste: float, norte: float, este: float):
+    """Recorte del recuadro en la grilla lat/lon de la NASA: (hay dato, ids por grupo, caja exacta, (x0, y0))."""
+    gt = t["gt"]
+    ny, nx = t["gx"].shape
+    def col(v, a, b):                     # redondeo previo: 9,9999999 / 10,0000001 son el borde 10, no 9 u 11
+        return round((v - a) / b, 6)
+    x0 = max(0, int(np.floor(col(oeste, gt[0], gt[1]))))
+    x1 = min(nx, int(np.ceil(col(este, gt[0], gt[1]))))
+    y0 = max(0, int(np.floor(col(norte, gt[3], gt[5]))))
+    y1 = min(ny, int(np.ceil(col(sur, gt[3], gt[5]))))
+    if x1 <= x0 or y1 <= y0:
+        raise ValueError("la toma no cubre esta área")
+    gx = t["gx"][y0:y1, x0:x1].astype(np.int32)
+    gy = t["gy"][y0:y1, x0:x1].astype(np.int32)
+    ok = (gx > 0) & (gy > 0)
+    ids = {}
+    for g in (1, 2):
+        a = t["ids"][g]
+        okg = ok & (gy <= a.shape[0]) & (gx <= a.shape[1])
+        v = np.zeros(gx.shape, np.int32)
+        v[okg] = a[gy[okg] - 1, gx[okg] - 1]
+        ids[g] = v
     caja = {"oeste": gt[0] + x0 * gt[1], "este": gt[0] + x1 * gt[1], "norte": gt[3] + y0 * gt[5], "sur": gt[3] + y1 * gt[5]}
-    return {"meta": meta, "ok": ok, "ids": ids, "bd": bds, "caja": caja, "mb": round(f.leidos / 1e6, 1),
-            "fecha": fecha.decode() if isinstance(fecha, bytes) else str(fecha or "")}
+    return ok, ids, caja, (x0, y0)
 
 
-def minerales(sur: float, oeste: float, norte: float, este: float, titulo: str | None = None) -> dict:
-    """Mapa de minerales EMIT del recuadro (una cuadrícula 1:25 000): dos capas (grupo 1 hierro/ferromagnesianos y
-    grupo 2 carbonatos/arcillas/sulfatos) como PNG en la grilla lat/lon de la NASA + % de cada clase y los espectros
-    más frecuentes. Sin `titulo`, la toma más despejada que cubre ≥ 80 % del recuadro."""
+# ------------------------------------------------------------------ polígonos → fracción de cada píxel de 60 m
+def _geometria(g):
+    """GeoJSON (Polygon, MultiPolygon, Feature, GeometryCollection) → shapely válida, o None."""
+    from shapely.geometry import shape
+    try:
+        geo = shape(g.get("geometry") if g.get("type") == "Feature" else g)
+    except Exception:  # noqa: BLE001
+        return None
+    if geo.is_empty:
+        return None
+    return geo if geo.is_valid else geo.buffer(0)
+
+
+def _fraccion(geoms: list, gt: list, x0: int, y0: int, w: int, h: int, sub: int = 4) -> np.ndarray:
+    """Parte (0–1) de cada píxel dentro de los polígonos: se prueban `sub`×`sub` puntos por píxel (centros de
+    subpíxel, `shapely.contains_xy`), solo dentro del recuadro de cada polígono. Exacto en los bordes: en una
+    concesión de 100 ha (~280 píxeles) el borde pesa."""
+    import shapely
+    dentro = np.zeros((h * sub, w * sub), bool)
+    xs = gt[0] + (x0 + (np.arange(w * sub) + 0.5) / sub) * gt[1]
+    ys = gt[3] + (y0 + (np.arange(h * sub) + 0.5) / sub) * gt[5]
+    for g in geoms:
+        geo = _geometria(g) if isinstance(g, dict) else None
+        if geo is None:
+            continue
+        o, s_, e, n = geo.bounds
+        cols = np.nonzero((xs >= o) & (xs <= e))[0]
+        filas = np.nonzero((ys >= s_) & (ys <= n))[0]
+        if not len(cols) or not len(filas):
+            continue
+        c0, c1, f0, f1 = cols[0], cols[-1] + 1, filas[0], filas[-1] + 1
+        X, Y = np.meshgrid(xs[c0:c1], ys[f0:f1])
+        shapely.prepare(geo)
+        dentro[f0:f1, c0:c1] |= shapely.contains_xy(geo, X, Y)
+    return dentro.reshape(h, sub, w, sub).mean(axis=(1, 3)).astype(np.float32)
+
+
+def _cuenta(cl: np.ndarray, peso: np.ndarray, px_ha: float) -> tuple[list[dict], float]:
+    """% y ha de cada clase con el peso de cada píxel (parte dentro del área × hay dato)."""
+    tot = float(peso.sum()) or 1e-9
+    c = np.bincount(cl.ravel(), weights=peso.ravel(), minlength=len(CLASES) + 1)
+    clases = sorted(
+        [{"clave": CLASES[k - 1][0], "nombre": CLASES[k - 1][1], "color": "#%02x%02x%02x" % CLASES[k - 1][2],
+          "pct": round(100 * float(c[k]) / tot, 2), "ha": round(float(c[k]) * px_ha, 1)}
+         for k in range(1, len(CLASES) + 1) if c[k] > 1e-6],
+        key=lambda x: (x["clave"] in ("vegetacion", "otros"), -x["pct"]))
+    return clases, round(100 * float(c[0]) / tot, 1)
+
+
+def _clave_pedido(*partes) -> str:
+    import hashlib
+    return hashlib.sha1(json.dumps(partes, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def minerales(sur: float, oeste: float, norte: float, este: float, titulo: str | None = None,
+              poligono: dict | None = None, zonas: list[dict] | None = None) -> dict:
+    """Mapa de minerales EMIT del área: dos capas (grupo 1 hierro/ferromagnesianos y grupo 2 carbonatos/arcillas/
+    sulfatos) como PNG en la grilla lat/lon de la NASA + % y ha de cada clase y los espectros más frecuentes.
+    - Sin `titulo`: la toma más despejada que cubre ≥ 80 % del recuadro.
+    - `poligono` (GeoJSON: concesión, petitorio…): cifras SOLO dentro y la imagen transparente fuera.
+    - `zonas` [{unidad, clase, geometria}]: % de cada clase dentro de cada UNIDAD geológica."""
     _token()
     cob = cobertura(sur, oeste, norte, este)
     tomas = cob.get("tomas") or []
     toma = next((t for t in tomas if t.get("titulo") == titulo), None) if titulo else cob.get("mejor")
     if titulo and not toma:
-        raise ValueError("esa toma no está entre las de esta cuadrícula")
+        raise ValueError("esa toma no está entre las de esta área")
     if not toma or not toma.get("nc"):
-        raise ValueError("no hay tomas EMIT sobre esta cuadrícula")
-    clave = f"v{VERSION_CAPAS}|{toma['titulo']}|" + "|".join(f"{v:.4f}" for v in (sur, oeste, norte, este))
-    archivo = CACHE_DIR / (re.sub(r"[^A-Za-z0-9_.-]", "_", clave) + ".json")
+        raise ValueError("no hay tomas EMIT sobre esta área")
+    zonas = [z for z in (zonas or []) if isinstance(z, dict) and z.get("geometria")]
+    clave = _clave_pedido(VERSION_CAPAS, toma["titulo"], [round(v, 5) for v in (sur, oeste, norte, este)], poligono,
+                          [(z.get("unidad"), z.get("clase"), z.get("geometria")) for z in zonas])
     with _cerrojo:
-        if clave in _cache:
-            return _cache[clave]
-    if archivo.exists():
-        try:
-            res = json.loads(archivo.read_text(encoding="utf-8"))
-            with _cerrojo:
-                _cache[clave] = res
-            return res
-        except ValueError:
-            pass
+        if clave in _resultados:
+            _resultados.move_to_end(clave)
+            return _resultados[clave]
     t0 = time.time()
-    with _cerrojo_lectura:
-        d = _leer(toma["nc"], sur, oeste, norte, este)
-    ok = d["ok"]
-    n_ok = int(ok.sum())
-    capas, clases, espectros = {}, {}, {}
+    t, copia = _toma(toma)
+    ok, ids, caja, (x0, y0) = _ventana(t, sur, oeste, norte, este)
+    h, w = ok.shape
+    gt = t["gt"]
+    lat_c = (sur + norte) / 2
+    px_ha = abs(gt[1]) * 111320 * np.cos(np.radians(lat_c)) * abs(gt[5]) * 110574 / 1e4
+    if poligono:
+        fa = _fraccion([poligono], gt, x0, y0, w, h)
+        if fa.sum() <= 0:
+            raise ValueError("el polígono no cae dentro de la toma")
+    else:
+        fa = np.ones((h, w), np.float32)
+    peso = fa * ok
+    visible = fa >= 0.5
+    capas, clases, espectros, cls = {}, {}, {}, {}
     for g in (1, 2):
-        v = d["ids"][g]
-        # tabla id → clase (0 = sin detección)
-        maxid = max(int(v.max()), max(d["meta"]) if d["meta"] else 0)
-        lut = np.zeros(maxid + 1, np.int16)
-        for i, (nombre, grupo) in d["meta"].items():
-            if i <= maxid:
+        v = ids[g]
+        maxid = max(int(v.max()), max(t["meta"]) if t["meta"] else 0)
+        lut = np.zeros(maxid + 1, np.int16)            # id del espectro → clase (0 = sin detección)
+        for i, (nombre, grupo) in t["meta"].items():
+            if 0 < i <= maxid:
                 lut[i] = _IDX[clase_de(nombre, grupo)]
-        lut[0] = 0
-        cl = lut[v]
+        cl = lut[np.clip(v, 0, maxid)]
+        cls[g] = cl
         rgba = np.zeros(v.shape + (4,), np.uint8)
         for k, (clave_c, _nom, color, _gr) in enumerate(CLASES, 1):
-            m = cl == k
+            m = (cl == k) & visible
             if m.any():
                 rgba[m, :3] = color
                 # la vegetación seca NO se pinta (cubría el satélite: 88 % de la puna en 24l3-SE); solo se cuenta
                 rgba[m, 3] = 0 if clave_c == "vegetacion" else 150 if clave_c == "otros" else 235
         capas[f"g{g}"] = _png(rgba)
-        tot = max(n_ok, 1)
-        cuenta = np.bincount(cl[ok].ravel(), minlength=len(CLASES) + 1)
-        clases[f"g{g}"] = sorted(
-            [{"clave": CLASES[k - 1][0], "nombre": CLASES[k - 1][1], "color": "#%02x%02x%02x" % CLASES[k - 1][2],
-              "pct": round(100 * int(cuenta[k]) / tot, 2), "ha": round(int(cuenta[k]) * 0.36, 1)}
-             for k in range(1, len(CLASES) + 1) if cuenta[k] > 0],
-            key=lambda c: (c["clave"] in ("vegetacion", "otros"), -c["pct"]))
-        sin = round(100 * int(cuenta[0]) / tot, 1)
-        ids, n = np.unique(v[ok & (v > 0)], return_counts=True)
-        espectros[f"g{g}"] = [{"nombre": d["meta"].get(int(i), ("?", 0))[0], "clase": CLASES[lut[int(i)] - 1][0] if lut[int(i)] else "",
-                               "pct": round(100 * int(c) / tot, 2)} for i, c in sorted(zip(ids, n), key=lambda x: -x[1])[:10]]
-        clases[f"g{g}_sin_deteccion_pct"] = sin
-    c = d["caja"]
+        clases[f"g{g}"], clases[f"g{g}_sin_deteccion_pct"] = _cuenta(cl, peso, px_ha)
+        tot = float(peso.sum()) or 1e-9
+        c_ids = np.bincount(v.ravel(), weights=peso.ravel())
+        top = [int(i) for i in np.argsort(-c_ids) if i > 0 and c_ids[i] > 1e-6][:10]
+        espectros[f"g{g}"] = [{"nombre": t["meta"].get(i, ("?", 0))[0], "clase": CLASES[lut[i] - 1][0] if lut[i] else "",
+                               "pct": round(100 * float(c_ids[i]) / tot, 2)} for i in top]
+    # minerales POR UNIDAD geológica (las zonas A/B/C de la misma unidad se juntan)
+    grupos: dict[str, dict] = {}
+    for z in zonas:
+        u = str(z.get("unidad") or "Sin nombre")
+        gr = grupos.setdefault(u, {"clase": str(z.get("clase") or "C"), "geoms": []})
+        gr["clase"] = min(gr["clase"], str(z.get("clase") or "C"))
+        gr["geoms"].append(z["geometria"])
+    unidades = []
+    for u, gr in grupos.items():
+        fu = _fraccion(gr["geoms"], gt, x0, y0, w, h) * fa
+        wu = fu * ok
+        if wu.sum() < 0.5:                 # menos de medio píxel con dato: no se puede decir nada
+            continue
+        fila = {"unidad": u, "clase": gr["clase"], "ha": round(float(fu.sum()) * px_ha, 1),
+                "ha_con_dato": round(float(wu.sum()) * px_ha, 1)}
+        for g in (1, 2):
+            cs, sin = _cuenta(cls[g], wu, px_ha)
+            fila[f"g{g}"] = [c for c in cs if c["pct"] >= 0.1][:8]
+            fila[f"g{g}_sin_deteccion_pct"] = sin
+        unidades.append(fila)
+    unidades.sort(key=lambda x: -x["ha"])
+    n_area = float(fa.sum())
     res = {
         "titulo": toma["titulo"], "fecha_utc": toma["fecha_utc"], "nubes_escena": toma["nubes"],
-        "cubre_pct": round(100 * n_ok / ok.size, 1),
-        "bbox": [c["sur"], c["oeste"], c["norte"], c["este"]],
-        "capas": capas, "clases": clases, "espectros": espectros,
-        "pixel_m": 60, "mb_leidos": d["mb"], "segundos": round(time.time() - t0, 1),
+        "cubre_pct": round(100 * float(peso.sum()) / max(n_area, 1e-9), 1),
+        "bbox": [caja["sur"], caja["oeste"], caja["norte"], caja["este"]],
+        "area": "poligono" if poligono else "recuadro", "ha_area": round(n_area * px_ha, 1),
+        "capas": capas, "clases": clases, "espectros": espectros, "unidades": unidades[:20],
+        "pixel_m": 60, "pixel_ha": round(float(px_ha), 3),
+        "mb_leidos": 0.0 if copia else t["mb"], "desde_copia": copia, "segundos": round(time.time() - t0, 1),
         "nota": ("Identificación espectral de EMIT (NASA, Tetracorder): el mineral DOMINANTE de cada píxel de 60 m en "
                  "superficie (no en profundidad), en dos grupos independientes. Confiables: calcita, dolomita, clorita, "
                  "vermiculita, hematita, goethita, yeso, caolinita, illita/moscovita y montmorillonita; el resto "
                  "(piroxeno, olivino, anfíbol, biotita, epidota, talco…) con menos confianza. El cuarzo no tiene "
                  "absorciones en este rango: EMIT no lo ve. Vegetación y nubes tapan la señal."),
     }
-    CACHE_DIR.mkdir(exist_ok=True)
-    archivo.write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
     with _cerrojo:
-        _cache[clave] = res
+        _resultados[clave] = res
+        while len(_resultados) > 24:
+            _resultados.popitem(last=False)
     return res
