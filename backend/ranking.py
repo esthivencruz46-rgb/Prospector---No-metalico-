@@ -337,8 +337,10 @@ def actualizacion() -> dict | None:
             d = json.load(fh)
     except (OSError, ValueError):
         return None
-    return {k: d.get(k) for k in ("fecha", "catastro", "reservadas", "geologia", "celdas_recalculadas", "duracion_min",
-                                  "censo_inicial", "con_error")}
+    out = {k: d.get(k) for k in ("fecha", "catastro", "reservadas", "geologia", "celdas_recalculadas", "duracion_min",
+                                 "censo_inicial", "con_error")}
+    out["pendientes"] = len(d.get("pendientes") or [])   # GEOCATMIN no respondió: con sus datos anteriores, se reintentan
+    return out
 
 
 def resumen() -> dict:

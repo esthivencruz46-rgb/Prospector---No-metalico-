@@ -675,6 +675,7 @@ details.param-costo.plegable { margin: 0; border-left: 3px solid var(--cobre); }
 .actualizacion-rk { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 8px; padding: 6px 10px;
   border-radius: 8px; background: var(--sup-1); border: 1px solid var(--linea); border-left: 3px solid var(--acento); font-size: 11.5px; color: var(--suave); }
 .actualizacion-rk b { font-family: var(--mono); color: var(--texto); font-weight: 600; }
+.actualizacion-rk .pendientes-rk { font-style: normal; color: #f5b74a; }
 .actualizacion-rk button.enlace { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; }
 .actualizacion-rk .en-curso { display: inline-flex; align-items: center; gap: 5px; color: var(--acento); max-width: 100%;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

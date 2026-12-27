@@ -8,6 +8,7 @@ import { API_URL, pedirCrudo } from "./api";
 
 export interface Actualizacion {
   fecha: string; celdas_recalculadas: number; duracion_min: number; censo_inicial?: string | null; con_error?: number;
+  pendientes?: number;
   catastro?: { nuevos?: number; quitados?: number; base?: boolean; desde?: string };
   reservadas?: { nuevos?: number; quitados?: number; base?: boolean };
   geologia?: { revisada?: boolean; fecha?: string; nuevos?: number; quitados?: number };
@@ -61,7 +62,8 @@ export default function ActualizacionRanking({ act, censo, onListo }: { act?: Ac
     <div className="actualizacion-rk" title={titulo}>
       <span>
         {act ? <>Datos al <b>{fecha(act.fecha)}</b> · {act.celdas_recalculadas.toLocaleString("es-PE")} cuadrículas recalculadas por cambios
-          {act.censo_inicial ? <> (censo completo del {fecha(act.censo_inicial)})</> : null}</>
+          {act.censo_inicial ? <> (censo completo del {fecha(act.censo_inicial)})</> : null}
+          {act.pendientes ? <> · <i className="pendientes-rk" title="INGEMMET no respondió durante la actualización: estas cuadrículas muestran sus datos anteriores y se reintentan al día siguiente">{act.pendientes.toLocaleString("es-PE")} pendientes (INGEMMET no respondió)</i></> : null}</>
           : <>Datos del censo del <b>{fecha(censo)}</b> · aún sin actualización incremental</>}
       </span>
       {estado?.disponible && (estado.en_curso

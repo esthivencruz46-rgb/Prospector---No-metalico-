@@ -15,12 +15,15 @@ Este script NO recalcula todo: averigua QUÉ cambió y recalcula solo las cuadr�
    guardan su geometría para recalcular solo donde cambió el borde, no todo el país.
 3. GEOLOGÍA (con --geologia o cada DIAS_GEOLOGIA días): OBJECTID de GEOCATMIN contra datos/geologia.sqlite
    (geologia_local.sincronizar: baja lo nuevo y borra lo quitado); si cambió algo se rehace censo_silice.
-4. Cuadrículas afectadas = las que tocan algo que cambió + MARGEN (~1 km) → se borran de censo_libres, censo_tipos y
-   libres_materias y se recalculan SOLO esas (los scripts son reanudables); bosque solo para las nuevas; descripción,
-   evidencia de boletines, rutas (solo las nuevas) y censo por materia prima se rehacen (minutos, sin GEOCATMIN).
+4. Cuadrículas afectadas = las que tocan algo que cambió + MARGEN (~1 km) + las PENDIENTES de la vez anterior → se
+   borran de censo_libres, censo_tipos y libres_materias y se recalculan SOLO esas (los scripts son reanudables);
+   bosque solo para las nuevas; descripción, evidencia de boletines, rutas (solo las nuevas) y censo por materia prima
+   se rehacen (minutos, sin GEOCATMIN).
+   Si GEOCATMIN cae a mitad (26/12/2026: 289 de 395 quedaron sin catastro), la cuadrícula que no se pudo recalcular
+   RECUPERA su fila anterior (marcada «desactualizada») y queda en «pendientes»: el ranking nunca pierde datos y la
+   próxima corrida (al día siguiente, aunque no hayan pasado los 7 días) las vuelve a intentar.
 5. Resumen en datos/actualizacion_ranking.json (la app lo muestra en el ranking). Con --publicar: commit SOLO de los
-   archivos del ranking y push → Render se actualiza solo. No publica si quedaron más cuadrículas con error que antes
-   (p. ej. GEOCATMIN se cayó a mitad): la próxima vez las reintenta.
+   archivos del ranking y push → Render se actualiza solo. No publica si quedaron más cuadrículas con error que antes.
 
 Uso (desde backend/):
     python scripts/actualizar_ranking.py                  # revisa y recalcula lo que cambió
@@ -55,9 +58,11 @@ FOTO_CAT = DATOS / "estado_catastro.json"            # fotos: solo en esta lapto
 FOTO_RES = DATOS / "estado_reservadas.json"
 LOG = DATOS / "actualizacion_ranking.log"
 CERROJO = DATOS / "actualizacion_ranking.lock"
+FILAS = DATOS / "actualizacion_ranking_filas.json"   # filas antes de recalcular (gitignore): si el proceso se corta, se recuperan
 MARGEN = 0.01            # grados (~1 km) alrededor de lo que cambió: «esa área y un poquito más»
 GRANDE = 1.0             # grados²: polígonos más grandes guardan su geometría (se recalcula solo donde cambió)
 DIAS_GEOLOGIA = 30
+DIAS_PENDIENTES = 1      # con cuadrículas pendientes (GEOCATMIN no respondió) se reintenta al día siguiente
 PASO = 0.125             # cuadrícula 1:25 000
 ARCHIVOS_RANKING = ["censo_silice.json", "censo_libres.json", "censo_tipos.json", "censo_bosque.json",
                     "censo_descripcion.json", "evidencia_biblioteca.json", "rutas_ranking.json", "censo_materias.json",
@@ -294,18 +299,62 @@ def materias(afectadas: set[str]) -> int:
     from libres_materias import resumen
     d = leer("libres_materias.json", {})
     claves = [k for k in d if k.split("|", 1)[-1] in afectadas]
+    pend: set[str] = set()
     for i, k in enumerate(claves, 1):
         mat, cod = k.split("|", 1)
         o, s, e, n = lim_m(cod)
         try:
-            d[k] = resumen(geocatmin_rmi.buscar(mat, [[o, s], [e, s], [e, n], [o, n], [o, s]]))
+            nueva = resumen(geocatmin_rmi.buscar(mat, [[o, s], [e, s], [e, n], [o, n], [o, s]]))
         except Exception as ex:  # noqa: BLE001
-            d[k] = {"ok": False, "error": f"{type(ex).__name__}: {str(ex)[:120]}"}
+            nueva = {"ok": False, "error": f"{type(ex).__name__}: {str(ex)[:120]}"}
+        if nueva.get("ok"):
+            d[k] = nueva
+        else:                 # sin catastro no se pisa lo que había: se conserva y se reintenta la próxima vez
+            pend.add(cod)
+            if (d.get(k) or {}).get("ok"):
+                d[k] = {**d[k], "desactualizada": True}
+            else:
+                d[k] = nueva
         if i % 10 == 0:
             log(f"  materias {i}/{len(claves)}")
     if claves:
         escribir("libres_materias.json", d)
-    return len(claves)
+    return len(claves), pend
+
+
+def _sobrevive(v: dict) -> bool:
+    """Igual que censo_s2_aws.sobrevivientes() (no se importa: arrastra censo_libres, que fija COBERTURA_FUENTE)."""
+    if not v.get("ok") or (v.get("util_pct_celda") or 0) < 1:
+        return False
+    hu = v.get("ha_util") or {}
+    return (hu.get("A", 0) + hu.get("B", 0)) > 0 or (v.get("zonas_100k_A_ha") or 0) > 0
+
+
+def conservar(respaldo: dict) -> set[str]:
+    """Las cuadrículas que no se pudieron recalcular (GEOCATMIN no respondió) recuperan su fila anterior, marcada
+    «desactualizada», en vez de quedar sin datos en el ranking. Devuelve las pendientes (se reintentan la próxima vez).
+    En censo_tipos solo cuenta como pendiente la que sigue siendo sobreviviente (o cuyo cálculo de libres falló): si la
+    nueva revisión dice que ya no sobrevive (p. ej. ahora está toda concesionada), sale del ranking."""
+    pend: set[str] = set()
+    for nombre in ("censo_libres.json", "censo_tipos.json"):
+        viejas = respaldo.get(nombre) or {}
+        d = leer(nombre)
+        if not d or not viejas:
+            continue
+        lib = (leer("censo_libres.json", {}) or {}).get("celdas", {}) if nombre == "censo_tipos.json" else {}
+        cambio = False
+        for k, fila in viejas.items():
+            if (d["celdas"].get(k) or {}).get("ok"):
+                continue
+            if nombre == "censo_tipos.json" and k not in pend and not _sobrevive(lib.get(k) or {}):
+                continue
+            pend.add(k)
+            if fila.get("ok"):
+                d["celdas"][k] = {**fila, "desactualizada": True}
+                cambio = True
+        if cambio:
+            escribir(nombre, d)
+    return pend
 
 
 def recalcular(afectadas: set[str], geologia_cambio: bool) -> dict:
@@ -320,22 +369,35 @@ def recalcular(afectadas: set[str], geologia_cambio: bool) -> dict:
         if fuera:
             escribir("censo_libres.json", lib)
         r["sin_ab"] = len(fuera)
-    for nombre in ("censo_libres.json", "censo_tipos.json"):
-        d = leer(nombre)
+    respaldo: dict = leer(FILAS, {}) or {}      # (si quedó de una corrida cortada, se suma)
+    datos_censo = {n: leer(n) for n in ("censo_libres.json", "censo_tipos.json")}
+    for nombre, d in datos_censo.items():
         if d:
             borradas = [k for k in afectadas if k in d.get("celdas", {})]
+            viejas = respaldo.setdefault(nombre, {})
             for k in borradas:
-                d["celdas"].pop(k)
-            escribir(nombre, d)
+                fila = d["celdas"].pop(k)
+                if k not in viejas or fila.get("ok"):
+                    viejas[k] = fila
             r[nombre.split("_")[1].split(".")[0]] = len(borradas)
+    escribir(FILAS, respaldo)                  # primero la copia en disco, después se borran las filas
+    for nombre, d in datos_censo.items():
+        if d:
+            escribir(nombre, d)
     correr("censo_libres.py")
     correr("censo_libres.py")          # reintenta lo que haya fallado por un corte de GEOCATMIN
     correr("censo_tipos.py")
+    pend = conservar(respaldo)         # lo que no se pudo: vuelve la fila anterior (antes de descripción y materias)
+    FILAS.unlink(missing_ok=True)
+    if pend:
+        log(f"{len(pend)} cuadrículas no se pudieron recalcular (GEOCATMIN): quedan con sus datos anteriores y se reintentan la próxima vez")
     correr("censo_bosque.py")
     correr("censo_descripcion.py")
     if (DATOS / "biblioteca.sqlite").exists():
         correr("evidencia_biblioteca.py")
-    r["materias"] = materias(afectadas)
+    r["materias"], pend_m = materias(afectadas)
+    pend |= pend_m
+    r["pendientes"] = sorted(pend)
     if (DATOS / "censo_materias.json").exists():
         correr("censo_materias.py")
     correr("rutas_ranking.py", "--solo-nuevas")
@@ -377,7 +439,8 @@ def main() -> int:
     a = ap.parse_args()
     previo = leer(ESTADO, {}) or {}
     if a.si_toca and previo.get("fecha"):
-        if datetime.now() - datetime.strptime(previo["fecha"][:16], "%Y-%m-%d %H:%M") < timedelta(days=a.si_toca):
+        dias = min(a.si_toca, DIAS_PENDIENTES) if previo.get("pendientes") else a.si_toca
+        if datetime.now() - datetime.strptime(previo["fecha"][:16], "%Y-%m-%d %H:%M") < timedelta(days=dias):
             print(f"La última actualización es del {previo['fecha']}: todavía no toca.")
             return 0
     if CERROJO.exists() and time.time() - CERROJO.stat().st_mtime < 6 * 3600:
@@ -387,6 +450,10 @@ def main() -> int:
     t0 = time.time()
     try:
         log("=== actualización incremental del ranking")
+        cortadas: set[str] = set()
+        if FILAS.exists():      # la corrida anterior se cortó a mitad: se recuperan sus filas antes de nada
+            cortadas = conservar(leer(FILAS, {}) or {})
+            log(f"la corrida anterior se cortó: {len(cortadas)} cuadrículas recuperan sus datos anteriores y se reintentan")
         # 1. catastro
         cajas, grandes = [], []
         cat = {"nuevos": 0, "quitados": 0}
@@ -397,7 +464,8 @@ def main() -> int:
             cajas += cj
             grandes += gr
         else:
-            desde = ((leer("censo_libres.json", {}) or {}).get("actualizado") or "2026-11-29")[:10]
+            # fecha del censo completo (NO la de censo_libres.json, que cambia cada vez que se escribe)
+            desde = (previo.get("censo_inicial") or (leer("censo_silice.json", {}) or {}).get("actualizado") or "2026-11-29")[:10]
             cj = catastro_desde(desde)
             cajas += cj
             cat.update(base=True, desde=desde, nuevos=len(cj))
@@ -440,7 +508,10 @@ def main() -> int:
         universo = set((leer("censo_libres.json", {}) or {}).get("celdas", {})) | set((leer("censo_tipos.json", {}) or {}).get("celdas", {}))
         universo |= {k.split("|", 1)[-1] for k in (leer("libres_materias.json", {}) or {})}
         en_censo = afect & universo
-        log(f"cuadrículas que tocan algo que cambió: {len(afect)} · en el ranking: {len(en_censo)}")
+        pend_prev = (set(previo.get("pendientes") or []) | cortadas) & universo
+        log(f"cuadrículas que tocan algo que cambió: {len(afect)} · en el ranking: {len(en_censo)}"
+            + (f" · pendientes de la vez anterior: {len(pend_prev)}" if pend_prev else ""))
+        en_censo |= pend_prev
         if a.solo_revisar:
             print(json.dumps({"catastro": cat, "reservadas": res, "celdas": sorted(en_censo)[:50]}, ensure_ascii=False))
             return 0
@@ -452,12 +523,14 @@ def main() -> int:
         escribir(FOTO_RES, foto_r)
         resumen = {"fecha": time.strftime("%Y-%m-%d %H:%M"), "duracion_min": round((time.time() - t0) / 60, 1),
                    "catastro": cat, "reservadas": res, "geologia": geo, "celdas_afectadas": len(afect),
-                   "celdas_recalculadas": len(en_censo), "detalle": detalle, "con_error": err1,
+                   "celdas_recalculadas": len(en_censo) - len(detalle.get("pendientes") or []),
+                   "pendientes": detalle.pop("pendientes", []) if detalle else [], "detalle": detalle, "con_error": err1,
                    "censo_inicial": ((leer("censo_silice.json", {}) or {}).get("actualizado") or "")[:10] or None}
         hist = (previo.get("historial") or [])[-19:] + [{k: resumen[k] for k in ("fecha", "celdas_recalculadas", "duracion_min")}]
         resumen["historial"] = hist
         escribir(ESTADO, resumen)
-        log(f"listo en {resumen['duracion_min']} min: {len(en_censo)} cuadrículas recalculadas · {err1} con error (antes {err0})")
+        log(f"listo en {resumen['duracion_min']} min: {resumen['celdas_recalculadas']} cuadrículas recalculadas · "
+            f"{len(resumen['pendientes'])} pendientes (con sus datos anteriores) · {err1} con error (antes {err0})")
         if a.publicar:
             if err1 > err0 + 5 or ok1 < ok0 * 0.99:
                 log("NO se publica: quedaron más cuadrículas con error que antes (¿GEOCATMIN cayó?). Se reintentan la próxima vez.")

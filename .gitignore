@@ -46,3 +46,4 @@ backend/datos/*.log
 backend/datos/estado_catastro.json
 backend/datos/estado_reservadas.json
 backend/datos/actualizacion_ranking.lock
+backend/datos/actualizacion_ranking_filas.json
