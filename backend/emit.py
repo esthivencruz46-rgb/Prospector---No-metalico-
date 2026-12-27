@@ -24,6 +24,13 @@ menos confianza.
 3. Con `poligono` (concesión de cualquier estado, petitorio, concesión por UTM) las cifras son SOLO de adentro (cada
    píxel pesa por la parte que cae dentro) y la imagen queda transparente fuera; con `zonas`, % de cada mineral
    dentro de cada UNIDAD geológica.
+4. VELOCIDAD (27/12/2026, el usuario esperó > 2 min en la laptop): medido en 25m4-SE, la laptop bajaba la nube de la
+   NASA a ~20–70 KB/s (5 MB en 274 s) y Render a ~1 MB/s (10 MB en 10 s). Por eso: (a) en la laptop `cobertura()` y
+   `minerales()` se piden PRIMERO al servidor en internet (`EMIT_SERVIDOR`, por defecto Render; "" lo apaga) y solo
+   baja el resultado; si no responde se lee aquí (y no se le vuelve a preguntar en 5 min); (b) los bloques de los
+   mapas se piden EN PARALELO (`_Remoto.precargar`, posiciones de los bloques comprimidos con `get_chunk_info`);
+   (c) al consultar la cobertura, la toma más despejada se empieza a leer EN SEGUNDO PLANO (`_precargar`): al tocar
+   «Ver minerales» ya está o le falta poco.
 """
 from __future__ import annotations
 
@@ -50,6 +57,48 @@ DURA = 24 * 3600
 CACHE_DIR = Path(__file__).resolve().parent / "cache_emit"
 MIN_CUBRE = 80                             # % del recuadro que debe cubrir la toma elegida sola
 VERSION_CAPAS = 3                          # subir si cambian colores o clases (invalida la caché de disco)
+SERVIDOR_NUBE = "https://prospector-rmi-api.onrender.com"
+HILOS_NASA = 6                             # bloques de 1 MB pedidos a la vez
+_srv = {"caido_hasta": 0.0}
+_precarga = {"activa": False}
+
+
+class _SinServidor(Exception):
+    """El servidor en internet no respondió: se lee la NASA desde aquí."""
+
+
+def _servidor_emit() -> str:
+    """En la laptop, EMIT se pide al servidor en internet (Render): su enlace con la nube de la NASA es ~20 veces más
+    rápido y aquí solo baja el resultado (0,1–0,5 MB). En Render (o en las pruebas) se lee directo."""
+    if os.environ.get("RENDER") or "PYTEST_CURRENT_TEST" in os.environ:
+        return ""
+    if time.time() < _srv["caido_hasta"]:
+        return ""
+    return os.environ.get("EMIT_SERVIDOR", SERVIDOR_NUBE).strip().rstrip("/")
+
+
+def _del_servidor(metodo: str, ruta: str, **kw) -> dict:
+    srv = _servidor_emit()
+    if not srv:
+        raise _SinServidor("sin servidor")
+    try:
+        r = requests.request(metodo, srv + ruta, timeout=(10, 150), **kw)
+    except requests.RequestException as e:
+        _srv["caido_hasta"] = time.time() + 300
+        raise _SinServidor(str(e)) from e
+    if r.status_code == 422:              # datos inválidos o la toma no cubre el área: lo mismo pasaría aquí
+        try:
+            det = r.json().get("detail")
+        except ValueError:
+            det = None
+        raise ValueError(det if isinstance(det, str) else "datos inválidos para EMIT")
+    if r.status_code != 200:              # 424 (token del servidor vencido, NASA lenta), 5xx, durmiendo: se lee aquí
+        if r.status_code >= 500:
+            _srv["caido_hasta"] = time.time() + 300
+        raise _SinServidor(f"HTTP {r.status_code}")
+    d = r.json()
+    d["via"] = "servidor en internet"
+    return d
 
 
 class SinCuenta(Exception):
@@ -110,11 +159,17 @@ def _token() -> str:
 
 
 def cobertura(sur: float, oeste: float, norte: float, este: float) -> dict:
-    """Tomas EMIT L2B de minerales sobre el recuadro, de la más despejada a la más nublada (y la más reciente)."""
+    """Tomas EMIT L2B de minerales sobre el recuadro, de la más despejada a la más nublada (y la más reciente).
+    En la laptop se pregunta al servidor en internet (así ÉL empieza a leer la mejor toma); si no, aquí."""
+    try:
+        return _del_servidor("GET", "/emit/cobertura", params={"sur": sur, "oeste": oeste, "norte": norte, "este": este})
+    except _SinServidor:
+        pass
     clave = tuple(round(v, 4) for v in (sur, oeste, norte, este))
     with _cerrojo:
         c = _cache.get(clave)
         if c and time.time() - c[0] < DURA:
+            _precargar(c[1].get("mejor"))
             return {**c[1], **token_info()}
     tomas, pagina = [], 1
     while pagina <= 5:
@@ -157,7 +212,33 @@ def cobertura(sur: float, oeste: float, norte: float, este: float) -> dict:
     }
     with _cerrojo:
         _cache[clave] = (time.time(), res)
+    _precargar(res["mejor"])
     return {**res, **token_info()}
+
+
+def _precargar(toma: dict | None) -> None:
+    """Empieza a leer EN SEGUNDO PLANO la toma más despejada (una a la vez; no en las pruebas ni sin token)."""
+    if not toma or not toma.get("nc") or "PYTEST_CURRENT_TEST" in os.environ:
+        return
+    try:
+        _token()
+    except SinCuenta:
+        return
+    tit = toma["titulo"]
+    with _cerrojo:
+        if tit in _ram or _precarga["activa"] or _archivo_toma(tit).exists():
+            return
+        _precarga["activa"] = True
+
+    def leer():
+        try:
+            _toma(toma)
+        except Exception:  # noqa: BLE001  (si falla, «Ver minerales» lo vuelve a intentar y muestra el error)
+            pass
+        finally:
+            with _cerrojo:
+                _precarga["activa"] = False
+    threading.Thread(target=leer, daemon=True, name="emit-precarga").start()
 
 
 # ------------------------------------------------------------------ clases para mostrar
@@ -273,7 +354,17 @@ class _Remoto(io.RawIOBase):
     def __init__(self, url: str, token: str):
         super().__init__()
         self.ses = requests.Session()
-        r = self.ses.get(url, headers={"Authorization": f"Bearer {token}", "Range": "bytes=0-1023"}, timeout=60)
+        self.ses.mount("https://", requests.adapters.HTTPAdapter(pool_connections=2, pool_maxsize=HILOS_NASA + 2))
+        self._lock = threading.Lock()
+        for intento in range(3):          # la NASA a veces responde 502/503 un momento
+            try:
+                r = self.ses.get(url, headers={"Authorization": f"Bearer {token}", "Range": "bytes=0-1023"}, timeout=60)
+                if r.status_code < 500 or intento == 2:
+                    break
+            except requests.RequestException:
+                if intento == 2:
+                    raise
+            time.sleep(2 + 3 * intento)
         if r.status_code in (401, 403):
             raise SinCuenta("La NASA rechazó el token de Earthdata (¿venció o se revocó?): genera uno nuevo.")
         r.raise_for_status()
@@ -309,9 +400,19 @@ class _Remoto(io.RawIOBase):
                     if intento == 2:
                         raise
                     time.sleep(2)
-            self.bloques[i] = r.content
-            self.leidos += len(r.content)
+            with self._lock:
+                self.bloques[i] = r.content
+                self.leidos += len(r.content)
         return self.bloques[i]
+
+    def precargar(self, rangos: list[tuple[int, int]]) -> None:
+        """Pide A LA VEZ (HILOS_NASA) los bloques de 1 MB que cubren esos tramos del archivo."""
+        from concurrent.futures import ThreadPoolExecutor
+        faltan = sorted({i for a, n in rangos if a is not None and n and n > 0
+                         for i in range(a // self.BLOQUE, (a + n - 1) // self.BLOQUE + 1)} - set(self.bloques))
+        if len(faltan) > 1:
+            with ThreadPoolExecutor(min(HILOS_NASA, len(faltan))) as ex:
+                list(ex.map(self._bloque, faltan))
 
     def readinto(self, buf):
         n = min(len(buf), self.total - self.pos)
@@ -347,11 +448,34 @@ def _archivo_toma(titulo: str) -> Path:
     return CACHE_DIR / "tomas" / (re.sub(r"[^A-Za-z0-9_.-]", "_", titulo) + ".npz")
 
 
+def _rangos(ds) -> list[tuple[int, int]]:
+    """(posición, bytes) de cada bloque guardado de un dataset HDF5 (para pedirlos todos a la vez)."""
+    try:
+        n = ds.id.get_num_chunks()
+        return [(ci.byte_offset, ci.size) for ci in (ds.id.get_chunk_info(k) for k in range(n))]
+    except Exception:  # noqa: BLE001  (dataset contiguo o h5py sin esa función)
+        try:
+            off = ds.id.get_offset()
+            return [(off, ds.id.get_storage_size())] if off is not None else []
+        except Exception:  # noqa: BLE001
+            return []
+
+
+DATASETS = ("location/glt_x", "location/glt_y", "group_1_mineral_id", "group_1_band_depth",
+            "group_2_mineral_id", "group_2_band_depth")
+
+
 def _leer_toma(url: str) -> dict:
     import h5py
     f = _Remoto(url, _token())
     try:
         with h5py.File(f, "r") as h:
+            if hasattr(f, "precargar"):   # los ~6–10 MB de los mapas, en paralelo antes de descomprimir
+                rangos = []
+                for nombre in DATASETS:
+                    if nombre in h:
+                        rangos += _rangos(h[nombre])
+                f.precargar(rangos)
             md = h["mineral_metadata"]
             dec = [x.decode() if isinstance(x, bytes) else str(x) for x in md["name"][:]]
             meta = {int(i): (n, int(g)) for i, n, g in zip(md["index"][:], dec, md["group"][:])}
@@ -516,6 +640,23 @@ def minerales(sur: float, oeste: float, norte: float, este: float, titulo: str |
     - Sin `titulo`: la toma más despejada que cubre ≥ 80 % del recuadro.
     - `poligono` (GeoJSON: concesión, petitorio…): cifras SOLO dentro y la imagen transparente fuera.
     - `zonas` [{unidad, clase, geometria}]: % de cada clase dentro de cada UNIDAD geológica."""
+    zonas = [z for z in (zonas or []) if isinstance(z, dict) and z.get("geometria")]
+    clave_srv = _clave_pedido("srv", VERSION_CAPAS, titulo, [round(v, 5) for v in (sur, oeste, norte, este)], poligono,
+                              [(z.get("unidad"), z.get("clase"), z.get("geometria")) for z in zonas])
+    with _cerrojo:
+        if clave_srv in _resultados:
+            _resultados.move_to_end(clave_srv)
+            return _resultados[clave_srv]
+    try:
+        res = _del_servidor("POST", "/emit/minerales", json={"sur": sur, "oeste": oeste, "norte": norte, "este": este,
+                                                             "titulo": titulo, "poligono": poligono, "zonas": zonas})
+        with _cerrojo:
+            _resultados[clave_srv] = res
+            while len(_resultados) > 24:
+                _resultados.popitem(last=False)
+        return res
+    except _SinServidor:
+        pass
     _token()
     cob = cobertura(sur, oeste, norte, este)
     tomas = cob.get("tomas") or []
@@ -524,7 +665,6 @@ def minerales(sur: float, oeste: float, norte: float, este: float, titulo: str |
         raise ValueError("esa toma no está entre las de esta área")
     if not toma or not toma.get("nc"):
         raise ValueError("no hay tomas EMIT sobre esta área")
-    zonas = [z for z in (zonas or []) if isinstance(z, dict) and z.get("geometria")]
     clave = _clave_pedido(VERSION_CAPAS, toma["titulo"], [round(v, 5) for v in (sur, oeste, norte, este)], poligono,
                           [(z.get("unidad"), z.get("clase"), z.get("geometria")) for z in zonas])
     with _cerrojo:

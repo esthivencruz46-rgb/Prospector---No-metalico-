@@ -184,3 +184,57 @@ def test_estado_avisa_el_vencimiento_del_token(monkeypatch):
     assert tok not in json.dumps(t)                        # nunca devuelve el token
     import main
     assert main._token_earthdata()["token_vence"] == vence.strftime("%Y-%m-%d")
+
+
+def test_laptop_pide_emit_al_servidor_en_internet_y_si_no_responde_lee_aqui(monkeypatch):
+    """27/12/2026: en la laptop la NASA bajaba a ~20–70 KB/s (274 s por toma); el servidor en internet la lee en ~10 s
+    y la laptop solo baja el resultado (~30 KB). Si el servidor no responde, se lee aquí y no se le pregunta en 5 min."""
+    import emit
+    monkeypatch.setattr(emit, "_servidor_emit", lambda: "" if emit.time.time() < emit._srv["caido_hasta"] else "https://srv")
+    emit._resultados.clear(); emit._srv["caido_hasta"] = 0.0
+    pedidos = []
+
+    class R:
+        def __init__(self, codigo, j):
+            self.status_code, self._j = codigo, j
+
+        def json(self):
+            return self._j
+
+    def responde(metodo, url, timeout=None, **kw):
+        pedidos.append((metodo, url, kw.get("json")))
+        return R(200, {"titulo": "T", "capas": {}, "clases": {}, "desde_copia": True})
+    monkeypatch.setattr(emit.requests, "request", responde)
+    zonas = [{"unidad": "Fm. X", "clase": "A", "geometria": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}}]
+    r = emit.minerales(-12.25, -75.375, -12.125, -75.25, zonas=zonas)
+    assert r["via"] == "servidor en internet"
+    assert pedidos[0][0] == "POST" and pedidos[0][1] == "https://srv/emit/minerales" and pedidos[0][2]["zonas"] == zonas
+    emit.minerales(-12.25, -75.375, -12.125, -75.25, zonas=zonas)      # el mismo pedido: de la memoria, sin volver a pedir
+    assert len(pedidos) == 1
+    # 422 del servidor (la toma no cubre el área) = el mismo error aquí, sin leer la NASA
+    monkeypatch.setattr(emit.requests, "request", lambda *a, **k: R(422, {"detail": "no hay tomas EMIT sobre esta área"}))
+    with pytest.raises(ValueError, match="no hay tomas"):
+        emit.minerales(-12.0, -75.0, -11.9, -74.9)
+    # servidor caído → se lee aquí (aquí sin token: SinCuenta) y no se le vuelve a preguntar en 5 min
+    def caido(*a, **k):
+        raise emit.requests.ConnectionError("sin conexión")
+    monkeypatch.setattr(emit.requests, "request", caido)
+    monkeypatch.delenv("EARTHDATA_TOKEN", raising=False)
+    with pytest.raises(emit.SinCuenta):
+        emit.minerales(-13.0, -76.0, -12.9, -75.9)
+    assert emit._srv["caido_hasta"] > emit.time.time() + 200
+    assert emit._servidor_emit() == ""
+    emit._srv["caido_hasta"] = 0.0
+
+
+def test_bloques_de_la_toma_se_piden_a_la_vez(monkeypatch):
+    """Los bloques de 1 MB que cubren los mapas comprimidos se piden en paralelo, sin repetir los ya leídos."""
+    import threading
+    import emit
+    r = emit._Remoto.__new__(emit._Remoto)
+    r.bloques, r.leidos, r._lock = {3: b"x"}, 0, threading.Lock()
+    pedidos = []
+    monkeypatch.setattr(emit._Remoto, "_bloque", lambda self, i: pedidos.append(i) or b"")
+    M = emit._Remoto.BLOQUE
+    r.precargar([(2 * M + 10, 2 * M), (7 * M, 100), (None, 5), (9 * M, 0)])
+    assert sorted(pedidos) == [2, 4, 7]                       # 2–4 sin el 3 (ya leído) y el 7
