@@ -2,13 +2,16 @@
 // informe de supermaduras × su prioridad; censos guardados en el servidor, sin consultar a INGEMMET). Criterio
 // anterior disponible: geología silícea A/B libre y utilizable. Filtros por prioridad, carta, selva, tipo y distancia;
 // el mapa se pinta como mapa de calor (reutiliza la capa del barrido) y tocar una fila lleva a la cuadrícula.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Download, FlaskConical, Trophy, X } from "lucide-react";
 import { API_URL, pedirCrudo } from "./api";
 import { celda25 } from "./geo";
 import { aptitudVidrio, NIVEL_TEXTO, type AptitudVidrio } from "./vidrio";
 import Paginador, { usePaginas } from "./Paginador";
 import { guardarArchivo } from "./guardar";
+import ActualizacionRanking, { type Actualizacion } from "./ActualizacionRanking";
+import { EditorCostos, useCostos } from "./CostoPlanta";
+import { costoPlanta, kmDeRanking, tipoMaterial, usd } from "./costos";
 
 export interface UnidadRanking { id: string; nombre: string; prioridad: number; rango?: number; km2: number }
 export interface FilaRanking {
@@ -51,6 +54,7 @@ export interface BoletinEvid {
   quimica: { SiO2: number; Fe2O3: number | null; codigo: string; archivo: string; pagina: number; ocr: boolean }[];
 }
 interface Datos {
+  actualizacion?: Actualizacion | null;
   total: number; con_tipos: boolean; con_supermaduras?: boolean; con_vidrio?: boolean; vidrio?: FilaVidrio[];
   con_descripcion?: boolean; descripcion?: FilaDesc[];
   pesos_prioridad?: Record<string, number>;
@@ -85,13 +89,19 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
   const [dist, setDist] = useState<(typeof DIST)[number]>(0);
   const [carretera, setCarretera] = useState<(typeof CARRETERA)[number]>(0);
   const [soloQuimBuena, setSoloQuimBuena] = useState(false);
+  // COSTO PUESTO EN PLANTA (26/12/2026): US$/t con la ruta de la fila (o la recta × 1,35) y los parámetros del usuario
+  const pc = useCostos();
+  const [porCosto, setPorCosto] = useState(false);
+  const costoDe = (f: FilaDesc) => costoPlanta(kmDeRanking(f.ruta, f.km_fabrica), tipoMaterial(`${f.roca ?? ""} ${f.unidad}`), pc);
   const [exactas, setExactas] = useState(false);
 
+  const [version, setVersion] = useState(0);
+  const recargar = useCallback(() => setVersion((v) => v + 1), []);
   useEffect(() => {
     pedirCrudo(`${API_URL}/ranking`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Error ${r.status}`))))
       .then((d: Datos) => { setDatos(d); if (!d.con_descripcion) setCriterio(d.con_supermaduras ? "sm" : "ab"); })
       .catch((e) => setError((e as Error).message));
-  }, []);
+  }, [version]);
 
   const rango = useMemo(() => new Map((datos?.orden_supermadurez ?? []).map((o) => [o.id, o.rango])), [datos]);
   const lista = useMemo(() => {
@@ -124,8 +134,9 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
     && (!dist || f.km_fabrica <= dist) && (!soloEstrato || f.estratos.length > 0)
     && (!soloBoletin || (!!f.boletin?.cita && R_NIVEL[f.boletin.cita.nivel] <= 1))
     && (!carretera || (!!f.ruta && f.ruta.km_total <= carretera)) && (!soloQuimBuena || f.quimica_cerca?.grado === "buena")
-    && (!soloSinMezcla || !aptitudVidrio(f.descripcion).tramos.some((t) => t.tono === "malo"))), // eslint-disable-line react-hooks/exhaustive-deps
-  [datos, nivelMin, selva, dist, soloEstrato, soloSinMezcla, soloBoletin, carretera, soloQuimBuena]);
+    && (!soloSinMezcla || !aptitudVidrio(f.descripcion).tramos.some((t) => t.tono === "malo")))
+    .map((f) => ({ f, c: porCosto ? costoDe(f).total : 0 })).sort((a, b) => a.c - b.c).map((x) => x.f), // eslint-disable-line react-hooks/exhaustive-deps
+  [datos, nivelMin, selva, dist, soloEstrato, soloSinMezcla, soloBoletin, carretera, soloQuimBuena, porCosto, pc]);
 
   // páginas de 100 con flechas: se recorren TODAS las cuadrículas (antes solo las 150 primeras)
   const pag = usePaginas(lista);
@@ -158,7 +169,7 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
     if (criterio === "desc") {
       const n = (v: number | null) => (v == null ? "" : String(Math.round(v * 100) / 100).replace(".", ","));
       const q = (t: string) => `"${(t ?? "").replace(/"/g, "'")}"`;
-      const cab = "puesto;cuadricula;aptitud;puntaje;unidad;roca;km2_libres_utilizables;km2_unidad;a_favor;en_contra;estratos;espesor_unidad;selva;km_fabrica;carta;descripcion_INGEMMET;paginas_en_boletines;boletin_aptitud;boletin_cita;boletin_referencia;boletin_quimica;km_carretera;km_pista;km_trocha;km_sin_via;quimica_cercana;quimica_SiO2;quimica_Fe2O3;quimica_km;quimica_grado";
+      const cab = "puesto;cuadricula;aptitud;puntaje;unidad;roca;km2_libres_utilizables;km2_unidad;a_favor;en_contra;estratos;espesor_unidad;selva;km_fabrica;carta;descripcion_INGEMMET;paginas_en_boletines;boletin_aptitud;boletin_cita;boletin_referencia;boletin_quimica;km_carretera;km_pista;km_trocha;km_sin_via;quimica_cercana;quimica_SiO2;quimica_Fe2O3;quimica_km;quimica_grado;costo_puesto_planta_usd_t;costo_material";
       const filas = listaDesc.map((f, i) => [i + 1, f.codigo, NIVEL_TEXTO[f.nivel], f.puntaje, q(f.unidad), f.roca ?? "", n(f.km2_libre), n(f.km2),
         q(f.a_favor.slice(1).join(" · ")), q(f.en_contra.join(" · ")), q(f.estratos.map((e) => e.texto).join(" · ")), f.espesor ?? "",
         f.selva ? "sí" : "no", f.km_fabrica, f.carta === "50K" ? "1:50 000" : "1:100 000", q(f.descripcion),
@@ -167,7 +178,7 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
         q((f.boletin?.quimica ?? []).map((x) => `SiO2 ${x.SiO2}${x.Fe2O3 != null ? ` Fe2O3 ${x.Fe2O3}` : ""} (${x.codigo} p. ${x.pagina})`).join(" · ")),
         n(f.ruta?.km_total ?? null), n(f.ruta?.km_pista ?? null), n(f.ruta?.km_trocha ?? null), n(f.ruta?.km_a_pie ?? null),
         q(f.quimica_cerca ? `${f.quimica_cerca.nombre} (${f.quimica_cerca.celda})` : ""), f.quimica_cerca?.sio2_txt ?? "", f.quimica_cerca?.fe2o3_txt ?? "",
-        n(f.quimica_cerca?.km ?? null), f.quimica_cerca?.grado ?? ""].join(";"));
+        n(f.quimica_cerca?.km ?? null), f.quimica_cerca?.grado ?? "", n(costoDe(f).total), costoDe(f).tipo].join(";"));
       void guardarArchivo(new Blob(["\ufeff" + [cab, ...filas].join("\r\n")], { type: "text/csv" }), "ranking_por_descripcion_vidrio.csv");
       return;
     }
@@ -222,6 +233,7 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
           Una carta por cuadrícula: la 1:50 000 si tiene A/B; si no, la 1:100 000.</small>
       )}
       {error && <p className="error-mp">No se pudo leer el ranking: {error}</p>}
+      {datos && <ActualizacionRanking act={datos.actualizacion} censo="2026-11-29" onListo={recargar} />}
       {!datos && !error && <p className="explica">Cargando…</p>}
       {datos && (
         <>
@@ -240,6 +252,16 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
             {criterio === "desc" && <><label>Carretera</label>{seg(carretera, setCarretera,
               CARRETERA.map((d) => [d, d ? `≤ ${d} km` : "Todo"] as [typeof d, string]))}</>}
           </div>
+          {criterio === "desc" && (
+            <div className="checks-vf">
+              <label className="exactas-rk"><input type="checkbox" checked={porCosto} onChange={(e) => setPorCosto(e.target.checked)} />
+                Ordenar por costo puesto en planta (US$/t, más barato primero)</label>
+              <details className="plegable param-costo">
+                <summary><b>Costo puesto en planta: parámetros</b><small>flete, acopio, extracción, beneficio · * = distancia estimada</small></summary>
+                <EditorCostos />
+              </details>
+            </div>
+          )}
           {criterio === "sm" && datos.orden_supermadurez && (
             <>
               <button className="volver-sm" onClick={() => setVerOrden((v) => !v)}>{verOrden ? "Ocultar" : "Ver"} el orden de supermadurez ({datos.orden_supermadurez.length} unidades)</button>
@@ -300,6 +322,9 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
                         {f.ruta ? <i className="tkm" title={`Por carretera: ${f.ruta.km_pista} km de pista, ${f.ruta.km_trocha} km de trocha, ${f.ruta.km_a_pie} km sin vía · ${f.km_fabrica} km en línea recta`}>
                           {Math.round(f.ruta.km_total)} km por carretera{f.ruta.km_trocha >= 5 ? ` · ${Math.round(f.ruta.km_trocha)} trocha` : ""}</i>
                           : <i className="tkm" title="En línea recta (ruta no trazada)">{f.km_fabrica} km recta</i>}
+                        {(() => { const c = costoDe(f); return (
+                          <i className="costo-rk" title={"Costo puesto en planta (referencial, parámetros editables abajo): " + c.partidas.map((x) => `${x.concepto} ${usd(x.usd_t)}`).join(" · ") + (c.km.estimada ? " · distancia estimada (recta × 1,35)" : "")}>
+                            ≈ {usd(c.total)}/t{c.km.estimada ? "*" : ""}</i>); })()}
                         {f.quimica_cerca && <i className={`qrk ${f.quimica_cerca.grado}`}
                           title={`${f.quimica_cerca.nombre} (${f.quimica_cerca.celda}, a ${f.quimica_cerca.km} km, misma unidad) · ${f.quimica_cerca.fuente}`}>
                           SiO₂ {f.quimica_cerca.sio2_txt} % · Fe₂O₃ {f.quimica_cerca.fe2o3_txt} %</i>}
@@ -316,7 +341,7 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
               </ol>
               <Paginador p={pagDesc} />
               <small className="nota-pet">Lectura del texto de la carta de INGEMMET (1:50 000; la 1:100 000 solo sin 1:50 000), no análisis químico:
-                confirmar en campo y laboratorio. km² libres y utilizables del censo del 21–22/11/2026, repartidos por el área de cada descripción.</small>
+                confirmar en campo y laboratorio. km² libres y utilizables al {(datos?.actualizacion?.fecha ?? datos?.actualizacion?.censo_inicial ?? "2026-11-29").slice(0, 10).split("-").reverse().join("/")}, repartidos por el área de cada descripción.</small>
             </>
           ) : criterio === "vf" ? (
             <>
@@ -345,7 +370,7 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
               </ol>
               <Paginador p={pagVf} />
               <small className="nota-pet">Según la descripción de la carta (generaliza por polígono): confirmar color, grano y química en campo y laboratorio.
-                «Libres (≈)» se estima con el % libre y utilizable de la misma unidad en la cuadrícula (censo del 21–22/11/2026).</small>
+                «Libres (≈)» se estima con el % libre y utilizable de la misma unidad en la cuadrícula (datos al {(datos?.actualizacion?.fecha ?? datos?.actualizacion?.censo_inicial ?? "2026-11-29").slice(0, 10).split("-").reverse().join("/")}).</small>
             </>
           ) : (<>
           <div className="resumen-rk">

@@ -326,9 +326,24 @@ def descripcion() -> list[dict]:
     return out
 
 
+def actualizacion() -> dict | None:
+    """Última actualización incremental (scripts/actualizar_ranking.py, 26/12/2026): fecha, qué cambió y cuántas
+    cuadrículas se recalcularon. None si nunca se corrió (datos del censo completo)."""
+    ruta = os.path.join(DATOS, "actualizacion_ranking.json")
+    if not os.path.exists(ruta):
+        return None
+    try:
+        with open(ruta, encoding="utf-8") as fh:
+            d = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return {k: d.get(k) for k in ("fecha", "catastro", "reservadas", "geologia", "celdas_recalculadas", "duracion_min",
+                                  "censo_inicial", "con_error")}
+
+
 def resumen() -> dict:
     fs = filas()
-    return {"total": len(fs), "con_tipos": any("tipos_km2" in f for f in fs), "con_vidrio": bool(vidrio()), "con_descripcion": bool(descripcion()),
+    return {"total": len(fs), "actualizacion": actualizacion(), "con_tipos": any("tipos_km2" in f for f in fs), "con_vidrio": bool(vidrio()), "con_descripcion": bool(descripcion()),
             "con_supermaduras": any("sm" in f for f in fs), "pesos_prioridad": PESO_PRIORIDAD, "min_km2_sm": MIN_KM2_SM,
             "orden_supermadurez": [{"id": k, "rango": i + 1, "motivo": m} for i, (k, m) in enumerate(ORDEN_SUPERMADUREZ)],
             "sm_km2_total": round(sum(f.get("sm_km2", 0) for f in fs)),
@@ -378,7 +393,8 @@ def materia(material: str) -> dict | None:
                    "boletines": e.get("boletines"), "quimica": (e.get("quimica") or [])[:3],
                    "espesor": (es.get("espesor") or [])[:2], "contacto": (es.get("contacto") or [])[:1]}
         filas.append({**{k: v for k, v in f.items() if k != "evid"}, "boletin": bol})
-    return {"material": material, "nombre": m["nombre"], "actualizado": d.get("actualizado"), "filas": filas}
+    return {"material": material, "nombre": m["nombre"], "actualizado": d.get("actualizado"), "actualizacion": actualizacion(),
+            "filas": filas}
 
 
 def materia_celda(material: str, codigo: str) -> dict | None:

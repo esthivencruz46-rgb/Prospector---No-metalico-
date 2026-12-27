@@ -42,3 +42,7 @@ analisis_materias_primas/
 # figuras de documentos que ninguna cuadrícula usa (24/12/2026)
 backend/datos/figuras_boletines_otras/
 backend/datos/*.log
+# actualización incremental del ranking (26/12/2026): fotos del catastro y de las áreas reservadas, solo en la laptop
+backend/datos/estado_catastro.json
+backend/datos/estado_reservadas.json
+backend/datos/actualizacion_ranking.lock

@@ -34,6 +34,10 @@ if %intentos% gtr 60 goto fallo
 curl -s -o nul http://localhost:5173/ || goto esperar
 curl -s -o nul http://127.0.0.1:8000/health || goto esperar
 start "" http://localhost:5173/
+rem RANKING AL DIA (26/12/2026): si la ultima actualizacion del ranking tiene 7 dias o mas, se revisan el catastro, las
+rem areas reservadas y (cada 30 dias) la geologia, se recalculan SOLO las cuadriculas que cambiaron y se suben a GitHub
+rem (Render se actualiza solo). Minimizado y con prioridad baja; registro en backend\datos\actualizacion_ranking.log.
+start "Prospector - ranking" /min /low /D "%~dp0backend" venv\Scripts\python.exe scripts\actualizar_ranking.py --si-toca 7 --publicar
 exit /b 0
 :fallo
 echo No se pudo encender Prospector RMI. Revise las ventanas "Prospector - servidor" y "Prospector - app".

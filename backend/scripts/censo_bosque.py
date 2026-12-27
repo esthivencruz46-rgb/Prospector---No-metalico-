@@ -62,12 +62,20 @@ def bosque(codigo: str) -> dict:
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     cods = sobrevivientes()
+    # INCREMENTAL (26/12/2026): WorldCover 2021 no cambia; solo se miden las sobrevivientes que aún no están
+    # («--todo» las vuelve a medir todas)
+    hecho = {}
+    if os.path.exists(SALIDA) and "--todo" not in sys.argv:
+        with open(SALIDA, encoding="utf-8") as fh:
+            hecho = json.load(fh).get("celdas", {})
+    pend = [c for c in cods if c not in hecho]
     with ThreadPoolExecutor(8) as ex:
-        res = list(ex.map(lambda c: (c, bosque(c)), cods))
+        res = list(ex.map(lambda c: (c, bosque(c)), pend))
+    hecho.update(dict(res))
     os.makedirs(os.path.dirname(SALIDA), exist_ok=True)
     with open(SALIDA, "w", encoding="utf-8") as fh:
-        json.dump({"fuente": "ESA WorldCover 2021 (clase 10)", "celdas": dict(res)}, fh, separators=(",", ":"))
-    print(f"{len(res)} cuadrículas → {os.path.abspath(SALIDA)}")
+        json.dump({"fuente": "ESA WorldCover 2021 (clase 10)", "celdas": hecho}, fh, separators=(",", ":"))
+    print(f"{len(res)} cuadrículas medidas ({len(hecho)} en total) → {os.path.abspath(SALIDA)}")
 
 
 if __name__ == "__main__":

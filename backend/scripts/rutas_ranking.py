@@ -23,7 +23,11 @@ KM_MAX = 900
 
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
-    tope = int(sys.argv[1]) if len(sys.argv) > 1 else None
+    # --solo-nuevas (26/12/2026, actualizar_ranking.py): solo las cuadrículas sin ruta; sin él, también se vuelven a
+    # trazar las de más de 30 días
+    solo_nuevas = "--solo-nuevas" in sys.argv
+    nums = [a for a in sys.argv[1:] if a.isdigit()]
+    tope = int(nums[0]) if nums else None
     hecho = json.loads(SALIDA.read_text(encoding="utf-8")).get("celdas", {}) if SALIDA.exists() else {}
     filas = [f for f in ranking.descripcion() if f["nivel"] in ("alta", "media") and not f["selva"] and f["km_fabrica"] <= KM_MAX]
     # también las cuadrículas del ranking por materia prima (dolomita, feldespatos; 10/12/2026): primero P1/P2
@@ -37,7 +41,7 @@ def main() -> None:
                 vistos.add(f["codigo"])
                 filas.append(f)
     hoy = time.time()
-    pend = [f for f in filas if not (hecho.get(f["codigo"]) and hoy - hecho[f["codigo"]].get("t", 0) < 30 * 86400)]
+    pend = [f for f in filas if not (hecho.get(f["codigo"]) and (solo_nuevas or hoy - hecho[f["codigo"]].get("t", 0) < 30 * 86400))]
     print(f"{len(filas)} cuadrículas candidatas · {len(filas) - len(pend)} ya trazadas · {len(pend)} por trazar", flush=True)
     if tope:
         pend = pend[:tope]

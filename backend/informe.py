@@ -23,6 +23,15 @@ def _cod(c: dict) -> str:
     return c.get("base") or c.get("codigo", "")
 
 
+def _usd(v, sin_prefijo=False) -> str:
+    """US$ con dos decimales a la peruana (1 234,56)."""
+    try:
+        t = f"{float(v):,.2f}".replace(",", " ").replace(".", ",")
+    except (TypeError, ValueError):
+        t = "—"
+    return t if sin_prefijo else f"US$ {t}"
+
+
 def _num(v, k=1) -> str:
     return f"{v:,.{k}f}".replace(",", " ").replace(".", ",")
 
@@ -1236,6 +1245,23 @@ def analisis(p: dict) -> bytes:
                    f"UTM WGS84 zona {pt.get('zona', '')} S) con {_num(float(pt.get('libre') or 0) + float(pt.get('libreR') or 0), 0)} ha "
                    f"de la base elegida libres y {_num(pt.get('conc') or 0, 0)} ha sobre concesiones (INGEMMET solo otorga lo libre).")
     secc.append({"titulo": "Geología y relieve", "vinetas": vin})
+    # COSTO PUESTO EN PLANTA (26/12/2026, pedido del usuario): partidas calculadas en la app (costos.ts) con la ruta del informe
+    co = p.get("costo") or {}
+    if co.get("partidas"):
+        tipo_c = "arena suelta" if co.get("tipo") == "arena" else "roca"
+        par_c = [f"Estimación por tonelada de producto puesta en la planta desde {co.get('destino') or 'el punto de la ruta'} "
+                 f"({tipo_c}): {_usd(co.get('total'))}/t."]
+        if co.get("frente_actual") is not None and co.get("precio_actual"):
+            d = float(co["frente_actual"])
+            par_c.append(f"Frente al precio actual ({_usd(co['precio_actual'])}/t): {_usd(abs(d))}/t {'menos' if d <= 0 else 'más'}.")
+        par_c.append("Parámetros: " + "; ".join(co.get("parametros") or []) + ". Valores referenciales editables en la app: "
+                     "reemplazarlos por cotizaciones de flete, maquinaria y planta de beneficio.")
+        secc.append({"titulo": "Costo puesto en planta", "parrafos": par_c,
+                     "tabla": {"cab": ["Partida", "Cálculo", "US$/t"], "anchos": [0.30, 0.52, 0.18],
+                               "filas": [[x.get("concepto", ""), x.get("detalle", ""), _usd(x.get("usd_t"), sin_prefijo=True)]
+                                         for x in co["partidas"]] + [["Total", "", _usd(co.get("total"), sin_prefijo=True)]],
+                               "nota": "Flete por t·km según el tipo de vía de la ruta (trocha incluye el tramo sin vía); acopio = "
+                                       "descarga, apilado y carga más el patio; acceso nuevo y vigencia, amortizados por tonelada."}})
     # síntesis
     par = []
     if pl:

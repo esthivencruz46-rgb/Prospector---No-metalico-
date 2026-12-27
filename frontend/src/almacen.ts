@@ -302,3 +302,11 @@ export async function escritorApp(): Promise<Escritor> {
     },
   };
 }
+
+// ------------------------------------------------------------------ copia de seguridad (respaldo.ts, 26/12/2026)
+export type AlmacenRespaldo = "analisis" | "adjuntos";
+/** Claves de un almacén (todas las materias primas). */
+export const clavesDe = (a: AlmacenRespaldo) =>
+  bd<IDBValidKey[]>("readonly", (s) => s.getAllKeys(), a).then((x) => (x ?? []).map(String)).catch(() => [] as string[]);
+export const leerDe = (a: AlmacenRespaldo, k: string) => bd<unknown>("readonly", (s) => s.get(k), a).catch(() => undefined);
+export const escribirEn = (a: AlmacenRespaldo, k: string, v: unknown) => bd("readwrite", (s) => s.put(v, k), a);

@@ -23,15 +23,19 @@ import PanelPetitorio, { usePetitorio, type Expediente } from "./Petitorio";
 import { cuadriculas100, etiquetaPet, petitorioPropio, type ResultadoC100 } from "./cuadriculas100";
 import Ranking, { type CeldaCalor } from "./Ranking";
 import RankingMateria, { MATERIAS_CON_RANKING, MateriaCelda } from "./RankingMateria";
+import EmitCelda from "./EmitCelda";
 import Biblioteca from "./Biblioteca";
 import Supermaduras, { SupermadurasCelda } from "./Supermaduras";
 import BoletinesCelda, { type PuntoBoletin } from "./BoletinesCelda";
 import SocialCelda from "./SocialCelda";
+import CostoPlanta from "./CostoPlanta";
+import { tipoMaterial } from "./costos";
 import PanelConcesion, { CLAVE_CONCESION, colorUnidad, concesionGuardada, csvGeologia, tocaCelda } from "./Concesiones";
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
+import Respaldo, { respaldoPendiente } from "./Respaldo";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
-  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera, BookmarkPlus, Info } from "lucide-react";
+  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera, BookmarkPlus, Info, DatabaseBackup } from "lucide-react";
 import { componerPrioridadSilice, mascaraZonas, type PrioridadLibre } from "./prioridadLibre";
 import {
   borrarAdjunto, borrarAnalisis, borrarTodosLosAnalisis, codigosConAnalisis, elegirRaiz, escritorApp, escritorLaptop,
@@ -468,6 +472,7 @@ export default function App() {
   // unidades supermaduras (informe de boletines): mismo mecanismo que el ranking (mapa de calor = capa del barrido)
   const [verSuper, setVerSuper] = useState(false);
   const [verBiblio, setVerBiblio] = useState(false);
+  const [verResp, setVerResp] = useState(false);   // copia de seguridad (26/12/2026)
   // CONCESIÓN ELEGIDA (03/12/2026): UNA; su borde en el mapa y, si se marca al generar, en las láminas / informe PDF
   const [concesion, setConcesion] = useState<ConcesionElegida | null>(concesionGuardada);
   const [verConc, setVerConc] = useState(false);
@@ -3260,6 +3265,7 @@ export default function App() {
           onCerrar={() => setVerSIG(false)} />
       )}
 
+      {verResp && <Respaldo onCerrar={() => setVerResp(false)} />}
       {verVig && (
         <PanelVigilancia st={vig} geocatmin={servicios.geocatmin} onCerrar={() => setVerVig(false)}
           onIr={(anillo) => mapaRef.current?.encuadrar(anillo)}
@@ -3542,9 +3548,13 @@ export default function App() {
           onClick={() => { setVerBiblio((v) => !v); setVerSuper(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><BookText size={20} /></button>
         <button aria-label="Barrido de región" data-desc="Puntúa muchas cuadrículas a la vez, sin créditos" className={verBarrido ? "oculto activo-barrido" : "oculto"}
           onClick={() => { setVerBarrido((v) => !v); setVerSuper(false); setVerCapas(false); }}><Radar size={20} /></button>
+        <button aria-label="Copia de seguridad" data-desc="Guarda carpetas, análisis y adjuntos en un archivo (para Google Drive)"
+          className={verResp ? "oculto activo" : "oculto"}
+          onClick={() => { setVerResp((v) => !v); setVerVig(false); setVerCapas(false); setVerRanking(false); setVerSuper(false); setVerPetitorio(false); }}>
+          <DatabaseBackup size={20} />{!verResp && respaldoPendiente() && <span className="insignia punto" />}</button>
         </div>
         <button className={masAbierto ? "solo-cel mas-btn activo" : "solo-cel mas-btn"} aria-label={masAbierto ? "Cerrar" : "Más herramientas"}
-          data-desc={masAbierto ? "Ocultar las herramientas de uso ocasional" : "Carpetas, vigilancia del catastro, biblioteca y barrido de región"}
+          data-desc={masAbierto ? "Ocultar las herramientas de uso ocasional" : "Carpetas, vigilancia del catastro, biblioteca, barrido de región y copia de seguridad"}
           onClick={() => setMasAbierto((v) => !v)}>
           {masAbierto ? <X size={20} /> : <MoreHorizontal size={20} />}
           {!masAbierto && vig.noLeidas > 0 && <span className="insignia">{vig.noLeidas}</span>}
@@ -3800,6 +3810,12 @@ export default function App() {
                     )}
                   </div>
                 )}
+                {(() => {
+                  // COSTO PUESTO EN PLANTA (26/12/2026): con los km de la ruta; arena o roca según la zona del destino
+                  const z = res?.afloramientos.find((x) => puntoYPoligono(destino.lat, destino.lon, x.geometria).dentro);
+                  const t = tipoMaterial(z ? `${z.unidad} ${z.litologia ?? ""} ${z.descripcion ?? ""}` : "", materiaId);
+                  return <CostoPlanta km={{ pista: rutaDestino.resumen.pista, trocha: rutaDestino.resumen.trocha, a_pie: rutaDestino.resumen.a_pie }} tipoInicial={t} />;
+                })()}
                 {rutaDestino.punto_destino && (
                   <div className="punto-ruta">
                     <span className="eti">Destino</span>
@@ -4182,6 +4198,9 @@ export default function App() {
             {celdaArea && conLectura && (
               <MateriaCelda material={materiaSel.id} codigo={celdaArea.base ?? celdaArea.codigo}
                 onRanking={() => { setVerRanking(true); setVerSuper(false); setVerBarrido(false); setVerPetitorio(false); setVerCapas(false); }} />
+            )}
+            {celdaArea && (materiaSel?.id === "dolomita" || materiaSel?.id === "caliza") && (
+              <EmitCelda sur={celdaArea.sur} oeste={celdaArea.oeste} norte={celdaArea.norte} este={celdaArea.este} materia={materiaSel.id} />
             )}
             {celdaArea && esSilice && (
               <SupermadurasCelda codigo={celdaArea.base ?? celdaArea.codigo}

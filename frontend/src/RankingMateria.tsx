@@ -3,13 +3,16 @@
 // de la carta 1:50 000 (1:100 000 solo sin 1:50 000), lo que dicen los boletines de la biblioteca de esa unidad, la
 // química de INGEMMET a ≤ 10 km y el catastro consultado en vivo. P1 = química de grado vidrio cerca · P2 = química
 // «casi», o carta / boletín con lectura alta o media · P3 = solo mención. Dentro de cada prioridad, por distancia.
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, FlaskConical, Trophy, X } from "lucide-react";
 import { API_URL, pedirCrudo } from "./api";
 import { celda25 } from "./geo";
 import Paginador, { usePaginas } from "./Paginador";
 import { guardarArchivo } from "./guardar";
 import type { CeldaCalor } from "./Ranking";
+import ActualizacionRanking, { type Actualizacion } from "./ActualizacionRanking";
+import { EditorCostos, useCostos } from "./CostoPlanta";
+import { costoPlanta, kmDeRanking, usd } from "./costos";
 
 type Nivel = "alta" | "media" | "baja" | "no";
 interface Cita { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean; nivel: Nivel; puntaje: number; a_favor: string[]; en_contra: string[];
@@ -39,7 +42,7 @@ export interface FilaMateria {
   boletin: { n_paginas: number; niveles: Partial<Record<Nivel, number>>; cita: Cita | null; boletines: string[]; antecedentes?: Cita[]; otras_citas?: Cita[];
     quimica: Record<string, number | string | boolean>[]; espesor: Estrato[]; contacto: Estrato[] } | null;
 }
-interface Datos { material: string; nombre: string; actualizado: string; filas: FilaMateria[] }
+interface Datos { material: string; nombre: string; actualizado: string; actualizacion?: Actualizacion | null; filas: FilaMateria[] }
 
 const corta = (u: string) => u.replace(/^Grupo [^-]+ - /, "").replace(/^(Formación|Grupo|Súper Unidad|Super Unidad)\s+/, "");
 
@@ -75,17 +78,25 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
   const [soloLibre, setSoloLibre] = useState(false);
   const [soloBoletin, setSoloBoletin] = useState(false);
   const [soloQuimica, setSoloQuimica] = useState(false);
+  // COSTO PUESTO EN PLANTA (26/12/2026): roca (dolomía, caliza, feldespato) con la ruta de la fila (o la recta × 1,35)
+  const pc = useCostos();
+  const [porCosto, setPorCosto] = useState(false);
+  const costoDe = (f: FilaMateria) => costoPlanta(kmDeRanking(f.ruta, f.km_fabrica), "roca", pc);
 
+  const [version, setVersion] = useState(0);
+  const recargar = useCallback(() => setVersion((v) => v + 1), []);
   useEffect(() => {
     setDatos(null); setError(null);
     pedirCrudo(`${API_URL}/ranking/materia/${encodeURIComponent(material)}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Error ${r.status}`))))
       .then((d: Datos) => setDatos(d)).catch((e) => setError((e as Error).message));
-  }, [material]);
+  }, [material, version]);
 
   const lista = useMemo(() => (datos?.filas ?? []).filter((f) => f.prioridad <= prio && (!dist || kmVia(f) <= dist)
     && (!soloLibre || (f.libre?.ha_interes_util ?? 0) > 0) && (!soloQuimica || f.quimica.length > 0)
-    && (!soloBoletin || (!!f.boletin?.cita && R_NIVEL[f.boletin.cita.nivel] <= 1))), [datos, prio, dist, soloLibre, soloBoletin, soloQuimica]);
+    && (!soloBoletin || (!!f.boletin?.cita && R_NIVEL[f.boletin.cita.nivel] <= 1)))
+    .map((f) => ({ f, c: porCosto ? costoDe(f).total : 0 })).sort((a, b) => a.c - b.c).map((x) => x.f), // eslint-disable-line react-hooks/exhaustive-deps
+  [datos, prio, dist, soloLibre, soloBoletin, soloQuimica, porCosto, pc]);
   const pag = usePaginas(lista);
 
   useEffect(() => {   // mapa de calor: más fuerte = mejor prioridad y más cerca
@@ -97,7 +108,7 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
 
   function csv() {
     const cab = "puesto;prioridad;motivo;cuadricula;km_carretera;km_planta_recta;unidad;carta;roca;lectura_carta;a_favor;en_contra;ha_lectura_alta;ha_lectura_media;ha_lectura_baja;"
-      + "boletin_lectura;boletin_cita;boletin_pagina;quimica_cercana;libre_pct;utilizable_pct;ha_interes_libre_utilizable;concesiones;areas_restringidas;descripcion";
+      + "boletin_lectura;boletin_cita;boletin_pagina;quimica_cercana;libre_pct;utilizable_pct;ha_interes_libre_utilizable;concesiones;areas_restringidas;descripcion;costo_puesto_planta_usd_t";
     const t = (s: unknown) => String(s ?? "").replace(/[;\r\n]+/g, " ");
     const n = (v: number | null | undefined) => (v == null ? "" : String(Math.round(v * 10) / 10).replace(".", ","));
     const filas = lista.map((f, i) => [i + 1, f.prioridad, f.motivo, f.codigo, f.ruta ? n(f.ruta.km_total) : "", f.km_fabrica, f.mejor.unidad, f.mejor.escala === "100K" ? "1:100 000" : "1:50 000",
@@ -106,7 +117,7 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
       f.boletin?.cita ? `${f.boletin.cita.codigo} p. ${f.boletin.cita.pagina}${f.boletin.cita.lugar ? ` (cerca de ${f.boletin.cita.lugar})` : ""}` : "",
       f.quimica.map((q) => `${q.sitio} (${q.km} km, ${q.grado}, ${q.unidad ?? "—"}): ${textoQuimica(material, q)}`).join(" | "),
       n(f.libre?.libre_pct), n(f.libre?.util_pct), n(f.libre?.ha_interes_util), f.libre?.n_concesiones ?? "",
-      (f.libre?.restricciones ?? []).map((r) => r.nombre).join(", "), f.mejor.descripcion].map(t).join(";"));
+      (f.libre?.restricciones ?? []).map((r) => r.nombre).join(", "), f.mejor.descripcion, n(costoDe(f).total)].map(t).join(";"));
     void guardarArchivo(new Blob(["﻿" + [cab, ...filas].join("\r\n")], { type: "text/csv" }), `ranking_${material}.csv`);
   }
 
@@ -124,6 +135,7 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
         nombra. Dentro de cada prioridad, la más cercana a la planta POR CARRETERA. Carta 1:50 000 (la 1:100 000 solo donde no
         hay 1:50 000). Los boletines regionales solo cuentan si la cita nombra una localidad de la cuadrícula.</small>
       {error && <p className="error-mp">No se pudo leer el ranking: {error}</p>}
+      {datos && <ActualizacionRanking act={datos.actualizacion} censo={datos.actualizado} onListo={recargar} />}
       {!datos && !error && <p className="explica">Cargando…</p>}
       {datos && (
         <>
@@ -138,6 +150,12 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
               Solo si un boletín describe la roca (lectura alta o media)</label>
             <label className="exactas-rk"><input type="checkbox" checked={soloQuimica} onChange={(e) => setSoloQuimica(e.target.checked)} />
               Solo con análisis químico cerca</label>
+            <label className="exactas-rk"><input type="checkbox" checked={porCosto} onChange={(e) => setPorCosto(e.target.checked)} />
+              Ordenar por costo puesto en planta (US$/t, más barato primero)</label>
+            <details className="plegable param-costo">
+              <summary><b>Costo puesto en planta: parámetros</b><small>flete, acopio, extracción, beneficio · * = distancia estimada</small></summary>
+              <EditorCostos tipo="roca" />
+            </details>
           </div>
           <div className="resumen-rk">
             <span><b>{lista.length.toLocaleString("es-PE")}</b><small>cuadrículas</small></span>
@@ -164,6 +182,9 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
                         ? `Desde el punto de la zona (${f.mejor.unidad}) más cercano a una vía: ${(f.ruta.km_sin_via ?? 0).toLocaleString("es-PE", { maximumFractionDigits: 1 })} km sin vía hasta ${f.ruta.via?.tipo ?? "la vía"}${f.ruta.via?.nombre ? ` ${f.ruta.via.nombre}` : ""} + ${num(f.ruta.km_carretera ?? 0)} km por carretera a la planta (pista ${num(f.ruta.km_pista)} · trocha ${num(f.ruta.km_trocha)})`
                         : `Por carretera desde la planta: pista ${num(f.ruta.km_pista)} · trocha ${num(f.ruta.km_trocha)} · a pie ${num(f.ruta.km_a_pie)} km · recta ${f.km_fabrica} km`)
                       : "Sin ruta trazada: distancia en línea recta"}>{f.ruta ? `${Math.round(f.ruta.km_total)} km por carretera${f.ruta.metodo === "zona" ? " (desde la zona)" : ""}` : `${f.km_fabrica} km en recta`}</i>
+                    {(() => { const c = costoDe(f); return (
+                      <i className="costo-rk" title={"Costo puesto en planta (referencial, parámetros editables abajo): " + c.partidas.map((x) => `${x.concepto} ${usd(x.usd_t)}`).join(" · ") + (c.km.estimada ? " · distancia estimada (recta × 1,35)" : "")}>
+                        ≈ {usd(c.total)}/t{c.km.estimada ? "*" : ""}</i>); })()}
                   </span>
                   <small className="desc-rk"><b>{f.mejor.roca}</b>{f.mejor.descripcion ? ` — ${f.mejor.descripcion}` : ""}</small>
                   {(f.mejor.favor.length > 0 || f.mejor.contra.length > 0) && (
@@ -235,7 +256,7 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
           <small className="nota-pet">Lectura automática del texto de INGEMMET (carta y boletines), no análisis químico: la dolomía se confirma
             con MgO, la caliza con CaO, MgO y Fe₂O₃ (grado vidrio = CaO ≥ 54,5 %, MgO ≤ 1,5 %, Fe₂O₃ ≤ 0,05 % y sin refractarios) y el
             feldespato con K₂O + Na₂O, Al₂O₃ y Fe₂O₃. Hectáreas = polígonos que nombran la roca, libres y utilizables; catastro
-            consultado el 09/12/2026 (cambia a diario). Química: solo muestras de una unidad que está en la cuadrícula (si la
+            {datos.actualizacion ? `revisado al ${datos.actualizacion.fecha.slice(0, 10).split("-").reverse().join("/")}` : "consultado el 09/12/2026"} (cambia a diario). Química: solo muestras de una unidad que está en la cuadrícula (si la
             muestra cae sobre un depósito, la unidad de la roca más cercana a ≤ 1 km). Censo del {datos.actualizado}.</small>
         </>
       )}

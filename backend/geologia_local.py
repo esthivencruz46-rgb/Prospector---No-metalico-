@@ -124,12 +124,12 @@ def _ids_por_recuadros(url: str, aviso=print, paso: float = 1.0) -> set[int]:
     return ids
 
 
-def descargar(escala: str, ruta: str = RUTA, aviso=print) -> int:
+def descargar(escala: str, ruta: str = RUTA, aviso=print, ids: list[int] | None = None) -> int:
     """Descarga (o completa) TODA la capa de esa escala. Reanudable: salta los OBJECTID ya guardados."""
     cfg = g.GEOLOGIA[escala]
     url = f"{g.BASE}/{cfg['servicio']}/MapServer/{cfg['capa']}/query"
     c = _con(ruta)
-    ids = sorted(_ids_por_recuadros(url, aviso))
+    ids = sorted(ids if ids is not None else _ids_por_recuadros(url, aviso))
     ya = {r[0] for r in c.execute("SELECT oid FROM pol WHERE escala = ?", (escala,))}
     faltan = [i for i in ids if i not in ya]
     aviso(f"[{escala}] {len(ids)} polígonos en GEOCATMIN · {len(ya)} ya guardados · {len(faltan)} por bajar")
@@ -161,3 +161,42 @@ def descargar(escala: str, ruta: str = RUTA, aviso=print) -> int:
         with c:
             c.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (f"completo_{escala}", time.strftime("%Y-%m-%d")))
     return n
+
+
+def sincronizar(escala: str, ruta: str = RUTA, aviso=print, max_cambio: float = 0.2) -> dict:
+    """ACTUALIZACIÓN INCREMENTAL (26/12/2026, scripts/actualizar_ranking.py): compara los OBJECTID de GEOCATMIN con
+    los guardados, baja solo los nuevos y borra los que INGEMMET quitó. Devuelve los recuadros (oeste, sur, este,
+    norte) de lo agregado y de lo quitado, para recalcular solo esas cuadrículas. Si cambia más de `max_cambio` de la
+    capa (INGEMMET la volvió a cargar con otros OBJECTID) no toca nada y lanza error: hay que rehacer la descarga."""
+    cfg = g.GEOLOGIA[escala]
+    url = f"{g.BASE}/{cfg['servicio']}/MapServer/{cfg['capa']}/query"
+    c = _con(ruta)
+    ids = _ids_por_recuadros(url, aviso)
+    ya = {oid: (pid, (mnx, mny, mxx, mxy)) for oid, pid, mnx, mxx, mny, mxy in c.execute(
+        "SELECT pol.oid, pol.id, idx.minx, idx.maxx, idx.miny, idx.maxy FROM pol JOIN idx ON idx.id = pol.id WHERE pol.escala = ?",
+        (escala,))}
+    nuevos = sorted(i for i in ids if i not in ya)
+    quitados = [oid for oid in ya if oid not in ids]
+    if ya and (len(nuevos) + len(quitados)) > max_cambio * max(len(ids), 1):
+        raise RuntimeError(f"[{escala}] cambió el {100 * (len(nuevos) + len(quitados)) / max(len(ids), 1):.0f} % de la capa "
+                           "(INGEMMET la recargó): borra datos/geologia.sqlite y vuelve a correr scripts/descargar_geologia.py")
+    cajas_q = [ya[o][1] for o in quitados]
+    if quitados:
+        with c:
+            for k in range(0, len(quitados), 500):
+                lote = [ya[o][0] for o in quitados[k:k + 500]]
+                marcas = ",".join("?" * len(lote))
+                c.execute(f"DELETE FROM pol WHERE id IN ({marcas})", lote)
+                c.execute(f"DELETE FROM idx WHERE id IN ({marcas})", lote)
+    if nuevos:
+        descargar(escala, ruta, aviso, ids=sorted(ids))
+    cajas_n = []
+    for k in range(0, len(nuevos), 500):
+        lote = nuevos[k:k + 500]
+        cajas_n += [(mnx, mny, mxx, mxy) for mnx, mxx, mny, mxy in c.execute(
+            f"SELECT idx.minx, idx.maxx, idx.miny, idx.maxy FROM pol JOIN idx ON idx.id = pol.id WHERE pol.escala = ? "
+            f"AND pol.oid IN ({','.join('?' * len(lote))})", (escala, *lote))]
+    with c:
+        c.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (f"revisado_{escala}", time.strftime("%Y-%m-%d")))
+    aviso(f"[{escala}] {len(nuevos)} polígonos nuevos · {len(quitados)} quitados")
+    return {"nuevos": len(nuevos), "quitados": len(quitados), "cajas": [list(b) for b in cajas_n + cajas_q]}

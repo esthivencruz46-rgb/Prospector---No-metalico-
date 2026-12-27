@@ -638,3 +638,77 @@ details.social-celda.plegable { border-left: 3px solid #dc2626; }
 .aviso-social { margin: 0; padding: 6px 8px; border-radius: 8px; background: rgba(219, 39, 119, .12); border: 1px solid rgba(219, 39, 119, .45); }
 .social-cuerpo .nota { margin: 0; font-size: 11.5px; }
 .social-cuerpo .nota.error { color: #fca5a5; }
+
+/* ---- Costo puesto en planta (26/12/2026, CostoPlanta.tsx y rankings) ---- */
+.costo-planta { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: var(--sup-1); border: 1px solid var(--borde);
+  border-left: 3px solid var(--cobre); box-shadow: var(--brillo); display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+.cab-costo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cab-costo b { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--suave); }
+.cab-costo b svg { color: var(--cobre); }
+.tipo-costo { display: inline-flex; border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; }
+.tipo-costo button { padding: 3px 10px; font-size: 11.5px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--suave); }
+.tipo-costo button.activo { background: color-mix(in srgb, var(--cobre) 22%, transparent); color: var(--texto); }
+.total-costo { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.total-costo b { font-family: var(--mono); font-size: 20px; color: var(--texto); }
+.total-costo small { font-size: 11.5px; }
+.total-costo .ahorro { color: #4ade80; }
+.total-costo .mas-caro { color: #fca5a5; }
+.partidas-costo { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.partidas-costo li { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 3px 0; border-bottom: 1px dashed var(--linea); }
+.partidas-costo li:last-child { border-bottom: 0; }
+.partidas-costo li b { font-family: var(--mono); font-size: 12px; font-weight: 600; }
+.partidas-costo li small { grid-column: 1 / -1; color: var(--tenue); font-size: 10.5px; }
+details.param-costo.plegable { margin: 0; border-left: 3px solid var(--cobre); }
+.editor-costos { display: flex; flex-direction: column; gap: 8px; }
+.editor-costos fieldset { margin: 0; padding: 6px 8px 8px; border: 1px solid var(--linea); border-radius: 8px; display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px 10px; }
+.editor-costos legend { padding: 0 4px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--suave); }
+.campo-costo { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--suave); }
+.campo-costo input, .campo-costo select { width: 100%; padding: 4px 6px; font-size: 12.5px; font-family: var(--mono); border-radius: 6px;
+  background: var(--sup-2); color: var(--texto); border: 1px solid var(--borde); }
+.campo-costo select { font-family: var(--display); }
+.campo-costo small { color: var(--tenue); font-size: 10.5px; }
+.editor-costos .nota { color: var(--tenue); font-size: 10.5px; }
+.tags-rk i.costo-rk { font-style: normal; font-family: var(--mono); color: var(--cobre); border-color: color-mix(in srgb, var(--cobre) 45%, transparent); }
+
+/* ---- Fecha de los datos del ranking y «Actualizar ahora» (26/12/2026, ActualizacionRanking.tsx) ---- */
+.actualizacion-rk { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 8px; padding: 6px 10px;
+  border-radius: 8px; background: var(--sup-1); border: 1px solid var(--linea); border-left: 3px solid var(--acento); font-size: 11.5px; color: var(--suave); }
+.actualizacion-rk b { font-family: var(--mono); color: var(--texto); font-weight: 600; }
+.actualizacion-rk button.enlace { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; }
+.actualizacion-rk .en-curso { display: inline-flex; align-items: center; gap: 5px; color: var(--acento); max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actualizacion-rk .error { color: #fca5a5; }
+.actualizacion-rk .girando { animation: gira-act 1.2s linear infinite; }
+@keyframes gira-act { to { transform: rotate(360deg); } }
+
+/* ---- Copia de seguridad (26/12/2026, Respaldo.tsx) ---- */
+.flotantes button[aria-label="Copia de seguridad"] { --tono: #34d399; }
+.insignia.punto { min-width: 9px; width: 9px; height: 9px; padding: 0; border-radius: 50%; }
+.panel-respaldo { position: absolute; z-index: 1068; right: 66px; top: calc(var(--cab) + 12px); width: min(440px, calc(100vw - 86px));
+  max-height: calc(100vh - var(--cab) - 60px); overflow-y: auto; background: var(--panel); border: 1px solid var(--borde);
+  border-left: 3px solid #34d399; border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--sombra); }
+@media (max-width: 760px) { .panel-respaldo { right: 10px; left: 10px; width: auto; top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); max-height: 70vh; } }
+.panel-respaldo .cab-pet b svg { color: #34d399; }
+.panel-respaldo .explica { margin: 0; font-size: 12px; color: var(--suave); line-height: 1.45; }
+.cifras-respaldo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.cifras-respaldo span { display: flex; flex-direction: column; align-items: center; padding: 6px; border-radius: 8px; background: var(--sup-1); border: 1px solid var(--linea); }
+.cifras-respaldo b { font-family: var(--mono); font-size: 17px; }
+.cifras-respaldo small { font-size: 10.5px; color: var(--suave); text-align: center; }
+.acciones-respaldo { display: flex; flex-wrap: wrap; gap: 8px; }
+.acciones-respaldo button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 9px; font-size: 13px; }
+.avance-respaldo { position: relative; height: 22px; border-radius: 6px; background: var(--sup-2); overflow: hidden; }
+.avance-respaldo div { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, #34d399 45%, transparent); transition: width .2s; }
+.avance-respaldo small { position: relative; display: block; padding: 3px 8px; font-size: 11px; }
+.ok-respaldo { margin: 0; color: #86efac; font-size: 12px; }
+.error-respaldo { margin: 0; color: #fca5a5; font-size: 12px; }
+.panel-respaldo .nota { color: var(--tenue); font-size: 11px; line-height: 1.45; }
+.panel-respaldo .girando { animation: gira-act 1.2s linear infinite; }
+
+/* ---- EMIT de la NASA en la cuadrícula (26/12/2026, EmitCelda.tsx; dolomita y caliza) ---- */
+details.emit-celda.plegable { border-left: 3px solid #a78bfa; }
+details.emit-celda summary b svg { color: #a78bfa; vertical-align: -2px; }
+.emit-celda .explica { display: block; margin: 4px 0 6px; font-size: 11.5px; color: var(--suave); line-height: 1.45; }
+.lista-emit { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; }
+.lista-emit li { display: grid; grid-template-columns: 1.5fr 1fr auto; gap: 8px; padding: 2px 0; border-bottom: 1px dashed var(--linea); }
+.emit-celda .nota, .emit-error { color: var(--tenue); font-size: 10.5px; }

@@ -363,6 +363,58 @@ def ranking_nacional():
     return {**ranking.resumen(), "filas": ranking.filas(), "vidrio": ranking.vidrio(), "descripcion": ranking.descripcion()}
 
 
+# ACTUALIZACIÓN INCREMENTAL DEL RANKING (26/12/2026): solo en la laptop (necesita datos/geologia.sqlite y los censos;
+# en Render el sistema de archivos se borra en cada despliegue). La corre scripts/actualizar_ranking.py en otro proceso.
+def _actualizador_disponible() -> bool:
+    return not os.environ.get("RENDER") and os.path.exists(os.path.join(os.path.dirname(__file__), "datos", "geologia.sqlite"))
+
+
+def _actualizador_en_curso() -> bool:
+    lock = os.path.join(os.path.dirname(__file__), "datos", "actualizacion_ranking.lock")
+    return os.path.exists(lock) and time.time() - os.path.getmtime(lock) < 6 * 3600
+
+
+@app.get("/ranking/actualizacion")
+def ranking_actualizacion():
+    """Fecha de la última actualización, si hay una en curso y las últimas líneas del registro."""
+    import ranking
+    log = os.path.join(os.path.dirname(__file__), "datos", "actualizacion_ranking.log")
+    lineas = []
+    if os.path.exists(log):
+        with open(log, encoding="utf-8", errors="replace") as fh:
+            lineas = [x.rstrip() for x in fh.readlines()[-12:]]
+    return {"disponible": _actualizador_disponible(), "en_curso": _actualizador_en_curso(),
+            "ultima": ranking.actualizacion(), "registro": lineas}
+
+
+@app.post("/ranking/actualizar")
+def ranking_actualizar(publicar: bool = True):
+    """Lanza la actualización incremental en segundo plano (catastro, áreas reservadas y, cada 30 días, geología)."""
+    if not _actualizador_disponible():
+        raise HTTPException(409, "La actualización del ranking corre en la laptop (con la geología local), no en este servidor.")
+    if _actualizador_en_curso():
+        return {"lanzado": False, "motivo": "ya hay una actualización en curso"}
+    import subprocess
+    script = os.path.join(os.path.dirname(__file__), "scripts", "actualizar_ranking.py")
+    banderas = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
+    subprocess.Popen([sys.executable, script] + (["--publicar"] if publicar else []), cwd=os.path.dirname(__file__),
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=banderas,
+                     env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    return {"lanzado": True}
+
+
+@app.get("/emit/cobertura")
+def emit_cobertura(sur: float, oeste: float, norte: float, este: float):
+    """Tomas EMIT (NASA) de minerales (calcita, dolomita…) sobre el recuadro: catálogo público CMR, sin cuenta."""
+    if not (-19 <= sur < norte <= 1 and -82 <= oeste < este <= -68) or (norte - sur) * (este - oeste) > 1:
+        raise HTTPException(422, "Recuadro fuera del Perú o mayor que 1 grado²")
+    import emit
+    try:
+        return emit.cobertura(sur, oeste, norte, este)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(424, f"El catálogo de la NASA (CMR) no respondió: {type(e).__name__}") from e
+
+
 @app.get("/ranking/materia/{material}")
 def ranking_materia(material: str):
     """Ranking de una materia prima distinta de la sílice (dolomita, feldespato_k, feldespato_na): carta 1:50 000,
@@ -793,6 +845,7 @@ class PeticionLamina(BaseModel):
     ruta_camion: str = ""             # veredicto de acceso para camión (rutas._resumen_camion)
     ruta_destino: str = ""            # coordenadas del punto de destino (grados y UTM)
     ruta_inicio: str = ""             # coordenadas del punto de inicio = la planta (grados y UTM)
+    costo: dict = {}                  # costo puesto en planta (costos.ts): {total, tipo, destino, partidas[{concepto, usd_t, detalle}], parametros}
     unidades: list[dict] = []          # unidades elegidas para la Prioridad (página «unidades» del informe)
     concesiones: list[dict] = []       # concesiones elegidas por el usuario: [{codigo, nombre, estado, geometria}] → solo el borde
     # cuadrículas de 100 ha (1 km UTM, como el catastro) con sus ha y petitorios propuestos (lámina «petitorio»)

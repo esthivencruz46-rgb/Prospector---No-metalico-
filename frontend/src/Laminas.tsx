@@ -11,7 +11,8 @@ const leyendaClases = (p0: number, menos: string, mas: string) => CLASES_COLOR.m
   return { color, texto: `Clase ${i + 1} · P${a}–P${b}${i === 0 ? ` (${menos})` : i === 9 ? ` (${mas})` : ""}` };
 });
 import { api, API_URL, despertarServidor, pedirCrudo, type Afloramiento, type ConcesionElegida, type GeologiaConcesion, type ResultadoBusqueda, type ResultadoSentinel, type Ruta } from "./api";
-import { gms, utm, type Celda } from "./geo";
+import { gms, puntoYPoligono, utm, type Celda } from "./geo";
+import { costoPlanta, leerCostos, tipoMaterial, usd } from "./costos";
 import { etiquetaPet, type ResultadoC100 } from "./cuadriculas100";
 import { guardarArchivo, pantallaEncendida, recordarInforme, tomarInforme } from "./guardar";
 
@@ -298,6 +299,10 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
         unidades_elegidas: (unidadesPrio ?? []).map((u) => u.nombre) } };
   }
 
+  // la MISMA ruta para la lámina «ruta» y el costo de la página «analisis» (sin ruta trazada se calcula una sola vez)
+  const rutaMemo = useRef<Promise<{ ruta: Ruta; destino: { lat: number; lon: number; nombre: string } }> | null>(null);
+  const rutaInforme = () => (ruta ? Promise.resolve(ruta) : rutaAuto ? (rutaMemo.current ??= rutaAuto()) : Promise.resolve(null));
+
   async function peticionBase(t: Tipo): Promise<Record<string, unknown>> {
     const base = { tipo: t, autor, empresa, proyecto, celda: celdaReq, subtitulo: esConc ? `Concesión ${celda.nombre}` : `Cuadrícula ${celda.codigo}` };
     switch (t) {
@@ -431,7 +436,13 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
           : [...new Set(res.afloramientos.map((a) => a.unidad))]).map((nombre) => ({ nombre })) };
       case "analisis": {
         const st = new Map((s2?.afloramientos ?? []).map((x) => [x.id, x]));
-        const r_ = ruta?.ruta;
+        const rr = await rutaInforme().catch(() => null);
+        const r_ = rr?.ruta;
+        // COSTO PUESTO EN PLANTA (26/12/2026): km de la ruta + parámetros del usuario; arena o roca según la zona del destino
+        const zd = rr ? res.afloramientos.find((x) => puntoYPoligono(rr.destino.lat, rr.destino.lon, x.geometria).dentro) : undefined;
+        const pcos = leerCostos();
+        const cos = r_ ? costoPlanta({ pista: r_.resumen.pista, trocha: r_.resumen.trocha, a_pie: r_.resumen.a_pie },
+          tipoMaterial(zd ? `${zd.unidad} ${zd.litologia ?? ""} ${zd.descripcion ?? ""}` : (mejorZona?.unidad ?? ""), materiaId), pcos) : null;
         return { ...base,
           zonas_s2: res.afloramientos.filter((a) => st.get(a.id)?.ndvi_pct != null).map((a) => {
             const x = st.get(a.id)!;
@@ -452,6 +463,11 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
           ...(r_ ? { ruta_km: r_.km_total, ruta_pista: r_.resumen.pista, ruta_trocha: r_.resumen.trocha,
             ruta_camion: r_.camion ? `${r_.camion.nombre}. ${r_.camion.texto}` : "",
             ruta_inicio: `${FABRICA_NOMBRE}: ${fabrica[0].toFixed(5)}, ${fabrica[1].toFixed(5)} · UTM ${(() => { const u = utm(fabrica[0], fabrica[1]); return `${Math.round(u.este)} E · ${Math.round(u.norte)} N · zona ${u.zona}${u.hemisferio} (WGS84)`; })()}`,
+            costo: cos ? { total: cos.total, tipo: cos.tipo, destino: rr!.destino.nombre, frente_actual: cos.frente_actual,
+              precio_actual: pcos.precio_actual, partidas: cos.partidas.map((x) => ({ concepto: x.concepto, usd_t: x.usd_t, detalle: x.detalle })),
+              texto: `≈ ${usd(cos.total)}/t`,
+              parametros: [`producción ${pcos.produccion.toLocaleString("es-PE")} t/año`, `acopio: ${pcos.acopio === "planta" ? "en la planta" : pcos.acopio === "ninguno" ? "sin acopio" : "al pie de la carretera"}`,
+                `flete US$ ${pcos.flete_pista.toLocaleString("es-PE")}/t·km en carretera y US$ ${pcos.flete_trocha.toLocaleString("es-PE")}/t·km en trocha`] } : {},
             ruta_destino: r_.punto_destino ? `${r_.punto_destino.lat.toFixed(5)}, ${r_.punto_destino.lon.toFixed(5)} · UTM ${r_.punto_destino.utm.texto} · ${r_.punto_destino.como_llegar ?? r_.punto_destino.maps}` : "" } : {}) };
       }
       case "protegidas":
@@ -578,7 +594,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
           ] };
       }
       case "ruta": {
-        const r = ruta ?? await rutaAuto!();   // sin ruta trazada: se calcula hasta la mejor zona libre
+        const r = (await rutaInforme())!;   // sin ruta trazada: se calcula hasta la mejor zona libre
         return { tipo: "ruta", autor, empresa, proyecto, titulo: "Mapa de ruta y distancias", subtitulo: `Planta KEDA → ${r.destino.nombre}`,
           ruta: { origen: { lat: fabrica[0], lon: fabrica[1], nombre: FABRICA_NOMBRE },
             destino: r.destino, bloques: r.ruta.bloques, km_total: r.ruta.km_total, km_linea_recta: r.ruta.km_linea_recta,
