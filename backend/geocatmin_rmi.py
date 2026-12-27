@@ -83,7 +83,106 @@ def bundle_ca() -> str:
     return destino
 
 
-_SES = requests.Session()
+# ---------------------------------------------------------------- SERVIDOR DE RESPALDO (26/12/2026)
+# INGEMMET tiene un segundo servidor, «geocatminnube», que respondió el 26/12/2026 con el principal caído (502).
+# Es un respaldo PARCIAL (probado consulta por consulta): geología 50K/100K (consultas, filtros y export), áreas
+# reservadas (salvo las capas 6 urbana y 21 faja marginal), cartografía base, boletines, comunidades
+# (SERV_OTRAS_FUENTES), catastro forestal y certificaciones/pasivos SÍ; el CATASTRO MINERO, la Carta IGN, REINFO,
+# UEA y la libre denunciabilidad NO (sin ellos no se afirma «libre»). Allí los nombres de campo vienen en
+# minúsculas («unidad»): se devuelven en MAYÚSCULAS, como en el principal. Tras una falla del principal (conexión,
+# tiempo o 5xx) se va directo al respaldo durante CAIDO_SEG. Solo con el GEOCATMIN real (no con el simulado).
+PRINCIPAL = "https://geocatmin.ingemmet.gob.pe/arcgis/rest/services"
+RESPALDO = os.environ.get("GEOCATMIN_RESPALDO", "https://geocatminnube.ingemmet.gob.pe/arcgis/rest/services").rstrip("/")
+EN_RESPALDO = {"SERV_GEOLOGIA_50K_INTEGRADA", "SERV_GEOLOGIA_100K_INTEGRADA", "SERV_AREA_RESERVADA", "SERV_OTRAS_FUENTES",
+               "SERV_CARTOGRAFIA_BASE_WGS84", "SERV_BOLETINES", "SERV_CATASTRO_FORESTAL", "SERV_CERTIFICADO_AMBIENTAL",
+               "SERV_PASIVO_AMBIENTAL"}
+CAIDO_SEG = 90
+ESTADO_RESPALDO = {"caido_hasta": 0.0, "usado": 0.0}
+
+
+def _url_respaldo(url: str) -> str | None:
+    """La misma dirección en el servidor de respaldo, si el servicio está allí (si no, None)."""
+    base = BASE.rstrip("/")
+    if not RESPALDO or base != PRINCIPAL or not url.startswith(base + "/"):
+        return None
+    servicio = url[len(base) + 1:].split("/", 1)[0].split("?", 1)[0]
+    return RESPALDO + url[len(base):] if servicio in EN_RESPALDO else None
+
+
+def _mayusculas(r) -> None:
+    """JSON del respaldo → nombres de campo en MAYÚSCULAS (atributos, fields, objectIdFieldName…)."""
+    c = r.content or b""
+    if not c.lstrip()[:1] == b"{":
+        return
+    try:
+        j = _json_de_respuesta(r)
+    except Exception:  # noqa: BLE001
+        return
+    if not isinstance(j, dict) or not any(k in j for k in ("features", "fields", "objectIdFieldName")):
+        return
+    for f in j.get("features") or []:
+        if isinstance(f, dict) and isinstance(f.get("attributes"), dict):
+            f["attributes"] = {k.upper(): v for k, v in f["attributes"].items()}
+    for f in j.get("fields") or []:
+        if isinstance(f, dict) and f.get("name"):
+            f["name"] = f["name"].upper()
+    for k in ("objectIdFieldName", "displayFieldName", "globalIdFieldName"):
+        if isinstance(j.get(k), str):
+            j[k] = j[k].upper()
+    if isinstance(j.get("fieldAliases"), dict):
+        j["fieldAliases"] = {k.upper(): v for k, v in j["fieldAliases"].items()}
+    r._content = json.dumps(j, ensure_ascii=False).encode("utf-8")
+    r.encoding = "utf-8"
+
+
+def _es_error(r) -> bool:
+    """¿Respuesta con error? (HTTP ≥ 400 o el JSON de error de ArcGIS, que llega con HTTP 200)."""
+    if r.status_code >= 400:
+        return True
+    return (r.content or b"").lstrip().startswith(b'{"error"')
+
+
+class _SesionGeocatmin(requests.Session):
+    """Sesión de GEOCATMIN que, si el principal no responde, repite la petición en el servidor de respaldo
+    (solo para los servicios que este tiene). Todo el backend usa _SES, así que vale para todas las consultas."""
+
+    def request(self, method, url, *args, **kwargs):
+        alt = _url_respaldo(url) if isinstance(url, str) else None
+        if alt is None:
+            return super().request(method, url, *args, **kwargs)
+        if time.time() < ESTADO_RESPALDO["caido_hasta"]:
+            try:
+                r = self._respaldo(method, alt, *args, **kwargs)
+                # 26/12/2026: el respaldo es un espejo PARCIAL (p. ej. SERV_AREA_RESERVADA 6 y 21 responden «Invalid or
+                # missing input parameters»): si responde con error se prueba el principal
+                if not _es_error(r):
+                    return r
+            except Exception:  # noqa: BLE001  (el respaldo también falló: se prueba el principal)
+                pass
+        try:
+            r = super().request(method, url, *args, **kwargs)
+        except (requests.ConnectionError, requests.Timeout):
+            ESTADO_RESPALDO["caido_hasta"] = time.time() + CAIDO_SEG
+            return self._respaldo(method, alt, *args, **kwargs)
+        if r.status_code in (502, 503, 504):
+            ESTADO_RESPALDO["caido_hasta"] = time.time() + CAIDO_SEG
+            try:
+                r2 = self._respaldo(method, alt, *args, **kwargs)
+                return r if _es_error(r2) else r2
+            except Exception:  # noqa: BLE001
+                return r
+        return r
+
+    def _respaldo(self, method, alt, *args, **kwargs):
+        r = super().request(method, alt, *args, **kwargs)
+        if r.status_code < 400:
+            _mayusculas(r)
+            r.headers["X-Prospector-Respaldo"] = "geocatminnube"
+            ESTADO_RESPALDO["usado"] = time.time()
+        return r
+
+
+_SES = _SesionGeocatmin()
 _SES.headers.update({"User-Agent": "ProspectorRMI/1.0 (+geologia; contacto en README)"})
 _SES.verify = bundle_ca()
 

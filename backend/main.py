@@ -139,6 +139,19 @@ def _geocatmin_responde() -> bool:
     return False
 
 
+def _respaldo_responde() -> bool | None:
+    """¿Responde el servidor de respaldo de INGEMMET (geocatminnube)? Solo se pregunta con el principal fallando.
+    None = no aplica (GEOCATMIN simulado)."""
+    if geocatmin_rmi.BASE.rstrip("/") != geocatmin_rmi.PRINCIPAL or not geocatmin_rmi.RESPALDO:
+        return None
+    try:
+        r = geocatmin_rmi._SES.get(f"{geocatmin_rmi.RESPALDO}/SERV_GEOLOGIA_100K_INTEGRADA/MapServer",
+                                   params={"f": "json"}, timeout=12)
+        return r.status_code == 200 and "layers" in r.text[:4000]
+    except Exception:  # noqa: BLE001
+        return False
+
+
 @app.get("/estado")
 def estado_servicios():
     """¿Responde GEOCATMIN? (para el indicador de la app; se revisa como máximo cada 60 s).
@@ -156,10 +169,12 @@ def estado_servicios():
             if f_geo:
                 if f_geo.result():
                     _ESTADO["geocatmin"], _ESTADO["fallos"] = True, 0
+                    _ESTADO["respaldo"] = None
                 else:
                     _ESTADO["fallos"] += 1
                     if _ESTADO["fallos"] >= 2:
                         _ESTADO["geocatmin"] = False
+                    _ESTADO["respaldo"] = _respaldo_responde()
                 _ESTADO["t"] = _t.time()
             if f_sid:
                 ok, motivo = f_sid.result()
@@ -171,7 +186,8 @@ def estado_servicios():
                     if _ESTADO["fallos_sid"] >= 2 or _ESTADO["sidemcat"] is None:
                         _ESTADO.update(sidemcat=False, sidemcat_motivo=motivo)
                 _ESTADO["t_sid"] = _t.time()
-    return {"geocatmin": _ESTADO["geocatmin"], "sentinel": sentinel_silice.disponible(),
+    return {"geocatmin": _ESTADO["geocatmin"], "geocatmin_respaldo": _ESTADO.get("respaldo"),
+            "sentinel": sentinel_silice.disponible(),
             "sidemcat": _ESTADO["sidemcat"], "sidemcat_motivo": _ESTADO["sidemcat_motivo"], **health()}
 
 
@@ -794,6 +810,11 @@ class PeticionLamina(BaseModel):
     extra: dict = {}                   # {filtros, carta, km_fabrica, fuente_s2, sin_satelite, unidades_elegidas}
 
 
+# Páginas de texto del informe (hojas A4 verticales, pueden ocupar varias hojas: ver laminas.pagina_texto)
+TIPOS_TEXTO = {"texto", "portada", "antecedentes", "unidades", "estratigrafia", "figuras", "resumen", "introduccion",
+               "metodos", "referencias", "coordenadas", "analisis", "social"}
+
+
 def _lamina_png(q: dict) -> bytes:
     """PNG de una página del informe según su tipo (lámina, descripción geológica, portada, texto…)."""
     import informe
@@ -802,7 +823,8 @@ def _lamina_png(q: dict) -> bytes:
              "antecedentes": informe.antecedentes, "unidades": informe.unidades, "estratigrafia": informe.estratigrafia,
              "figuras": informe.figuras, "resumen": informe.resumen, "introduccion": informe.introduccion,
              "metodos": informe.metodos, "referencias": informe.referencias, "coordenadas": informe.coordenadas,
-             "analisis": informe.analisis, "vista3d": laminas.vista3d_pagina}.get(q.get("tipo"), laminas.generar)
+             "analisis": informe.analisis, "vista3d": laminas.vista3d_pagina,
+             "social": informe.social}.get(q.get("tipo"), laminas.generar)
     return armar(q)
 
 
@@ -898,43 +920,120 @@ def informe_iniciar(p: PeticionInforme):
     _INFORMES[iid] = job
     paginas = [x.model_dump() for x in p.paginas]
 
-    def una(q):
+    def generar(q) -> bytes | None:
+        """PNG de una petición (con UN reintento) o, si falla, la página «no disponible» con su número."""
         # 11/12/2026: si una página falla (GEOCATMIN o Esri lentos justo al despertar el servidor) se reintenta UNA vez
+        for intento in (1, 2):
+            if job.get("cancelado"):
+                return None
+            try:
+                return _lamina_png(q)
+            except Exception as e:  # noqa: BLE001
+                if intento == 2 or job.get("cancelado"):
+                    job["errores"].append(f"{q.get('titulo') or q.get('tipo')}: {e}")
+                    if job.get("cancelado"):
+                        return None
+                    # 25/12/2026: en su lugar va una página «no disponible» con el mismo número (el índice y
+                    # «Página N de T» siguen valiendo); antes se saltaba y la numeración quedaba corrida
+                    try:
+                        import informe as _inf
+                        return _inf.no_disponible(q, e)
+                    except Exception:  # noqa: BLE001
+                        return None
+                time.sleep(3)
+        return None
+
+    def texto(i_q):
+        """Fase 1: páginas de texto sin número (se estampa después); devuelve (índice, PNG de sus hojas)."""
+        i, q = i_q
         try:
-            for intento in (1, 2):
-                if job.get("cancelado"):
-                    return None
-                try:
-                    png = _lamina_png(q)
-                    with Image.open(BytesIO(png)) as im:
-                        return _a_jpeg(im)         # se guarda comprimida (~1 MB), no en RGB (~13 MB)
-                except Exception as e:  # noqa: BLE001
-                    if intento == 2 or job.get("cancelado"):
-                        job["errores"].append(f"{q.get('titulo') or q.get('tipo')}: {e}")
-                        if job.get("cancelado"):
-                            return None
-                        # 25/12/2026: en su lugar va una página «no disponible» con el mismo número (el índice y
-                        # «Página N de T» siguen valiendo); antes se saltaba y la numeración quedaba corrida
-                        try:
-                            import informe as _inf
-                            with Image.open(BytesIO(_inf.no_disponible(q, e))) as im:
-                                return _a_jpeg(im)
-                        except Exception:  # noqa: BLE001
-                            return None
-                    time.sleep(3)
+            return i, generar({**q, "_sin_numero": True})
+        finally:
+            job["hechas"] += 1
+
+    def mapa(i_q):
+        """Fase 2: láminas (ya con su número de página definitivo) → JPEG."""
+        i, q = i_q
+        try:
+            png = generar(q)
+            if png is None:
+                return i, None
+            with Image.open(BytesIO(png)) as im:
+                return i, [_a_jpeg(im)]            # se guarda comprimida (~1 MB), no en RGB (~13 MB)
         finally:
             job["hechas"] += 1
 
     def trabajar():
+        # 26/12/2026: las páginas de TEXTO son hojas A4 verticales que pueden ocupar varias hojas. Por eso:
+        #  1) se generan primero (sin número) para saber cuántas hojas ocupa cada una;
+        #  2) se numera todo el documento, se corrige el índice (que la app armó con una hoja por página) y se
+        #     generan las láminas con su número definitivo;
+        #  3) se vuelve a generar el resumen con el índice corregido y se estampa «Página N de T» en el texto.
+        import laminas as _L
         try:
+            es_texto = [str(q.get("tipo")) in TIPOS_TEXTO for q in paginas]
+            hojas_txt: dict[int, bytes | None] = {}
             with ThreadPoolExecutor(INFORME_HILOS) as ex:
-                jpgs = [i for i in ex.map(una, paginas) if i is not None]
+                for i, png in ex.map(texto, [(i, q) for i, q in enumerate(paginas) if es_texto[i]]):
+                    hojas_txt[i] = png
             if job.get("cancelado"):
                 job["estado"] = "cancelado"
                 return
-            if not jpgs or len(job["errores"]) >= len(paginas):
+
+            def n_hojas(i):
+                if not es_texto[i]:
+                    return 1
+                png = hojas_txt.get(i)
+                if png is None:
+                    return 0
+                with Image.open(BytesIO(png)) as im:
+                    try:
+                        return max(1, int(im.info.get("paginas") or 1))
+                    except (TypeError, ValueError):
+                        return 1
+
+            cuantas = [n_hojas(i) for i in range(len(paginas))]
+            inicio, k = [], 1
+            for n in cuantas:
+                inicio.append(k)
+                k += n
+            total = k - 1
+            viejo_nuevo = {int(q.get("pagina") or 0): inicio[i] for i, q in enumerate(paginas) if q.get("pagina")}
+
+            def renumerar(q, i):
+                q = {**q, "pagina": inicio[i], "paginas": total}
+                if q.get("indice"):
+                    q["indice"] = [{**e, "pagina": viejo_nuevo.get(int(e.get("pagina") or 0), e.get("pagina"))}
+                                   for e in q["indice"]]
+                return q
+
+            mapas = [(i, renumerar(q, i)) for i, q in enumerate(paginas) if not es_texto[i]]
+            jpgs: dict[int, list[bytes] | None] = {}
+            with ThreadPoolExecutor(INFORME_HILOS) as ex:
+                for i, js in ex.map(mapa, mapas):
+                    jpgs[i] = js
+            if job.get("cancelado"):
+                job["estado"] = "cancelado"
+                return
+            for i, q in enumerate(paginas):
+                if not es_texto[i] or hojas_txt.get(i) is None:
+                    continue
+                png = hojas_txt.pop(i)
+                if q.get("tipo") == "resumen" and q.get("indice"):
+                    nuevo = generar({**renumerar(q, i), "_sin_numero": True})
+                    if nuevo is not None and len(_L.hojas_de(nuevo)) == cuantas[i]:
+                        png = nuevo
+                hojas = _L.hojas_de(png)
+                if q.get("tipo") == "portada":
+                    jpgs[i] = [_a_jpeg(h) for h in hojas]
+                else:
+                    jpgs[i] = [_a_jpeg(_L.estampar_numero(h, f"Página {inicio[i] + k_} de {total}"))
+                               for k_, h in enumerate(hojas)]
+            todo = [j_ for i in range(len(paginas)) for j_ in (jpgs.get(i) or [])]
+            if not todo or len(job["errores"]) >= len(paginas):
                 raise RuntimeError("no se pudo generar ninguna página")
-            job["pdf"] = _pdf_de_jpegs(jpgs, p.titulo)
+            job["pdf"] = _pdf_de_jpegs(todo, p.titulo)
+            job["hojas"] = len(todo)
             job["estado"] = "listo"
         except Exception as e:  # noqa: BLE001
             job["estado"] = "error"
@@ -950,7 +1049,7 @@ def informe_estado(iid: str):
     if not j:
         raise HTTPException(404, "Informe no encontrado (¿se reinició el servidor?).")
     return {"estado": j["estado"], "total": j["total"], "hechas": j["hechas"], "errores": j["errores"],
-            "mb": round(len(j["pdf"]) / 1e6, 1) if j["pdf"] else None}
+            "mb": round(len(j["pdf"]) / 1e6, 1) if j["pdf"] else None, "hojas": j.get("hojas")}
 
 
 @app.delete("/informe/{iid}")
@@ -996,16 +1095,17 @@ class PeticionPdf(BaseModel):
 
 @app.post("/pdf")
 def laminas_pdf(p: PeticionPdf):
-    """Une las láminas (PNG A3 de /lamina) en UN PDF de varias páginas, A3 apaisado a 150 ppp."""
+    """Une las láminas (PNG de /lamina) en UN PDF: láminas A3 apaisadas y hojas de texto A4 verticales, a 150 ppp."""
     import base64
     from io import BytesIO
     from PIL import Image
     if not 1 <= len(p.paginas) <= 20:
         raise HTTPException(status_code=422, detail="Entre 1 y 20 láminas por PDF.")
+    import laminas as _L
     imgs = []
     for d in p.paginas:
         try:
-            imgs.append(Image.open(BytesIO(base64.b64decode(d.split(",", 1)[-1]))).convert("RGB"))
+            imgs += _L.hojas_de(base64.b64decode(d.split(",", 1)[-1]))     # texto en varias hojas A4 → una por página
         except Exception as e:  # noqa: BLE001
             raise HTTPException(status_code=422, detail="Una de las láminas no es una imagen válida.") from e
     return Response(content=_pdf_de_imagenes(imgs, p.titulo), media_type="application/pdf")
@@ -1035,6 +1135,26 @@ def restricciones_area(p: Poligono):
     try:
         pol = geocatmin_rmi.validar_poligono(p.poligono)
         return restricciones.publicas(restricciones.consultar(pol))
+    except geocatmin_rmi.ErrorBusqueda as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"GEOCATMIN no respondió ({type(e).__name__}).") from e
+
+
+class PeticionSocial(BaseModel):
+    poligono: list[list[float]] = Field(..., min_length=3, max_length=500)
+    # zonas de la cuadrícula ({id, unidad, clase, geometria GeoJSON}) para decir qué comunidad cae en cada una
+    zonas: list[dict] = Field(default_factory=list, max_length=300)
+
+
+@app.post("/social")
+def social_area(p: PeticionSocial):
+    """Comunidades campesinas y nativas, pueblos indígenas, reservas PIACI y conflictos sociales registrados en el
+    área (social.py; 26/12/2026). Siempre en vivo (o por el servidor de respaldo de INGEMMET)."""
+    import social
+    try:
+        pol = geocatmin_rmi.validar_poligono(p.poligono)
+        return social.publico(social.consultar(pol, p.zonas))
     except geocatmin_rmi.ErrorBusqueda as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001

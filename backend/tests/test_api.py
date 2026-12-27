@@ -1134,3 +1134,20 @@ def test_100k_en_los_huecos_sin_50k():
     assert "1:100 000 en el resto" in d["motivo_escala"]
     from shapely.geometry import shape
     assert shape(z100["geometria"]).intersection(shape(z50["geometria"])).area < 1e-9   # sin solaparse
+
+
+def test_social():
+    """Comunidades y conflictos del área (social.py, SERV_OTRAS_FUENTES del simulado): la comunidad de prueba cubre
+    parte del AREA y una zona; el conflicto (2016) está dentro; siempre van las notas de límites y la legal."""
+    c = TestClient(app)
+    zona = {"id": "z1", "unidad": "Ki-ma", "clase": "A",
+            "geometria": {"type": "Polygon", "coordinates": [[[-76.50, -12.98], [-76.44, -12.98], [-76.44, -12.93], [-76.50, -12.93], [-76.50, -12.98]]]}}
+    d = c.post("/social", json={"poligono": AREA, "zonas": [zona]}).json()
+    com = d["comunidades"]
+    assert len(com) == 1 and com[0]["nombre"] == "Comunidad de Prueba" and com[0]["tipo"] == "Comunidad campesina"
+    assert 0 < com[0]["pct"] < 100 and com[0]["ha"] > 0 and "_geom" not in com[0]
+    assert d["zonas"][0]["comunidades"][0]["nombre"] == "Comunidad de Prueba"
+    assert 0 < d["zonas"][0]["comunidades"][0]["pct"] < 100
+    assert d["conflictos"] and d["conflictos"][0]["km"] == 0 and d["conflictos"][0]["fecha"] == "julio 2016"
+    assert "incompleta" in d["nota_campesinas"] and "asamblea" in d["nota_legal"] and "2016" in d["nota_conflictos"]
+    assert not d["avisos"] and "_geoms" not in d

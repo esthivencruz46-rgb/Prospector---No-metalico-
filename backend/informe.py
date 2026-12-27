@@ -130,68 +130,62 @@ def _carta_txt(p: dict) -> str:
 
 # ------------------------------------------------------------------ PORTADA
 def portada(p: dict) -> bytes:
-    """Portada del informe de investigación: panel azul tinta con el título, el área, el lugar y la ficha del
-    documento; a la derecha el área de estudio sobre imagen satelital con su ubicación en el Perú."""
+    """Portada del informe de investigación en A4 VERTICAL (26/12/2026): banda azul tinta con la marca, el tipo de
+    documento, el título, el área y el lugar; debajo el área de estudio sobre imagen satelital con su ubicación en el
+    Perú y la ficha del documento."""
     from io import BytesIO
 
     from PIL import Image, ImageDraw
     from shapely.geometry import shape
     L = laminas
     c = p["celda"]
-    W, H = L.LW, L.LH
+    W, H = L.PW, L.PH
+    X0, X1 = 96, W - 96
     lam = Image.new("RGB", (W, H), L.BLANCO)
     d = ImageDraw.Draw(lam)
-    xp = 1080
-    d.rectangle([0, 0, xp, H], fill=L.TINTA)
-    d.rectangle([xp, 0, xp + 12, H], fill=L.COBRE)
     claro, medio = (226, 232, 240), (176, 190, 208)
-    # marca
-    L._logo(d, 96, 88, 78)
-    d.text((196, 110), "PROSPECTOR RMI", font=L._fuente(30, True), fill=L.BLANCO, anchor="lm")
-    d.text((196, 148), "Exploración de minerales no metálicos", font=L._fuente(18), fill=medio, anchor="lm")
-    # tipo de documento y título
-    y = 360
-    d.text((96, y), "INFORME TÉCNICO DE INVESTIGACIÓN", font=L._fuente(24, True), fill=L.COBRE, anchor="lt")
-    d.rectangle([96, y + 46, 270, y + 50], fill=L.COBRE)
-    y += 96
+    # banda superior: se dibuja primero el texto en una hoja aparte para saber su alto
     titulo = (p.get("proyecto") or "").strip() or f"Evaluación de {_minus(p.get('materia') or 'arena silícea')}"
-    ft = L._serif(62, True)
-    lin = L._envolver(titulo, ft, xp - 200, d)
-    while len(lin) > 4 and ft.size > 40:
+    ft = L._serif(54, True)
+    lin = L._envolver(titulo, ft, X1 - X0, d)
+    while len(lin) > 4 and ft.size > 36:
         ft = L._serif(ft.size - 4, True)
-        lin = L._envolver(titulo, ft, xp - 200, d)
-    for t in lin[:5]:
-        d.text((96, y), t, font=ft, fill=L.BLANCO)
-        y += int(ft.size * 1.24)
-    y += 26
-    fa = L._serif(34)
-    for t in L._envolver(_area_txt(c), fa, xp - 200, d)[:2]:
-        d.text((96, y), t, font=fa, fill=claro)
-        y += 46
+        lin = L._envolver(titulo, ft, X1 - X0, d)
+    fa = L._serif(30)
+    lin_a = L._envolver(_area_txt(c), fa, X1 - X0, d)[:2]
     lug, zona = L.lugar_de(c)
-    d.text((96, y + 10), f"{lug} · Perú" if lug else "Perú", font=L._fuente(23), fill=medio)
-    # ficha del documento (dos columnas)
+    y_tit = 300
+    y_area = y_tit + int(ft.size * 1.22) * min(len(lin), 5) + 22
+    y_lug = y_area + 42 * len(lin_a) + 6
+    alto_banda = max(560, y_lug + 70)
+    d.rectangle([0, 0, W, alto_banda], fill=L.TINTA)
+    d.rectangle([0, alto_banda, W, alto_banda + 10], fill=L.COBRE)
+    L._logo(d, X0, 70, 70)
+    d.text((X0 + 96, 92), "PROSPECTOR RMI", font=L._fuente(28, True), fill=L.BLANCO, anchor="lm")
+    d.text((X0 + 96, 128), "Exploración de minerales no metálicos", font=L._fuente(17), fill=medio, anchor="lm")
+    d.text((X0, 214), "INFORME TÉCNICO DE INVESTIGACIÓN", font=L._fuente(23, True), fill=L.COBRE, anchor="lt")
+    d.rectangle([X0, 256, X0 + 170, 260], fill=L.COBRE)
+    for i, t in enumerate(lin[:5]):
+        d.text((X0, y_tit + i * int(ft.size * 1.22)), t, font=ft, fill=L.BLANCO)
+    for i, t in enumerate(lin_a):
+        d.text((X0, y_area + 42 * i), t, font=fa, fill=claro)
+    d.text((X0, y_lug + 4), f"{lug} · Perú" if lug else "Perú", font=L._fuente(21), fill=medio)
+    # ficha del documento (abajo, dos columnas) y nota final: se reservan para calcular el alto de la imagen
     la, lo = _centro(c)
     filas = [("Empresa", p.get("empresa") or "—"), ("Elaborado por", p.get("autor") or "—"),
              ("Materia prima", p.get("materia") or "—"), ("Hoja IGN 1:100 000", p.get("hoja100") or "—"),
              ("Centro del área (WGS 84)", f"{la:.5f}°, {lo:.5f}° · UTM {zona} S"), ("Fecha", _fecha_larga())]
-    yb = H - 110 - 80 * 3
-    d.line([(96, yb - 34), (xp - 96, yb - 34)], fill=(71, 85, 105), width=1)
-    colw = (xp - 192) // 2
-    for i, (k, v) in enumerate(filas):
-        x = 96 + (i % 2) * (colw + 24)
-        yy = yb + (i // 2) * 80
-        d.text((x, yy), k.upper(), font=L._fuente(15, True), fill=L.COBRE, anchor="lt")
-        d.text((x, yy + 24), L._cortar(d, v, L._fuente(22), colw - 10), font=L._fuente(22), fill=L.BLANCO, anchor="lt")
-    d.text((96, H - 70), "Documento elaborado con Prospector RMI a partir de información pública.",
-           font=L._fuente(16), fill=medio, anchor="lm")
+    alto_ficha = 3 * 66
+    y_nota = H - 78
+    y_ficha = y_nota - 40 - alto_ficha
     # área de estudio sobre imagen satelital
-    rx0, rx1, ry0 = xp + 12 + 80, W - 80, 92
-    d.text((rx0, ry0 + 12), "ÁREA DE ESTUDIO", font=L._fuente(18, True), fill=L.TINTA_S, anchor="lm")
-    d.line([(rx0, ry0 + 34), (rx1, ry0 + 34)], fill=L.LINEA, width=1)
-    d.rectangle([rx0, ry0 + 32, rx0 + 170, ry0 + 35], fill=L.COBRE)
-    mw, mh = rx1 - rx0, 1330
-    my0 = ry0 + 56
+    ry0 = alto_banda + 44
+    d.text((X0, ry0 + 10), "ÁREA DE ESTUDIO", font=L._fuente(17, True), fill=L.TINTA_S, anchor="lm")
+    d.line([(X0, ry0 + 30), (X1, ry0 + 30)], fill=L.LINEA, width=1)
+    d.rectangle([X0, ry0 + 28, X0 + 160, ry0 + 31], fill=L.COBRE)
+    mw = X1 - X0
+    my0 = ry0 + 48
+    mh = max(380, y_ficha - 30 - 70 - my0)
     o, s_, e, n = c["oeste"], c["sur"], c["este"], c["norte"]
     try:
         img, mr = L.satelite(o, s_, e, n, mw, mh, margen=0.25)
@@ -203,7 +197,7 @@ def portada(p: dict) -> bytes:
         try:
             for pol in L._poligonos(shape(g["geometria"])):
                 pts = [mr.geo_px(x, y_) for x, y_ in pol.exterior.coords]
-                dm.line(pts, fill=(0, 0, 0, 255), width=9, joint="curve")
+                dm.line(pts, fill=(0, 0, 0, 255), width=8, joint="curve")
                 dm.line(pts, fill=L.COLOR_CONC_SEL + (255,), width=4, joint="curve")
             leyenda.append(f"concesión {g.get('nombre') or g.get('codigo')} en cian")
         except Exception:  # noqa: BLE001
@@ -214,34 +208,41 @@ def portada(p: dict) -> bytes:
             tr = L._utm_a_geo(int(pt.get("zona") or zona))
             pts = [mr.geo_px(*tr.transform(v["este"], v["norte"])) for v in vs]
             col = L.COLOR_PET_PROPIO if pt.get("propio") else L.COLOR_PETITORIO
-            dm.line(pts + [pts[0]], fill=(0, 0, 0, 255), width=9, joint="curve")
+            dm.line(pts + [pts[0]], fill=(0, 0, 0, 255), width=8, joint="curve")
             dm.line(pts + [pts[0]], fill=col + (255,), width=4, joint="curve")
     if p.get("petitorios"):
         leyenda.append("petitorio en naranja" if any(x.get("propio") for x in p["petitorios"]) else "petitorios propuestos en magenta")
     area = [mr.geo_px(x, y_) for x, y_ in L._contorno_area(c, o, s_, e, n)]
-    dm.line(area + [area[0]], fill=(0, 0, 0, 255), width=10, joint="curve")
+    dm.line(area + [area[0]], fill=(0, 0, 0, 255), width=9, joint="curve")
     dm.line(area + [area[0]], fill=L.COBRE + (255,), width=5, joint="curve")
-    # norte
-    nx, ny = mw - 70, 40
-    dm.polygon([(nx, ny), (nx - 18, ny + 46), (nx, ny + 36), (nx + 18, ny + 46)], fill=(255, 255, 255, 235), outline=(0, 0, 0, 255))
-    dm.text((nx, ny + 66), "N", font=L._fuente(24, True), fill=(255, 255, 255, 255), anchor="mm", stroke_width=3, stroke_fill=(0, 0, 0, 255))
-    img = img.convert("RGB")
-    lam.paste(img, (rx0, my0))
-    d.rectangle([rx0 - 1, my0 - 1, rx0 + mw, my0 + mh], outline=L.TINTA, width=2)
-    # ubicación en el Perú (recuadro sobre la imagen)
-    bw, bh = 300, 390
-    bx, by = rx0 + 22, my0 + mh - bh - 22
+    nx, ny = mw - 56, 30                                       # norte
+    dm.polygon([(nx, ny), (nx - 16, ny + 42), (nx, ny + 32), (nx + 16, ny + 42)], fill=(255, 255, 255, 235), outline=(0, 0, 0, 255))
+    dm.text((nx, ny + 60), "N", font=L._fuente(22, True), fill=(255, 255, 255, 255), anchor="mm", stroke_width=3, stroke_fill=(0, 0, 0, 255))
+    lam.paste(img.convert("RGB"), (X0, my0))
+    d.rectangle([X0 - 1, my0 - 1, X0 + mw, my0 + mh], outline=L.TINTA, width=2)
+    bw = 230                                                    # ubicación en el Perú (recuadro sobre la imagen)
+    bh = min(300, mh - 40)
+    bx, by = X0 + 18, my0 + mh - bh - 18
     d.rectangle([bx, by, bx + bw, by + bh], fill=L.BLANCO, outline=L.TINTA, width=2)
-    d.text((bx + bw / 2, by + 20), "UBICACIÓN", font=L._fuente(15, True), fill=L.TINTA_S, anchor="mm")
-    L.mapa_peru(d, bx + 14, by + 38, bw - 28, bh - 52, la, lo)
+    d.text((bx + bw / 2, by + 18), "UBICACIÓN", font=L._fuente(14, True), fill=L.TINTA_S, anchor="mm")
+    L.mapa_peru(d, bx + 12, by + 34, bw - 24, bh - 46, la, lo)
     pie = ("Figura 1. Área de estudio (borde cobre) sobre imagen satelital Esri World Imagery"
            + ("; " + "; ".join(leyenda) if leyenda else "") + ". Recuadro: ubicación en el Perú.")
-    for i, t in enumerate(L._envolver(pie, L._oblicua(17), mw, d)[:2]):
-        d.text((rx0, my0 + mh + 18 + 24 * i), t, font=L._oblicua(17), fill=L.GRIS)
+    for i, t in enumerate(L._envolver(pie, L._oblicua(16), mw, d)[:2]):
+        d.text((X0, my0 + mh + 14 + 22 * i), t, font=L._oblicua(16), fill=L.GRIS)
+    # ficha
+    d.line([(X0, y_ficha - 22), (X1, y_ficha - 22)], fill=L.LINEA, width=1)
+    colw = (mw - 30) // 2
+    for i, (k, v) in enumerate(filas):
+        x = X0 + (i % 2) * (colw + 30)
+        yy = y_ficha + (i // 2) * 66
+        d.text((x, yy), k.upper(), font=L._fuente(14, True), fill=L.COBRE_O, anchor="lt")
+        d.text((x, yy + 22), L._cortar(d, v, L._fuente(20), colw - 6), font=L._fuente(20), fill=L.TINTA, anchor="lt")
     nota = ("Información referencial elaborada con datos públicos (INGEMMET, ESA Copernicus, IGN, OpenStreetMap). No reemplaza "
             "la verificación de campo, el muestreo ni la consulta oficial en INGEMMET.")
-    for i, t in enumerate(L._envolver(nota, L._fuente(15), mw, d)[:2]):
-        d.text((rx0, my0 + mh + 78 + 21 * i), t, font=L._fuente(15), fill=L.GRIS)
+    d.line([(X0, y_nota - 14), (X1, y_nota - 14)], fill=L.LINEA, width=1)
+    for i, t in enumerate(L._envolver(nota, L._fuente(14), mw, d)[:2]):
+        d.text((X0, y_nota + 19 * i), t, font=L._fuente(14), fill=L.GRIS)
     buf = BytesIO()
     lam.save(buf, format="PNG", optimize=True)
     return buf.getvalue()
@@ -321,7 +322,7 @@ def resumen(p: dict) -> bytes:
     secc = [{"titulo": "Resumen", "recuadro": True, "parrafos": [" ".join(par1), " ".join(par2)]},
             {"titulo": "Palabras clave", "parrafos": ["; ".join(x for x in claves if x) + "."]},
             {"titulo": "Cifras principales", "datos": cifras},
-            {"titulo": "Índice", "nueva_columna": True, "indice": p.get("indice") or []}]
+            {"titulo": "Índice", "nueva_pagina": True, "indice": p.get("indice") or []}]
     return laminas.pagina_texto({**b, "titulo": "Resumen e índice", "capitulo": {},
                                  "fuente": "INGEMMET · ESA Copernicus · IGN", "secciones": secc})
 
@@ -692,7 +693,7 @@ NOMBRE_TIPO = {
     "figuras": "Figuras y tablas de los documentos", "analisis": "Síntesis, conclusiones y recomendaciones",
     "referencias": "Referencias", "introduccion": "Introducción", "metodos": "Materiales y métodos",
     "coordenadas": "Ficha de coordenadas", "resumen": "Resumen e índice", "portada": "Portada",
-    "geologia": "Mapa de geología de interés",
+    "geologia": "Mapa de geología de interés", "social": "Condición social",
 }
 
 
@@ -709,6 +710,9 @@ def no_disponible(p: dict, motivo) -> bytes:
         "responde en ese momento. Vuelva a generar el informe cuando el servicio esté en línea: el resto del "
         "documento y su numeración no cambian."]}]
     return laminas.pagina_texto({**p, "titulo": nombre, "secciones": secc})
+
+
+MAX_VERTICES_FICHA = 400          # más vértices: «ver la exportación SIG»
 
 
 def coordenadas(p: dict) -> bytes:
@@ -795,42 +799,23 @@ def coordenadas(p: dict) -> bytes:
                                  "compacta": True,
                                  "filas": [[str(i), f"{q['e']} · {q['n']}", _ha_txt(float(q.get('libre') or 0) + float(q.get('libreR') or 0)),
                                             _ha_txt(q.get("conc"))] for i, q in enumerate(o["cuadriculas"], 1)]}})
-    # Distribución en la página (dos columnas de `colw` px y `disp` px de alto útil):
-    #  A) identificación + cuadros a la izquierda y el plano a toda la altura a la derecha (lo normal: ≤ ~15 vértices);
-    #  B) identificación + plano a la izquierda y los cuadros a la derecha;
-    #  C) muchos vértices: el cuadro corre por las dos columnas (sin plano; el polígono va en todas las láminas).
+    # Hoja A4 vertical (26/12/2026): identificación, plano de ubicación (llena lo que queda de la primera hoja) y el
+    # cuadro de vértices, que sigue en la hoja siguiente si no cabe (con el encabezado repetido).
     L = laminas
-    colw = (L.LW - 2 * L.M - 8 - 64) // 2
-    disp = (L.LH - L.M - L.PIE - 22) - (L.M + L.CABEZA + 30)
+    colw = L.TEXTO_W
     geos = [geo for _, geo in partes]
     pie_pl = f"Polígono con sus vértices numerados sobre imagen Esri World Imagery; grilla UTM WGS 84 zona {zona} S."
-
-    def plano(alto):
-        try:
-            return _plano(geos, color, colw, alto)
-        except Exception:  # noqa: BLE001
-            return None
-
-    izq = [sec_id, cuadro(filas, len(filas) > 30)] + extras
-    if _alto_secciones(izq, colw) <= disp - 10:                                   # A
-        alto_pl = min(1290, disp - 60 - 76 - 6)
-        im_pl = plano(alto_pl)
-        secc = izq + ([{"titulo": "Plano de ubicación", "nueva_columna": True, "alto_img": alto_pl,
-                        "imagenes": [{"img": im_pl, "pie": pie_pl}]}] if im_pl is not None else [])
-    else:
-        der = [{**cuadro(filas, len(filas) > 30), "nueva_columna": True}] + extras
-        alto_pl = min(640, disp - _alto_secciones([sec_id], colw) - 60 - 76 - 6)
-        if _alto_secciones(der, colw) <= disp - 10 and alto_pl >= 320:              # B
-            im_pl = plano(alto_pl)
-            secc = [sec_id] + ([{"titulo": "Plano de ubicación", "alto_img": alto_pl, "imagenes": [{"img": im_pl, "pie": pie_pl}]}]
-                               if im_pl is not None else []) + der
-        else:                                                                     # C
-            cab_ = disp - _alto_secciones([sec_id], colw) - 60 - 32 - 36 - 80
-            cap = max(4, cab_ // 31 + (disp - 36 - 100) // 31)
-            if len(filas) > cap:
-                resto = len(filas) - (cap - 1)
-                filas = filas[: cap - 1] + [["…", f"{resto} vértices más", "(ver la exportación", "SIG: KMZ o", "shapefile)"]]
-            secc = [sec_id, cuadro(filas, True)] + extras
+    resto = L.CUERPO_1 - _alto_secciones([sec_id], colw) - 60 - 76 - 12
+    alto_pl = max(480, min(820, resto))
+    try:
+        im_pl = _plano(geos, color, colw, alto_pl)
+    except Exception:  # noqa: BLE001
+        im_pl = None
+    if len(filas) > MAX_VERTICES_FICHA:
+        resto_v = len(filas) - (MAX_VERTICES_FICHA - 1)
+        filas = filas[: MAX_VERTICES_FICHA - 1] + [["…", f"{resto_v} vértices más", "(ver la exportación", "SIG: KMZ o", "shapefile)"]]
+    secc = [sec_id] + ([{"titulo": "Plano de ubicación", "alto_img": alto_pl, "imagenes": [{"img": im_pl, "pie": pie_pl}]}]
+                       if im_pl is not None else []) + [cuadro(filas, len(filas) > 30)] + extras
     return laminas.pagina_texto({**b, "titulo": f"Ficha de coordenadas · {nombre}",
                                  "fuente": "INGEMMET (catastro minero) · cálculo propio" if not es_pet else "Simulación sobre la grilla del catastro",
                                  "secciones": secc})
@@ -1280,3 +1265,148 @@ def analisis(p: dict) -> bytes:
     secc.append({"titulo": "Recomendaciones", "vinetas": rec})
     return laminas.pagina_texto({**_base(p), "titulo": "Síntesis, conclusiones y recomendaciones",
                                  "fuente": "Sentinel-2 · INGEMMET · Copernicus DEM", "secciones": secc})
+
+
+# ---------------------------------------------------------------- CONDICIÓN SOCIAL (26/12/2026, pedido del usuario)
+COLOR_SOCIAL = {"campesina": (190, 75, 60), "nativa": (217, 119, 6), "pueblo": (147, 51, 234), "piaci": (190, 24, 93)}
+
+
+def _fecha_peru(iso: str) -> str:
+    """dd/mm/aaaa en hora de Perú (UTC−5) de una fecha ISO en UTC."""
+    from datetime import datetime, timedelta
+    try:
+        return (datetime.fromisoformat(str(iso)) - timedelta(hours=5)).strftime("%d/%m/%Y")
+    except ValueError:
+        return _fecha_txt(str(iso)[:10])
+
+
+def _poligono_area(c: dict):
+    from shapely.geometry import Polygon, box
+    if c.get("poligono") and len(c["poligono"]) >= 3:
+        return Polygon(c["poligono"])
+    return box(c["oeste"], c["sur"], c["este"], c["norte"])
+
+
+def _plano_social(pol, geoms: list, conflictos: list[dict], ancho: int, alto: int):
+    """Satélite del área con las comunidades (relleno por tipo y número), el ámbito de pueblos indígenas (solo borde),
+    el borde del área y los conflictos registrados (triángulos numerados)."""
+    from PIL import ImageDraw
+    L = laminas
+    o, s, e, n = pol.bounds
+    img, mr = L.satelite(o, s, e, n, ancho, alto, margen=0.18)
+    dm = ImageDraw.Draw(img, "RGBA")
+    f_n = L._fuente(15, True)
+    numero = 0
+    for nombre, clave, g_ in geoms:
+        col = COLOR_SOCIAL.get(clave, (120, 120, 120))
+        partes = getattr(g_, "geoms", [g_])
+        for pol_ in partes:
+            if pol_.geom_type != "Polygon":
+                continue
+            pts = [mr.geo_px(x, y) for x, y in pol_.exterior.coords]
+            if clave == "pueblo":
+                dm.line(pts, fill=col + (230,), width=3)
+            else:
+                dm.polygon(pts, fill=col + (95,), outline=col + (255,))
+                dm.line(pts, fill=col + (255,), width=3)
+        if clave != "pueblo":
+            numero += 1
+            x, y = mr.geo_px(g_.representative_point().x, g_.representative_point().y)
+            dm.ellipse([x - 15, y - 15, x + 15, y + 15], fill=(255, 255, 255, 240), outline=col + (255,), width=3)
+            dm.text((x, y), str(numero), font=f_n, fill=(20, 24, 31, 255), anchor="mm")
+    pts = [mr.geo_px(x, y) for x, y in pol.exterior.coords]
+    dm.line(pts, fill=(0, 0, 0, 255), width=7)
+    dm.line(pts, fill=(34, 211, 238, 255), width=3)
+    for i, cf in enumerate(conflictos[:9], 1):
+        x, y = mr.geo_px(cf["lon"], cf["lat"])
+        if 0 <= x <= ancho and 0 <= y <= alto:
+            dm.polygon([(x, y - 17), (x - 15, y + 11), (x + 15, y + 11)], fill=(250, 204, 21, 245), outline=(0, 0, 0, 255))
+            dm.text((x, y + 2), str(i), font=L._fuente(13, True), fill=(20, 24, 31, 255), anchor="mm")
+    nx, ny = ancho - 40, 30
+    dm.polygon([(nx, ny), (nx - 13, ny + 34), (nx, ny + 26), (nx + 13, ny + 34)], fill=(255, 255, 255, 235), outline=(0, 0, 0, 255))
+    dm.text((nx, ny + 50), "N", font=L._fuente(19, True), fill=(255, 255, 255, 255), anchor="mm", stroke_width=3, stroke_fill=(0, 0, 0, 255))
+    return img.convert("RGB")
+
+
+def social(p: dict) -> bytes:
+    """Condición social del área: comunidades campesinas y nativas, ámbito de pueblos indígenas, reservas PIACI y
+    conflictos registrados por la Defensoría, con plano, notas de límites de la información y qué verificar."""
+    import social as soc
+    b = _base(p)
+    c = p["celda"]
+    pol = _poligono_area(c)
+    zonas = [{"id": i, "unidad": z.get("unidad"), "clase": z.get("clase"), "geometria": z.get("geometria")}
+             for i, z in enumerate(p.get("zonas") or []) if z.get("geometria")]
+    r = soc.consultar(pol, zonas)
+    com, pue, pia, conf = r["comunidades"], r["pueblos"], r["piaci"], r["conflictos"]
+    area = laminas.nombre_area(c)
+    # resumen
+    if com:
+        ha = sum(x["ha"] for x in com)
+        pct = sum(x["pct"] for x in com)
+        res = (f"El área ({area}) se superpone con {len(com)} comunidad{'es' if len(com) != 1 else ''} "
+               f"({'campesinas' if all(x['clave'] == 'campesina' for x in com) else 'campesinas o nativas'}) registrada"
+               f"{'s' if len(com) != 1 else ''} en la capa oficial: {_num(ha, 0)} ha, {_num(min(pct, 100), 1)} % del área. "
+               "En esos sectores el terreno superficial es de la comunidad: cualquier exploración o explotación requiere "
+               "su acuerdo, aprobado por la asamblea.")
+    else:
+        res = (f"La capa oficial no registra comunidades campesinas ni nativas dentro del área ({area}). "
+               + ("En este departamento la capa está muy incompleta, así que esto NO prueba que no haya comunidad: "
+                  "debe verificarse." if (r.get("campesinas_en_departamento") or 0) < 100 else
+                  "Aun así debe verificarse en campo y en los registros públicos."))
+    if pue:
+        res += (f" El área está en el ámbito referencial del pueblo indígena {', '.join(sorted({x['nombre'] for x in pue}))} "
+                "(Ministerio de Cultura): si se confirma una comunidad de ese pueblo, corresponde consulta previa.")
+    if pia:
+        res += " ATENCIÓN: se superpone con una reserva o solicitud para pueblos en aislamiento (PIACI): no es viable."
+    if conf:
+        res += (f" La Defensoría del Pueblo registró {len(conf)} conflicto{'s' if len(conf) != 1 else ''} social"
+                f"{'es' if len(conf) != 1 else ''} a menos de {r['km_conflictos']} km (datos hasta 2016–2017).")
+    secc: list[dict] = [{"titulo": "Resumen", "parrafos": [res], "recuadro": True}]
+    # plano
+    try:
+        plano = _plano_social(pol, r.get("_geoms") or [], conf, laminas.TEXTO_W, 700)
+        pie = ("Plano: comunidades campesinas (rojo), nativas (ámbar) y reservas PIACI (magenta) numeradas como en la "
+               "tabla; ámbito de pueblo indígena (borde violeta); conflictos registrados (triángulos amarillos); "
+               "borde del área (celeste). Fondo: Esri World Imagery.")
+        secc.append({"titulo": "Plano", "imagenes": [{"img": plano, "pie": pie}], "alto_img": 700})
+    except Exception:  # noqa: BLE001
+        pass
+    if com or pia:
+        filas = [[str(i), x["nombre"], x["tipo"].replace("Comunidad ", "C. "), x["lugar"] or "—",
+                  _num(x["ha"], 0), _num(x["pct"], 1), x["pueblo"] or "—"] for i, x in enumerate(com + pia, 1)]
+        secc.append({"titulo": "Comunidades y reservas en el área", "tabla": {
+            "cab": ["N.º", "Nombre", "Tipo", "Distrito, provincia, departamento", "ha", "% área", "Pueblo"],
+            "anchos": [0.05, 0.22, 0.14, 0.27, 0.09, 0.09, 0.14], "filas": filas, "compacta": True,
+            "nota": "ha y % = superficie de cada comunidad DENTRO del área analizada. Fuente: COFOPRI-MIDAGRI y "
+                    "Ministerio de Cultura (GEOCATMIN, SERV_OTRAS_FUENTES)."}})
+    filas_z = []
+    for z in r.get("zonas") or []:
+        for cm in z["comunidades"]:
+            filas_z.append([_corto(z.get("unidad") or "—"), z.get("clase") or "—", cm["nombre"], cm["tipo"].replace("Comunidad ", "C. "),
+                            _num(cm["pct"], 1)])
+    if filas_z:
+        secc.append({"titulo": "Zonas de interés dentro de comunidades", "tabla": {
+            "cab": ["Unidad", "Clase", "Comunidad o ámbito", "Tipo", "% de la zona"],
+            "anchos": [0.28, 0.08, 0.30, 0.20, 0.14], "filas": filas_z[:40], "compacta": True}})
+    if conf:
+        filas_c = [[str(i), _num(x["km"], 1) if x["km"] else "dentro", x["tipo"] or "—", x["fecha"] or "—",
+                    (x["caso"] or "—")[:220]] for i, x in enumerate(conf[:12], 1)]
+        secc.append({"titulo": "Conflictos sociales registrados (antecedente)", "tabla": {
+            "cab": ["N.º", "km", "Tipo", "Último dato", "Caso"], "anchos": [0.05, 0.08, 0.15, 0.13, 0.59],
+            "filas": filas_c, "compacta": True, "nota": r["nota_conflictos"]}})
+    else:
+        secc.append({"titulo": "Conflictos sociales registrados", "parrafos": [
+            f"La capa de la Defensoría del Pueblo en GEOCATMIN no registra conflictos a menos de {r['km_conflictos']} km. "
+            + r["nota_conflictos"]]})
+    vin = [f"Qué significa «libre»|: {r['nota_legal']}",
+           f"Límite de la información|: {r['nota_campesinas']}",
+           "Qué verificar antes de invertir|: registro de comunidades de la Dirección Regional Agraria y partida registral "
+           "en SUNARP; Base de Datos de Pueblos Indígenas del Ministerio de Cultura; municipalidad distrital; reporte "
+           "mensual de conflictos de la Defensoría; visita de campo y conversación con las autoridades locales.",
+           "Fuente|: " + r["fuente"] + f", consulta del {_fecha_peru(r['consultado'])}."]
+    secc.append({"titulo": "Cómo leer esta página", "vinetas": vin})
+    if r.get("avisos"):
+        secc.append({"titulo": "Avisos", "vinetas": [f"No disponible|: {a}" for a in r["avisos"]]})
+    return laminas.pagina_texto({**b, "titulo": f"Condición social · {area}",
+                                 "fuente": "INGEMMET (COFOPRI-MIDAGRI · Cultura · Defensoría)", "secciones": secc})

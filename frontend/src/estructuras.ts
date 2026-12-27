@@ -5,10 +5,9 @@
 //   símbolo SIN girarlo. Aquí cada símbolo se gira con su rumbo (regla de la mano derecha: el buzamiento va a
 //   rumbo + 90°) y lleva el valor del buzamiento.
 import L from "leaflet";
-import { dynamicMapLayer } from "esri-leaflet";
 import { api, type PuntoEstructural } from "./api";
 
-const GEOCATMIN = "https://geocatmin.ingemmet.gob.pe/arcgis/rest/services";
+import { capaEsri, PRINCIPAL as GEOCATMIN } from "./geocatmin";
 export const ZOOM_ESTRUCTURAS = 11;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
@@ -55,7 +54,7 @@ export class CapaEstructuras extends L.Layer {
 
   constructor() {
     super();
-    this.lineas = dynamicMapLayer({
+    this.lineas = capaEsri({
       url: `${GEOCATMIN}/SERV_GEOLOGIA_50K_INTEGRADA/MapServer`, layers: [2, 3], opacity: 0.9, pane: "estructuras",
       f: "image", useCors: false, attribution: "GEOCATMIN · INGEMMET",
     } as any) as unknown as L.Layer;

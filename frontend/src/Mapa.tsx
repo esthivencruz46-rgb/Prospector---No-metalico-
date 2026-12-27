@@ -1,6 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import L from "leaflet";
-import { dynamicMapLayer } from "esri-leaflet";
 import { CapaEstructuras } from "./estructuras";
 import { CapaFotos } from "./fotosMapa";
 import "leaflet/dist/leaflet.css";
@@ -17,7 +16,7 @@ export interface MarcaCelda {
   etiqueta: string; // p. ej. "✓ A1 C2" o "★ A1" (★ = guardada en carpeta)
 }
 
-const GEOCATMIN = "https://geocatmin.ingemmet.gob.pe/arcgis/rest/services";
+import { capaEsri, PRINCIPAL as GEOCATMIN } from "./geocatmin";
 export const COLOR_CLASE = { A: "#dc2626", B: "#f59e0b", C: "#facc15" } as const;
 /** Opacidad por defecto de la geología de INGEMMET (24/11/2026: más transparente; el usuario la cambia con su deslizador). */
 export const GEO_OPACIDAD: Partial<Record<IdCapa, number>> = { geo50: 0.3, geo100: 0.3, geo50_si: 0.5, geo100_si: 0.5 };
@@ -47,7 +46,7 @@ const nombreCorto = (u: string) => u.replace(/^Grupo [^-]+ - /, "").replace(/^Fo
 
 export type IdCapa =
   | "geo50" | "geo100" | "geo50_si" | "geo100_si" | "estructuras" | "catastro" | "restringidas"
-  | "areas_libres" | "catastro_nm"
+  | "areas_libres" | "catastro_nm" | "comunidades"
   | "resultados" | "s2_arcillas"
   | "s2_prioridad_libre" | "s2_prioridad_ndvi" | "s2_natural" | "s2_swir" | "s2_ndvi" | "s2_bsi" | "s2_ferruginosas"
   | "fabrica" | "cuadricula" | "fotos_doc";
@@ -65,6 +64,7 @@ export const CAPAS: { id: IdCapa; nombre: string; nota?: string; grupo: "geo" | 
   { id: "restringidas", nombre: "Áreas protegidas y restringidas", nota: "ANP, arqueológicas, urbanas, forestales…", grupo: "derechos" },
   { id: "catastro", nombre: "Concesiones mineras", nota: "toca una para ver su ficha", grupo: "derechos" },
   { id: "catastro_nm", nombre: "Solo concesiones NO metálicas", nota: "indicio de canteras de arena, sílice, caliza…", grupo: "derechos" },
+  { id: "comunidades", nombre: "Comunidades y pueblos indígenas", nota: "campesinas (rojo) · nativas (ámbar) · reservas PIACI (magenta) · ámbito de pueblo indígena (borde violeta, referencial) · capa oficial incompleta", grupo: "derechos" },
   { id: "fotos_doc", nombre: "Fotos de los documentos", nota: "cámara = foto, figura o tabla de un boletín, tesis o artículo en ese lugar · color = materia prima (dividido = varias) · filtra con los botones", grupo: "ref" },
   { id: "fabrica", nombre: "Fábrica", nota: "San Vicente de Cañete (fija)", grupo: "ref" },
   { id: "cuadricula", nombre: "Cuadrícula 1:25 000", nota: "tócala para analizarla · zoom ≥ 8", grupo: "ref" },
@@ -513,10 +513,10 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     ]);
 
     const op = (id: IdCapa) => p.opacidades?.[id] ?? GEO_OPACIDAD[id] ?? 0.5;
-    const geo100 = dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_100K_INTEGRADA/MapServer`, layers: [6], opacity: op("geo100"), pane: "geologia", zIndex: 10, ...opcionesImagen } as any);
-    const geo50 = dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_50K_INTEGRADA/MapServer`, layers: [7], opacity: op("geo50"), pane: "geologia", zIndex: 11, ...opcionesImagen } as any);
-    const geo100_si = dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_100K_INTEGRADA/MapServer`, layers: [6], layerDefs: { 6: sqlSilice(["DESCRIP"]) }, opacity: op("geo100_si"), pane: "geologiaSi", zIndex: 12, ...opcionesImagen } as any);
-    const geo50_si = dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_50K_INTEGRADA/MapServer`, layers: [7], layerDefs: { 7: sqlSilice(["LITOLOGIA", "DESCRIP"]) }, opacity: op("geo50_si"), pane: "geologiaSi", zIndex: 13, ...opcionesImagen } as any);
+    const geo100 = capaEsri({ url: `${GEOCATMIN}/SERV_GEOLOGIA_100K_INTEGRADA/MapServer`, layers: [6], opacity: op("geo100"), pane: "geologia", zIndex: 10, ...opcionesImagen } as any);
+    const geo50 = capaEsri({ url: `${GEOCATMIN}/SERV_GEOLOGIA_50K_INTEGRADA/MapServer`, layers: [7], opacity: op("geo50"), pane: "geologia", zIndex: 11, ...opcionesImagen } as any);
+    const geo100_si = capaEsri({ url: `${GEOCATMIN}/SERV_GEOLOGIA_100K_INTEGRADA/MapServer`, layers: [6], layerDefs: { 6: sqlSilice(["DESCRIP"]) }, opacity: op("geo100_si"), pane: "geologiaSi", zIndex: 12, ...opcionesImagen } as any);
+    const geo50_si = capaEsri({ url: `${GEOCATMIN}/SERV_GEOLOGIA_50K_INTEGRADA/MapServer`, layers: [7], layerDefs: { 7: sqlSilice(["LITOLOGIA", "DESCRIP"]) }, opacity: op("geo50_si"), pane: "geologiaSi", zIndex: 13, ...opcionesImagen } as any);
     // Clic en la geología: ya NO se abre la ficha de INGEMMET (identify) sola (26/12/2026, pedido del usuario): la
     // tarjeta de la cuadrícula trae «Ver información» (GET /geologia/punto, copia local o GEOCATMIN). Así un clic
     // no dispara hasta 4 consultas lentas a GEOCATMIN y la ficha no tapa la tarjeta.
@@ -527,7 +527,7 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     const panelRestr = m.createPane("restringidas");
     panelRestr.style.zIndex = "385";
     panelRestr.style.filter = "saturate(2.6) brightness(0.62) contrast(1.35)";
-    const restringidas = dynamicMapLayer({
+    const restringidas = capaEsri({
       url: `${GEOCATMIN}/SERV_AREA_RESERVADA/MapServer`,
       layers: [10, 11, 7, 1, 3, 4, 0, 6, 5, 8, 9, 19, 20, 13, 17, 14, 16, 12, 21, 18],
       opacity: 0.82, pane: "restringidas", ...opcionesImagen,
@@ -543,7 +543,7 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     });
     // Concesiones forestales vigentes o suspendidas (catastro forestal; igual que backend/restricciones.FORESTAL).
     // Este servicio sí admite simbología propia: verde bosque con trama, para distinguirlas de las ANP.
-    const forestales = dynamicMapLayer({
+    const forestales = capaEsri({
       url: `${GEOCATMIN}/SERV_CATASTRO_FORESTAL/MapServer`, opacity: 0.85, pane: "restringidas", ...opcionesImagen,
       // esri-leaflet 3 pasa dynamicLayers tal cual a la URL: debe ir ya como texto JSON
       dynamicLayers: JSON.stringify([{
@@ -563,6 +563,46 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
         + `<br/><small>Se puede pedir concesión minera encima, pero para operar hay que respetar el derecho forestal y obtener la opinión de SERFOR / autoridad regional.</small></div>`;
     });
     const restringidasYForestales = L.layerGroup([restringidas, forestales]);
+    // CONDICIÓN SOCIAL (26/12/2026, pedido del usuario): comunidades campesinas (COFOPRI-MIDAGRI) y nativas, ámbito
+    // referencial de pueblos indígenas y reservas PIACI (Ministerio de Cultura) de GEOCATMIN SERV_OTRAS_FUENTES
+    // (mismas capas que backend/social.py). INGEMMET las pinta en tonos pastel: simbología propia con dynamicLayers
+    // (la primera de la lista queda encima). El ámbito de pueblo indígena es enorme: solo su borde.
+    m.createPane("social").style.zIndex = "386";
+    const relleno = (id: number, color: number[], borde: number[], estilo = "esriSFSSolid", ancho = 1.4) => ({
+      id, source: { type: "mapLayer", mapLayerId: id },
+      drawingInfo: { showLabels: false, renderer: { type: "simple", symbol: {
+        type: "esriSFS", style: estilo, color, outline: { type: "esriSLS", style: "esriSLSSolid", color: borde, width: ancho } } } },
+    });
+    const comunidades = capaEsri({
+      url: `${GEOCATMIN}/SERV_OTRAS_FUENTES/MapServer`, opacity: 0.85, pane: "social", ...opcionesImagen,
+      dynamicLayers: JSON.stringify([
+        relleno(48, [219, 39, 119, 255], [190, 24, 93, 255], "esriSFSDiagonalCross", 1.6),
+        relleno(47, [220, 38, 38, 70], [185, 28, 28, 255]),
+        relleno(46, [217, 119, 6, 80], [180, 83, 9, 255]),
+        relleno(45, [0, 0, 0, 0], [139, 92, 246, 255], "esriSFSNull", 2),
+      ]),
+    } as any);
+    (comunidades as any).bindPopup((err: unknown, fc: any) => {
+      if (err) return false;
+      const f = fc?.features?.[0];
+      if (!f) return false;
+      const a: Record<string, any> = {};
+      for (const [k, v] of Object.entries(f.properties ?? {})) a[k.toUpperCase()] = v;
+      const lugar = [a.NOMDIS, a.NOMPRO, a.NOMDEP].filter(Boolean).map(escapar).join(", ");
+      if (a.NOMRES) {
+        return `<div class="pop"><b>Reserva o solicitud PIACI</b><br/>${escapar(a.NOMRES)}<br/>${escapar(a.CATRES ?? "")} ${escapar(a.ESTADO ?? "")}`
+          + `<br/><small>${escapar(a.DOCLEG ?? "")}</small><br/><small>Pueblos en aislamiento o contacto inicial: intangible para actividades extractivas · Ministerio de Cultura</small></div>`;
+      }
+      if (a.NOMPIN && !a.NOMBRE) {
+        return `<div class="pop"><b>Ámbito del pueblo indígena ${escapar(a.NOMPIN)}</b><br/>${escapar(a.TIPPIN ?? "")}`
+          + `<br/><small>Área REFERENCIAL del Ministerio de Cultura (no es un territorio titulado). Si en el lugar hay una comunidad de este pueblo, el Estado hace consulta previa antes de autorizar la actividad.</small></div>`;
+      }
+      const ha = Number(a.AREHAS || a.ARESIG || 0);
+      return `<div class="pop"><b>${escapar(a.NOMBRE ?? "Comunidad")}</b><br/>${lugar}`
+        + (a.PINDIG ? `<br/>Pueblo: ${escapar(a.PINDIG)}` : "")
+        + (ha ? `<br/>${ha.toLocaleString("es-PE", { maximumFractionDigits: 0 })} ha` : "")
+        + `<br/><small>El terreno superficial es de la comunidad: explorar o explotar requiere su acuerdo, aprobado por la asamblea. Capa oficial incompleta (COFOPRI-MIDAGRI / GEOCATMIN): confirmar en la Dirección Regional Agraria.</small></div>`;
+    });
     // Áreas libres: lámina del backend (catastro + áreas reservadas restados píxel a píxel), debajo
     // del catastro y de las restringidas para que sus bordes se sigan viendo encima
     m.createPane("libres").style.zIndex = "375";
@@ -594,11 +634,12 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
       estructuras: new CapaEstructuras(),
       fotos_doc: new CapaFotos(),
       restringidas: restringidasYForestales,
+      comunidades,
       areas_libres: new CapaLibres(),
-      catastro: (dynamicMapLayer({ url: `${GEOCATMIN}/SERV_CATASTRO_MINERO_WGS84/MapServer`, layers: [0], opacity: 0.7, pane: "catastro", ...opcionesImagen } as any) as any)
+      catastro: (capaEsri({ url: `${GEOCATMIN}/SERV_CATASTRO_MINERO_WGS84/MapServer`, layers: [0], opacity: 0.7, pane: "catastro", ...opcionesImagen } as any) as any)
         .bindPopup(popupCatastro),
       // Solo NO metálicas vigentes: relleno naranja (el catastro de INGEMMET solo dibuja bordes)
-      catastro_nm: (dynamicMapLayer({
+      catastro_nm: (capaEsri({
         url: `${GEOCATMIN}/SERV_CATASTRO_MINERO_WGS84/MapServer`, opacity: 0.8, pane: "catastro", ...opcionesImagen,
         dynamicLayers: JSON.stringify([{
           id: 0, source: { type: "mapLayer", mapLayerId: 0 },
@@ -714,9 +755,9 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
       return;
     }
     if (f.sql100) {
-      g.addLayer(dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_100K_INTEGRADA/MapServer`, layers: [6], layerDefs: { 6: f.sql100 }, opacity: 0.6, pane: "geologia", zIndex: 19, ...opcionesImagen } as any));
+      g.addLayer(capaEsri({ url: `${GEOCATMIN}/SERV_GEOLOGIA_100K_INTEGRADA/MapServer`, layers: [6], layerDefs: { 6: f.sql100 }, opacity: 0.6, pane: "geologia", zIndex: 19, ...opcionesImagen } as any));
     }
-    g.addLayer(dynamicMapLayer({ url: `${GEOCATMIN}/SERV_GEOLOGIA_50K_INTEGRADA/MapServer`, layers: [7], layerDefs: { 7: f.sql50 }, opacity: 0.85, pane: "geologia", zIndex: 20, ...opcionesImagen } as any));
+    g.addLayer(capaEsri({ url: `${GEOCATMIN}/SERV_GEOLOGIA_50K_INTEGRADA/MapServer`, layers: [7], layerDefs: { 7: f.sql50 }, opacity: 0.85, pane: "geologia", zIndex: 20, ...opcionesImagen } as any));
   }, [p.formacion, p.filtroLocal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- punto de «Ver información»

@@ -29,7 +29,7 @@ from io import BytesIO
 
 import numpy as np
 import requests
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, PngImagePlugin
 from pyproj import Transformer
 from shapely.geometry import Point, box, shape
 from shapely.ops import unary_union
@@ -1425,8 +1425,19 @@ def descripcion_geologica(p: dict) -> bytes:
 # llevan cornisa, número y nombre del capítulo, texto justificado en tipografía serif (DejaVu Serif, en backend/fonts,
 # misma licencia libre que DejaVu Sans) y un pie delgado con «Página N de T»; las LÁMINAS de mapa conservan su cajetín
 # técnico (solo suman el número de página).
-CABEZA = 150                          # alto de la cornisa + título del capítulo
-PIE = 66                              # pie de las páginas de texto
+# 26/12/2026 (pedido del usuario: «el informe de hoja en hoja vertical, no en horizontal; en horizontal caben dos hojas
+# verticales»): las páginas de TEXTO son A4 VERTICAL (1240 × 1754 px a 150 ppp = mismo alto que la lámina A3 apaisada)
+# en una columna, y continúan en la hoja siguiente si no caben. Las láminas de mapa siguen en A3 apaisado.
+PW, PH = 1240, 1754                  # A4 vertical a 150 ppp
+PM = 56                              # margen de la cornisa y del pie
+PX = 100                             # margen lateral del texto
+TEXTO_W = PW - 2 * PX                # ancho de la columna de texto (1040 px)
+CABEZA = 176                         # cornisa + título del capítulo (primera hoja)
+CABEZA_C = 74                        # cornisa + «(continuación)» (hojas siguientes)
+PIE = 70                             # pie de las hojas de texto
+CUERPO_1 = (PH - PM - PIE - 24) - (PM + CABEZA + 30)   # alto útil de la primera hoja
+MAX_HOJAS = 14                       # tope de hojas por página de texto
+CAJA_NUM = "Página 188 de 188"       # lugar reservado en el pie para el número
 
 
 def _serif(tam: int, negrita: bool = False, cursiva: bool = False):
@@ -1481,71 +1492,122 @@ def lugar_de(celda: dict) -> tuple[str, int]:
     return (f"{q['provincia']}, {q['departamento']}" if q["provincia"] != "—" else q["departamento"]), int((lo + 180) // 6) + 1
 
 
-def cabecera_doc(d: ImageDraw.ImageDraw, p: dict, titulo: str, lugar_txt: str = "") -> int:
+def cabecera_doc(d: ImageDraw.ImageDraw, p: dict, titulo: str, lugar_txt: str = "", continua: bool = False) -> int:
     """Cornisa («INFORME TÉCNICO DE INVESTIGACIÓN» · área · lugar) y título de la página con su capítulo
-    (p["capitulo"] = {n, titulo, sub}). Devuelve la y donde empieza el cuerpo."""
+    (p["capitulo"] = {n, titulo, sub}) en la hoja A4 vertical. En las hojas que siguen (`continua`) solo la cornisa y
+    una línea «… (continuación)». Devuelve la y donde empieza el cuerpo."""
     c = p.get("celda") or {}
-    d.text((M + 2, M + 14), "INFORME TÉCNICO DE INVESTIGACIÓN", font=_fuente(15, True), fill=COBRE_O, anchor="lm")
+    xi, xd = PX, PW - PX
+    yc = PM + 10
+    izq = "INFORME TÉCNICO DE INVESTIGACIÓN"
+    f_c = _fuente(14, True)
+    d.text((xi, yc), izq, font=f_c, fill=COBRE_O, anchor="lm")
     area = p.get("subtitulo") or (nombre_area(c)[:1].upper() + nombre_area(c)[1:] if c.get("codigo") else "")
     der = " · ".join(x for x in (area, lugar_txt) if x and x != "—")
-    d.text((LW - M - 2, M + 14), der, font=_fuente(15), fill=TINTA_S, anchor="rm")
-    d.line([(M, M + 32), (LW - M, M + 32)], fill=LINEA, width=1)
+    disp = xd - xi - d.textlength(izq, font=f_c) - 30
+    d.text((xd, yc), _cortar(d, der, _fuente(14), disp), font=_fuente(14), fill=TINTA_S, anchor="rm")
+    d.line([(xi, yc + 18), (xd, yc + 18)], fill=LINEA, width=1)
     if c.get("codigo"):                                    # el área ya va en la cornisa
         suf = " · " + nombre_area(c)
         if titulo.lower().endswith(suf.lower()):
             titulo = titulo[: -len(suf)]
     cap = p.get("capitulo") or {}
-    x, y = M + 2, M + 52
+    if continua:
+        ref = (f"Capítulo {cap['n']} · " if cap.get("n") else "") + (f"{cap['sub']} " if cap.get("sub") else "") + titulo
+        f_r = _serif(19, cursiva=True)
+        y1 = PM + CABEZA_C
+        d.text((xi, y1 - 22), _cortar(d, ref, f_r, xd - xi - 160) + " (continuación)", font=f_r, fill=TINTA_S, anchor="ls")
+        d.line([(xi, y1), (xd, y1)], fill=TINTA, width=1)
+        return y1 + 24
+    x, y = xi, PM + 44
     if cap.get("n"):
         num = str(cap["n"])
-        f_n = _serif(88, True)
-        d.text((x, y - 12), num, font=f_n, fill=COBRE, anchor="lt")
-        x += d.textlength(num, font=f_n) + 36
-        d.line([(x - 18, y - 2), (x - 18, y + 86)], fill=LINEA, width=2)
-        d.text((x, y), f"CAPÍTULO {num} · {str(cap.get('titulo') or '').upper()}", font=_fuente(16, True),
-               fill=TINTA_S, anchor="lt")
-        tit = (f"{cap['sub']}   " if cap.get("sub") else "") + titulo
-        ft = _serif(40, True)
-        while d.textlength(tit, font=ft) > LW - M - x and getattr(ft, "size", 0) > 24:
-            ft = _serif(ft.size - 2, True)
-        d.text((x, y + 34), tit, font=ft, fill=TINTA, anchor="lt")
+        f_n = _serif(80, True)
+        d.text((x, y - 10), num, font=f_n, fill=COBRE, anchor="lt")
+        x += d.textlength(num, font=f_n) + 32
+        d.line([(x - 16, y), (x - 16, y + 100)], fill=LINEA, width=2)
+        d.text((x, y + 2), _cortar(d, f"CAPÍTULO {num} · {str(cap.get('titulo') or '').upper()}", _fuente(15, True), xd - x),
+               font=_fuente(15, True), fill=TINTA_S, anchor="lt")
+        y += 32
     else:
-        ft = _serif(46, True)
-        while d.textlength(titulo, font=ft) > LW - 2 * M and getattr(ft, "size", 0) > 26:
-            ft = _serif(ft.size - 2, True)
-        d.text((x, y + 22), titulo, font=ft, fill=TINTA, anchor="lt")
-    y1 = M + CABEZA
-    d.line([(M, y1), (LW - M, y1)], fill=TINTA, width=2)
-    d.rectangle([M, y1 - 3, M + 220, y1 + 2], fill=COBRE)
+        y += 36                                            # sin capítulo: el título baja (no queda un hueco abajo)
+    tit = (f"{cap['sub']}   " if cap.get("sub") else "") + titulo
+    ancho = xd - x
+    ft = _serif(40 if cap.get("n") else 44, True)
+    while d.textlength(tit, font=ft) > ancho and ft.size > 30:
+        ft = _serif(ft.size - 2, True)
+    lin = _envolver(tit, ft, ancho, d) if d.textlength(tit, font=ft) > ancho else [tit]
+    for i, t in enumerate(lin[:2]):
+        if i == 1 and len(lin) > 2:
+            t = _cortar(d, t + " " + " ".join(lin[2:]), ft, ancho)
+        d.text((x, y + i * int(ft.size * 1.18)), t, font=ft, fill=TINTA, anchor="lt")
+    y1 = PM + CABEZA
+    d.line([(xi, y1), (xd, y1)], fill=TINTA, width=2)
+    d.rectangle([xi, y1 - 3, xi + 200, y1 + 2], fill=COBRE)
     return y1 + 30
 
 
-def pie_doc(d: ImageDraw.ImageDraw, p: dict):
-    """Pie de las páginas de texto: empresa · proyecto a la izquierda, autor · fuente · fecha y «Página N de T»."""
-    y = LH - M - PIE
-    d.line([(M, y), (LW - M, y)], fill=LINEA, width=1)
-    f, fb = _fuente(15), _fuente(17, True)
+def _texto_numero(p: dict, k: int = 0, n: int = 1) -> str:
+    """«Página N de T» de la hoja k (0, 1, …) de una página de texto que ocupa n hojas."""
     pag, tot = p.get("pagina"), p.get("paginas")
     if pag and tot:
-        txt = f"Página {pag} de {tot}"
-    elif str(p.get("lamina") or "").strip() not in ("", "—"):
-        txt = f"Página {p['lamina']}" + (f" de {p['total']}" if p.get("total") else "")
-    else:
-        txt = ""
-    xr = LW - M
-    if txt:
-        w = d.textlength(txt, font=fb) + 44
-        d.rectangle([xr - w, y + 14, xr, y + 54], fill=TINTA)
-        d.rectangle([xr - w, y + 51, xr, y + 54], fill=COBRE)
-        d.text((xr - w / 2, y + 33), txt, font=fb, fill=BLANCO, anchor="mm")
-        xr -= w + 30
+        return f"Página {int(pag) + k} de {tot}"
+    if str(p.get("lamina") or "").strip() not in ("", "—"):
+        if n > 1:
+            return f"Página {p['lamina']} ({k + 1}/{n})"
+        return f"Página {p['lamina']}" + (f" de {p['total']}" if p.get("total") else "")
+    return ""
+
+
+def _caja_numero(d: ImageDraw.ImageDraw, txt: str):
+    """Caja azul tinta con «Página N de T» a la derecha del pie (A4 vertical)."""
+    y = PH - PM - PIE
+    fb = _fuente(16, True)
+    w = d.textlength(txt, font=fb) + 40
+    xr = PW - PX
+    d.rectangle([xr - w, y + 16, xr, y + 54], fill=TINTA)
+    d.rectangle([xr - w, y + 51, xr, y + 54], fill=COBRE)
+    d.text((xr - w / 2, y + 34), txt, font=fb, fill=BLANCO, anchor="mm")
+
+
+def pie_doc(d: ImageDraw.ImageDraw, p: dict, numero: str | None = None):
+    """Pie de las hojas de texto: empresa · proyecto y, debajo, autor · fuente · fecha; a la derecha «Página N de T»
+    (`numero`; None = se deja el lugar para estampar el número después con `estampar_numero`)."""
+    y = PH - PM - PIE
+    d.line([(PX, y), (PW - PX, y)], fill=LINEA, width=1)
+    f = _fuente(14)
+    reserva = d.textlength(CAJA_NUM, font=_fuente(16, True)) + 40 + 26
+    if numero:
+        _caja_numero(d, numero)
+    disp = PW - 2 * PX - reserva
     izq = " · ".join(x for x in (p.get("empresa"), p.get("proyecto")) if x)
     der = " · ".join(x for x in ((f"Elaborado por {p['autor']}" if p.get("autor") else ""),
                                   (f"Fuente: {p['fuente']}" if p.get("fuente") else ""), f"{date.today():%d/%m/%Y}") if x)
-    disp = xr - (M + 2)
-    w_izq = min(d.textlength(izq, font=f), disp * 0.45)
-    d.text((M + 2, y + 33), _cortar(d, izq, f, w_izq + 1), font=f, fill=TINTA_S, anchor="lm")
-    d.text((xr, y + 33), _cortar(d, der, f, disp - w_izq - 40), font=f, fill=GRIS, anchor="rm")
+    if izq:
+        d.text((PX, y + 24), _cortar(d, izq, _fuente(14, True), disp), font=_fuente(14, True), fill=TINTA_S, anchor="lm")
+    d.text((PX, y + 48 if izq else y + 34), _cortar(d, der, f, disp), font=f, fill=GRIS, anchor="lm")
+
+
+def estampar_numero(png_o_img, texto: str):
+    """Pone «Página N de T» en el pie de una hoja de texto generada sin número (`_sin_numero`)."""
+    im = png_o_img if isinstance(png_o_img, Image.Image) else Image.open(BytesIO(png_o_img))
+    im = im.convert("RGB")
+    _caja_numero(ImageDraw.Draw(im), texto)
+    return im
+
+
+def hojas_de(png: bytes) -> list[Image.Image]:
+    """Hojas de una página generada: las de texto A4 vertical que ocupan varias hojas vienen lado a lado en un PNG
+    con la marca «paginas» = n (así /lamina sigue devolviendo UN archivo); el resto es una sola hoja."""
+    im = Image.open(BytesIO(png))
+    try:
+        n = int(im.info.get("paginas") or 1)
+    except (TypeError, ValueError):
+        n = 1
+    if n <= 1 or im.width != PW * n:
+        return [im.convert("RGB")]
+    im = im.convert("RGB")
+    return [im.crop((PW * k, 0, PW * (k + 1), PH)) for k in range(n)]
 
 
 def mapa_peru(d: ImageDraw.ImageDraw, x0: int, y0: int, w: int, h: int, lat: float, lon: float,
@@ -1580,39 +1642,53 @@ def satelite(o: float, s: float, e: float, n: float, ancho: int, alto: int, marg
 
 
 def pagina_texto(p: dict) -> bytes:
-    """Página A3 de texto del informe, en dos columnas, con cornisa, capítulo y pie de página. p["secciones"] =
-    [{titulo, parrafos[], vinetas["negrita|texto"], datos[[clave, valor]], indice[{nivel, texto, pagina}],
-      tabla{cab[], filas[[]], anchos[], nota, compacta}, imagenes[{archivo | img (PIL), pie}], recuadro,
-      nueva_columna, alto_img}]."""
-    lam = Image.new("RGB", (LW, LH), BLANCO)
-    d = ImageDraw.Draw(lam)
+    """Página de texto del informe en hojas A4 VERTICALES (26/12/2026, pedido del usuario: «el informe de hoja en hoja
+    vertical»): una columna, cornisa, capítulo y pie; si el texto no cabe sigue en la hoja siguiente (con «(continuación)»
+    y el encabezado de las tablas repetido). Devuelve UN PNG: una hoja, o varias lado a lado con la marca «paginas»
+    (`hojas_de` las separa). p["secciones"] = [{titulo, parrafos[], vinetas["negrita|texto"], datos[[clave, valor]],
+    indice[{nivel, texto, pagina}], tabla{cab[], filas[[]], anchos[], nota, compacta, titulo}, imagenes[{archivo | img
+    (PIL), pie}], recuadro, nueva_pagina, alto_img}] («nueva_columna», de la versión A3 a dos columnas, se ignora).
+    `_sin_numero`: el pie deja el lugar de «Página N de T» para estamparlo después (`estampar_numero`)."""
     f_s, f_p, f_pb = _serif(25, True), _serif(20), _serif(20, True)
     f_n = _oblicua(14)
     IL = 31                                        # interlineado del cuerpo
     lug = p.get("_lugar") or ""
     if not lug:
         lug, _ = lugar_de(p.get("celda") or {})
-    y0 = cabecera_doc(d, p, p.get("titulo") or "", lug)
-    y_fin = LH - M - PIE - 22
-    gap = 64
-    colw = (LW - 2 * M - 8 - gap) // 2
-    cols = [M + 4, M + 4 + colw + gap]
-    d.line([(cols[1] - gap // 2, y0), (cols[1] - gap // 2, y_fin)], fill=GRIS_C, width=1)
-    ci, y = 0, y0
+    titulo = p.get("titulo") or ""
+    colw = TEXTO_W
+    X = PX
+    y_fin = PH - PM - PIE - 24
+    hojas: list[Image.Image] = []
+    lam = d = None
+    y = y0 = 0
     lleno = False
 
-    def espacio(h):
-        """¿Cabe h px en la columna? Si no, pasa a la segunda; en la segunda, la página está llena."""
-        nonlocal ci, y, lleno
-        if y + h > y_fin:
-            if ci == 1:
-                lleno = True
-                return False
-            ci, y = 1, y0
+    def nueva_hoja() -> bool:
+        nonlocal lam, d, y, y0, lleno
+        if len(hojas) >= MAX_HOJAS:
+            lleno = True
+            return False
+        lam = Image.new("RGB", (PW, PH), BLANCO)
+        d = ImageDraw.Draw(lam)
+        y0 = cabecera_doc(d, p, titulo, lug, continua=bool(hojas))
+        y = y0
+        hojas.append(lam)
+        return True
+
+    nueva_hoja()
+    alto_hoja = y_fin - (PM + CABEZA_C + 24)       # cuerpo de una hoja de continuación
+
+    def espacio(h) -> bool:
+        """¿Cabe h px en la hoja? Si no, sigue en una hoja nueva (False solo al llegar al máximo de hojas)."""
+        if lleno:
+            return False
+        if y + h > y_fin and y > y0 + 2:
+            return nueva_hoja()
         return True
 
     def parrafo(lineas: list[str], x_off=0, ancho=None, fuente=None, color=NEGRO, justificar=True):
-        """Dibuja las líneas una a una (un párrafo puede seguir en la otra columna)."""
+        """Dibuja las líneas una a una (un párrafo puede seguir en la hoja siguiente)."""
         nonlocal y
         ancho = ancho or colw
         for i, l in enumerate(lineas):
@@ -1620,51 +1696,61 @@ def pagina_texto(p: dict) -> bytes:
                 return False
             ult = i == len(lineas) - 1
             if justificar and not ult:
-                _linea_justificada(d, cols[ci] + x_off, y, l, fuente or f_p, ancho, color)
+                _linea_justificada(d, X + x_off, y, l, fuente or f_p, ancho, color)
             else:
-                d.text((cols[ci] + x_off, y), l, font=fuente or f_p, fill=color)
+                d.text((X + x_off, y), l, font=fuente or f_p, fill=color)
             y += IL
         return True
 
     for sec in p.get("secciones") or []:
         if lleno:
             break
-        if sec.get("nueva_columna") and ci == 0:
-            ci, y = 1, y0
+        if sec.get("nueva_pagina") and y > y0 + 2 and not nueva_hoja():
+            break
         if sec.get("titulo"):
-            if not espacio(64 + IL):
+            if not espacio(64 + 2 * IL):            # el título no queda solo al pie de la hoja
                 break
-            x = cols[ci]
-            d.rectangle([x, y + 8, x + 7, y + 34], fill=COBRE)
-            d.text((x + 20, y + 21), _cortar(d, sec["titulo"], f_s, colw - 24), font=f_s, fill=TINTA, anchor="lm")
-            d.line([(x, y + 46), (x + colw, y + 46)], fill=LINEA, width=1)
+            d.rectangle([X, y + 8, X + 7, y + 34], fill=COBRE)
+            d.text((X + 20, y + 21), _cortar(d, sec["titulo"], f_s, colw - 24), font=f_s, fill=TINTA, anchor="lm")
+            d.line([(X, y + 46), (X + colw, y + 46)], fill=LINEA, width=1)
             y += 60
         pars = sec.get("parrafos") or []
         if sec.get("recuadro") and pars:
-            lins = [_envolver(par, f_p, colw - 52, d) for par in pars]
-            h = sum(IL * len(l_) + 10 for l_ in lins) + 30
-            if espacio(min(h, y_fin - y0)):
-                x = cols[ci]
-                d.rectangle([x, y, x + colw, min(y + h, y_fin)], fill=BANDA)
-                d.rectangle([x, y, x + 6, min(y + h, y_fin)], fill=COBRE)
-                yy = y + 16
-                for l_ in lins:
-                    for i, t in enumerate(l_):
-                        if yy + IL > y_fin:
-                            break
-                        if i < len(l_) - 1:
-                            _linea_justificada(d, x + 28, yy, t, f_p, colw - 52)
-                        else:
-                            d.text((x + 28, yy), t, font=f_p, fill=NEGRO)
-                        yy += IL
-                    yy += 10
-                y = min(y + h, y_fin) + 16
+            # recuadro con fondo: se parte por hojas (cada trozo con su fondo y su filete)
+            items = []
+            for par in pars:
+                l_ = _envolver(par, f_p, colw - 52, d)
+                items += [(t, i == len(l_) - 1) for i, t in enumerate(l_)]
+            i = 0
+            while i < len(items) and not lleno:
+                if not espacio(16 + IL + 14):
+                    break
+                top, h, k = y, 16, i
+                while k < len(items) and (top + h + IL + 14 <= y_fin or k == i):
+                    h += IL + (10 if items[k][1] else 0)
+                    k += 1
+                h += 4
+                d.rectangle([X, top, X + colw, top + h], fill=BANDA)
+                d.rectangle([X, top, X + 6, top + h], fill=COBRE)
+                yy = top + 16
+                for t, fin in items[i:k]:
+                    if fin:
+                        d.text((X + 28, yy), t, font=f_p, fill=NEGRO)
+                    else:
+                        _linea_justificada(d, X + 28, yy, t, f_p, colw - 52)
+                    yy += IL + (10 if fin else 0)
+                y = top + h + 16
+                i = k
+                if i < len(items) and not nueva_hoja():
+                    break
         else:
             for par in pars:
                 if not parrafo(_envolver(par, f_p, colw, d)):
                     break
                 y += 10
         for v in sec.get("vinetas") or []:
+            if lleno:
+                break
             neg, _, resto = str(v).partition("|")
             if not resto:
                 neg, resto = "", neg
@@ -1691,15 +1777,13 @@ def pagina_texto(p: dict) -> bytes:
             lin.append(act)
             if not espacio(IL):
                 break
-            x = cols[ci]
-            d.rectangle([x + 6, y + 10, x + 14, y + 18], fill=COBRE)
+            d.rectangle([X + 6, y + 10, X + 14, y + 18], fill=COBRE)
             if neg:
-                d.text((x + sangria, y), neg, font=f_pb, fill=TINTA)
+                d.text((X + sangria, y), neg, font=f_pb, fill=TINTA)
             for i, t in enumerate(lin):
                 if i and not espacio(IL):
                     break
-                x = cols[ci]
-                xo = x + sangria + (wneg + sep if neg and i == 0 else 0)
+                xo = X + sangria + (wneg + sep if neg and i == 0 else 0)
                 ancho = colw - sangria - (wneg + sep if neg and i == 0 else 0)
                 if i < len(lin) - 1:
                     _linea_justificada(d, xo, y, t, f_p, ancho)
@@ -1717,41 +1801,35 @@ def pagina_texto(p: dict) -> bytes:
             h = max(len(lk) * 22, len(lv) * 27) + 14
             if not espacio(h):
                 break
-            x = cols[ci]
             for i, t in enumerate(lk):
-                d.text((x + 2, y + 9 + 22 * i), t, font=f_k, fill=TINTA_S)
+                d.text((X + 2, y + 9 + 22 * i), t, font=f_k, fill=TINTA_S)
             for i, t in enumerate(lv):
-                d.text((x + int(colw * 0.34), y + 5 + 27 * i), t, font=f_v, fill=NEGRO)
+                d.text((X + int(colw * 0.34), y + 5 + 27 * i), t, font=f_v, fill=NEGRO)
             y += h
-            d.line([(x, y), (x + colw, y)], fill=GRIS_C, width=1)
+            d.line([(X, y), (X + colw, y)], fill=GRIS_C, width=1)
         if sec.get("datos"):
             y += 16
         # índice con líneas de puntos hasta el número de página
-        ind = sec.get("indice") or []
-        if ind:
-            alto = {0: 40, 1: 31, 2: 29}
-            total = sum(alto.get(int(e.get("nivel", 2)), 29) for e in ind)
-            k_ = min(1.0, max(0.72, (y_fin - y) / max(total, 1)))
-            for e in ind:
-                nv = int(e.get("nivel", 2))
-                h = int(alto.get(nv, 29) * k_)
-                if not espacio(h):
-                    break
-                x = cols[ci]
-                fe = _serif(21, True) if nv == 0 else _serif(19, True) if nv == 1 else _serif(18)
-                col_t = TINTA if nv == 0 else TINTA_S if nv == 1 else NEGRO
-                sang = 0 if nv == 0 else 30 if nv == 1 else 60
-                yb = y + h - 8
-                pag = str(e.get("pagina") or "")
-                wp = d.textlength(pag, font=_fuente(17, nv == 0))
-                txt = _cortar(d, e.get("texto", ""), fe, colw - sang - wp - 60)
-                d.text((x + sang, yb), txt, font=fe, fill=col_t, anchor="ls")
-                xa = x + sang + d.textlength(txt, font=fe) + 10
-                xb = x + colw - wp - 10
-                for xx in range(int(xa), int(xb), 9):
-                    d.point((xx, yb - 3), fill=LINEA)
-                d.text((x + colw, yb), pag, font=_fuente(17, nv == 0), fill=col_t, anchor="rs")
-                y += h
+        for e in sec.get("indice") or []:
+            nv = int(e.get("nivel", 2))
+            h = {0: 42, 1: 32, 2: 30}.get(nv, 30)
+            if not espacio(h):
+                break
+            fe = _serif(21, True) if nv == 0 else _serif(19, True) if nv == 1 else _serif(18)
+            col_t = TINTA if nv == 0 else TINTA_S if nv == 1 else NEGRO
+            sang = 0 if nv == 0 else 30 if nv == 1 else 60
+            yb = y + h - 8
+            pag = str(e.get("pagina") or "")
+            wp = d.textlength(pag, font=_fuente(17, nv == 0))
+            txt = _cortar(d, e.get("texto", ""), fe, colw - sang - max(wp, 34) - 60)
+            d.text((X + sang, yb), txt, font=fe, fill=col_t, anchor="ls")
+            xa = X + sang + d.textlength(txt, font=fe) + 10
+            xb = X + colw - wp - 10
+            for xx in range(int(xa), int(xb), 9):
+                d.point((xx, yb - 3), fill=LINEA)
+            d.text((X + colw, yb), pag, font=_fuente(17, nv == 0), fill=col_t, anchor="rs")
+            y += h
+        if sec.get("indice"):
             y += 10
         tb = sec.get("tabla")
         if tb and not lleno:
@@ -1765,15 +1843,14 @@ def pagina_texto(p: dict) -> bytes:
             if tb.get("titulo"):
                 if not espacio(34 + 70):
                     break
-                d.text((cols[ci], y + 4), tb["titulo"], font=_oblicua(16), fill=TINTA_S)
+                d.text((X, y + 4), _cortar(d, tb["titulo"], _oblicua(16), colw), font=_oblicua(16), fill=TINTA_S)
                 y += 32
 
             def cabecera_tabla():
                 nonlocal y
-                x = cols[ci]
-                d.rectangle([x, y, x + colw, y + 36], fill=TINTA)
+                d.rectangle([X, y, X + colw, y + 36], fill=TINTA)
                 for j, c_ in enumerate(tb["cab"]):
-                    d.text((x + xs_[j] + 8, y + 18), _cortar(d, c_, f_c, an[j] * colw - 12), font=f_c, fill=BLANCO, anchor="lm")
+                    d.text((X + xs_[j] + 8, y + 18), _cortar(d, c_, f_c, an[j] * colw - 12), font=f_c, fill=BLANCO, anchor="lm")
                 y += 36
 
             if not espacio(36 + al_l + 12):
@@ -1782,26 +1859,26 @@ def pagina_texto(p: dict) -> bytes:
             for r, fila in enumerate(tb["filas"]):
                 lins = [_envolver(str(c_), f_m, int(an[j] * colw) - 14, d)[:3] for j, c_ in enumerate(fila)]
                 h = al_l * max(len(l_) or 1 for l_ in lins) + 10
-                ci_antes = ci
+                n_antes = len(hojas)
                 if not espacio(h):
                     break
-                if ci != ci_antes:                         # la tabla sigue en la otra columna: se repite el encabezado
+                if len(hojas) != n_antes:                  # la tabla sigue en la hoja siguiente: se repite el encabezado
                     cabecera_tabla()
-                x = cols[ci]
                 if r % 2:
-                    d.rectangle([x, y, x + colw, y + h], fill=BANDA)
+                    d.rectangle([X, y, X + colw, y + h], fill=BANDA)
                 for j, l_ in enumerate(lins):
                     for i, t in enumerate(l_):
-                        d.text((x + xs_[j] + 8, y + 5 + al_l * i), t, font=f_m, fill=NEGRO)
+                        d.text((X + xs_[j] + 8, y + 5 + al_l * i), t, font=f_m, fill=NEGRO)
                 y += h
-            d.line([(cols[ci], y), (cols[ci] + colw, y)], fill=TINTA, width=2)
-            if tb.get("nota"):
-                lin = _envolver(tb["nota"], f_n, colw, d)
-                if espacio(20 * len(lin) + 10):
-                    for i, t in enumerate(lin):
-                        d.text((cols[ci], y + 8 + 20 * i), t, font=f_n, fill=GRIS)
-                    y += 20 * len(lin) + 12
-            y += 18
+            if not lleno:
+                d.line([(X, y), (X + colw, y)], fill=TINTA, width=2)
+                if tb.get("nota"):
+                    lin = _envolver(tb["nota"], f_n, colw, d)
+                    if espacio(20 * len(lin) + 10):
+                        for i, t in enumerate(lin):
+                            d.text((X, y + 8 + 20 * i), t, font=f_n, fill=GRIS)
+                        y += 20 * len(lin) + 12
+                y += 18
         imgs = sec.get("imagenes") or []
         if imgs and not lleno:
             w_ = (colw - 20 * (len(imgs) - 1)) // len(imgs)
@@ -1810,24 +1887,34 @@ def pagina_texto(p: dict) -> bytes:
                 try:
                     f = (im["img"] if im.get("img") is not None else Image.open(im["archivo"])).convert("RGB")
                     f = f.copy()
-                    f.thumbnail((w_, int(sec.get("alto_img", 520))))
+                    # nunca más alta que el cuerpo de una hoja (si no, no cabría en ninguna)
+                    f.thumbnail((w_, min(int(sec.get("alto_img", 520)), alto_hoja - 80)))
                     ims.append((f, im.get("pie", "")))
                 except Exception:  # noqa: BLE001
                     continue
             if ims:
                 h = max(f.height for f, _ in ims) + 76
                 if espacio(h):
-                    x = cols[ci]
                     for k, (f, pie) in enumerate(ims):
-                        xx = x + k * (w_ + 20)
+                        xx = X + k * (w_ + 20) + (w_ - f.width) // 2
                         lam.paste(f, (int(xx), int(y)))
                         d.rectangle([xx - 1, y - 1, xx + f.width, y + f.height], outline=LINEA)
                         for i, t in enumerate(_envolver(pie, f_n, w_, d)[:3]):
-                            d.text((xx, y + f.height + 8 + 20 * i), t, font=f_n, fill=GRIS)
+                            d.text((X + k * (w_ + 20), y + f.height + 8 + 20 * i), t, font=f_n, fill=GRIS)
                     y += h
-    pie_doc(d, p)
+    n = len(hojas)
+    for k, h_ in enumerate(hojas):
+        pie_doc(ImageDraw.Draw(h_), p, None if p.get("_sin_numero") else _texto_numero(p, k, n))
     buf = BytesIO()
-    lam.save(buf, format="PNG", optimize=True)
+    if n == 1:
+        hojas[0].save(buf, format="PNG", optimize=True)
+    else:
+        tira = Image.new("RGB", (PW * n, PH), BLANCO)
+        for k, h_ in enumerate(hojas):
+            tira.paste(h_, (PW * k, 0))
+        info = PngImagePlugin.PngInfo()
+        info.add_text("paginas", str(n))
+        tira.save(buf, format="PNG", optimize=True, pnginfo=info)
     return buf.getvalue()
 
 

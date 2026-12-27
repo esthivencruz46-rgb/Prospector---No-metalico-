@@ -31,8 +31,10 @@ def _anillo(lon0: float, lat0: float, n: int, r: float = 0.015) -> dict:
 
 
 def _png(b: bytes) -> Image.Image:
+    """Página de texto: una o varias hojas A4 verticales lado a lado (26/12/2026)."""
     im = Image.open(io.BytesIO(b))
-    assert im.size == (L.LW, L.LH)
+    n = int(im.info.get("paginas") or 1)
+    assert im.size == (L.PW * n, L.PH)
     return im
 
 
@@ -49,7 +51,7 @@ def test_cifras_no_se_parten():
 
 @pytest.mark.parametrize("n", [4, 26, 80])
 def test_ficha_de_coordenadas_de_una_concesion(sin_satelite, n):
-    """4 vértices = plano grande al lado; 26 = plano debajo; 80 = solo el cuadro (con «N vértices más»)."""
+    """Identificación, plano y cuadro de vértices; con muchos vértices el cuadro sigue en otras hojas A4."""
     png = informe.coordenadas({"celda": CELDA, "capitulo": CAP, "pagina": 5, "paginas": 30, "objeto": {
         "tipo": "concesion", "codigo": "010000999", "nombre": "PRUEBA", "estado": "Titulado", "titular": "PRUEBA S.A.C.",
         "ha_titulo": 300, "fecha": "2014-05-12T00:00:00", "geometria": _anillo(-76.07, -13.82, n)}})
@@ -121,3 +123,63 @@ def test_pagina_que_falla_queda_como_no_disponible(monkeypatch):
     png = informe.no_disponible({"tipo": "protegidas", "celda": CELDA, "lamina": "06", "pagina": 12, "paginas": 30},
                                 RuntimeError("GEOCATMIN no respondió"))
     _png(png)
+
+
+def test_texto_largo_sigue_en_otra_hoja_y_el_informe_se_renumera(monkeypatch):
+    """26/12/2026: un texto que no cabe en una hoja A4 vertical sigue en la siguiente; el informe numera las hojas
+    reales y corrige el índice que armó la app (una hoja por página)."""
+    import time
+
+    import fitz
+
+    import main
+    real, vistos = main._lamina_png, []
+
+    def espia(q):
+        vistos.append(q)
+        return real(q)
+    monkeypatch.setattr(main, "_lamina_png", espia)
+    largo = {"tipo": "texto", "titulo": "Largo", "celda": CELDA, "capitulo": CAP,
+             "secciones": [{"titulo": "A", "parrafos": ["Texto de prueba con varias palabras para llenar la hoja. " * 40] * 6},
+                           {"titulo": "Tabla", "tabla": {"cab": ["N.º", "Valor"], "filas": [[str(i), "x"] for i in range(80)]}}]}
+    png = L.pagina_texto(largo)
+    n = len(L.hojas_de(png))
+    assert n >= 3
+    corto = {"tipo": "texto", "titulo": "Corto", "celda": CELDA, "secciones": [{"titulo": "B", "parrafos": ["hola"]}]}
+    indice = [{"nivel": 0, "texto": "Largo", "pagina": 2}, {"nivel": 0, "texto": "Corto", "pagina": 3}]
+    cl = TestClient(app)
+    r = cl.post("/informe", json={"titulo": "Prueba", "nombre": "p.pdf", "paginas": [
+        {"tipo": "resumen", "celda": CELDA, "indice": indice, "pagina": 1, "paginas": 3},
+        {**largo, "pagina": 2, "paginas": 3}, {**corto, "pagina": 3, "paginas": 3}]})
+    iid = r.json()["id"]
+    for _ in range(120):
+        st = cl.get(f"/informe/{iid}").json()
+        if st["estado"] != "trabajando":
+            break
+        time.sleep(0.5)
+    assert st["estado"] == "listo", st
+    pdf = fitz.open(stream=cl.get(f"/informe/{iid}/pdf").content, filetype="pdf")
+    n_res = pdf.page_count - n - 1
+    assert n_res >= 1
+    # hojas A4 verticales (595 × 842 pt) y el número real en el pie de la última
+    assert all(abs(p_.rect.width - 595.2) < 1 and abs(p_.rect.height - 841.9) < 1 for p_ in pdf)
+    with Image.open(io.BytesIO(pdf[-1].get_pixmap(dpi=40).tobytes("png"))) as im:
+        assert im.size[0] < im.size[1]
+    # el resumen se volvió a generar con el índice corregido: «Largo» empieza tras el resumen y «Corto» tras el largo
+    res = [q for q in vistos if q.get("tipo") == "resumen"][-1]
+    assert [e["pagina"] for e in res["indice"]] == [1 + n_res, 1 + n_res + n]
+    assert res["paginas"] == pdf.page_count
+
+
+def test_pdf_de_laminas_separa_las_hojas_de_texto():
+    import base64
+
+    import fitz
+    png = L.pagina_texto({"tipo": "texto", "titulo": "Largo", "celda": CELDA,
+                          "secciones": [{"titulo": "A", "parrafos": ["Palabras de relleno para la prueba. " * 60] * 6}]})
+    n = len(L.hojas_de(png))
+    assert n >= 2
+    url = "data:image/png;base64," + base64.b64encode(png).decode()
+    r = TestClient(app).post("/pdf", json={"paginas": [url], "titulo": "x"})
+    assert r.status_code == 200
+    assert fitz.open(stream=r.content, filetype="pdf").page_count == n

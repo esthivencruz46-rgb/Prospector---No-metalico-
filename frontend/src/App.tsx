@@ -13,6 +13,7 @@ import EditorMaterias from "./EditorMaterias";
 import Laminas from "./Laminas";
 import { aptitudVidrio, NIVEL_TEXTO, type AptitudVidrio } from "./vidrio";
 import { fechaGeologiaLocal, revisarConexion } from "./geologiaLocal";
+import { usarRespaldo as usarRespaldoGeocatmin } from "./geocatmin";
 import CajaInfoPunto, { infoDeLaApp, type EstadoInfo } from "./InfoPunto";
 import PanelPuntosGuardados, { leerGps, usePuntosGuardados, type PuntoGuardado } from "./PuntosGuardados";
 import ExportarSIG from "./ExportarSIG";
@@ -25,6 +26,7 @@ import RankingMateria, { MATERIAS_CON_RANKING, MateriaCelda } from "./RankingMat
 import Biblioteca from "./Biblioteca";
 import Supermaduras, { SupermadurasCelda } from "./Supermaduras";
 import BoletinesCelda, { type PuntoBoletin } from "./BoletinesCelda";
+import SocialCelda from "./SocialCelda";
 import PanelConcesion, { CLAVE_CONCESION, colorUnidad, concesionGuardada, csvGeologia, tocaCelda } from "./Concesiones";
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import {
@@ -89,7 +91,7 @@ const CORTO_TRAMO: Record<TipoTramo, string> = { pista: "pista", trocha: "trocha
 // Prioridad libre (mostrarResultado / verVistaPorDefecto); lo demás, desde el panel de capas.
 const CAPAS_INICIALES: Record<IdCapa, boolean> = {
   resultados: false, geo50: false, geo100: false, geo50_si: false, geo100_si: false, estructuras: false, fotos_doc: false, catastro: false,
-  areas_libres: false, catastro_nm: false, restringidas: false, s2_arcillas: false,
+  areas_libres: false, catastro_nm: false, restringidas: false, comunidades: false, s2_arcillas: false,
   s2_prioridad_libre: false, s2_prioridad_ndvi: false, s2_natural: false, s2_swir: false, s2_ndvi: false, s2_bsi: false, s2_ferruginosas: false,
   fabrica: true, cuadricula: true,
 };
@@ -489,7 +491,7 @@ export default function App() {
   // barra inferior: coordenadas del cursor (laptop) o del centro del mapa (celular); ver BarraCoord
   const fuenteCursor = useRef<FuenteCursor>({ fn: null, ultimo: null }).current;
   // indicadores de servicios (INGEMMET / Sentinel-2 / SIDEMCAT), revisados cada minuto (SIDEMCAT en el servidor cada 5 min)
-  const [servicios, setServicios] = useState<{ geocatmin: boolean | null; sentinel: boolean | null; sidemcat: boolean | null; sidemcatMotivo: string | null }>(
+  const [servicios, setServicios] = useState<{ geocatmin: boolean | null; sentinel: boolean | null; sidemcat: boolean | null; sidemcatMotivo: string | null; respaldo?: boolean | null }>(
     { geocatmin: null, sentinel: null, sidemcat: null, sidemcatMotivo: null });
   // el servidor tiene la copia local de la geología (laptop): búsqueda de texto y capa de formación sin GEOCATMIN
   const [geoTextoServidor, setGeoTextoServidor] = useState(false);
@@ -498,7 +500,9 @@ export default function App() {
   useEffect(() => {
     let vivo = true;
     const revisar = () => api.estado().then((e) => {
-      if (vivo) setServicios({ geocatmin: e.geocatmin, sentinel: e.sentinel, sidemcat: e.sidemcat ?? null, sidemcatMotivo: e.sidemcat_motivo ?? null });
+      if (vivo) setServicios({ geocatmin: e.geocatmin, sentinel: e.sentinel, sidemcat: e.sidemcat ?? null, sidemcatMotivo: e.sidemcat_motivo ?? null, respaldo: e.geocatmin_respaldo ?? null });
+      // INGEMMET principal caído pero su servidor de respaldo en línea: las capas que este tiene cambian de servidor
+      usarRespaldoGeocatmin(e.geocatmin === false && !!e.geocatmin_respaldo);
       if (vivo) setGeoTextoServidor(!!e.geologia_texto);
     }).catch(() => { if (vivo) { setServicios({ geocatmin: null, sentinel: null, sidemcat: null, sidemcatMotivo: null }); setGeoTextoServidor(false); } });
     revisar();
@@ -3455,12 +3459,17 @@ export default function App() {
           title={`Servidor: ${API_URL} · tocar para cambiarlo`} onClick={cambiarServidor}>
           {([["INGEMMET", servicios.geocatmin, "GEOCATMIN de INGEMMET (geología, concesiones, áreas protegidas)"],
              ["Sentinel-2", servicios.sentinel, "Imágenes Sentinel-2 (Copernicus)"],
-             ["SIDEMCAT", servicios.sidemcat, "SIDEMCAT de INGEMMET (derechos mineros y reporte con coordenadas)"]] as const).map(([n, ok, d]) => (
-            <span key={n} className={`servicio ${ok === null ? "dudoso" : ok ? "ok" : "caido"}`}
-              title={`${d}: ${ok === null ? "sin datos" : ok ? "en línea" : `NO responde${n === "SIDEMCAT" && servicios.sidemcatMotivo ? ` (${servicios.sidemcatMotivo})` : ""}`}`}>
+             ["SIDEMCAT", servicios.sidemcat, "SIDEMCAT de INGEMMET (derechos mineros y reporte con coordenadas)"]] as const).map(([n, ok, d]) => {
+            // ámbar = INGEMMET principal caído con su servidor de respaldo en línea (geología y áreas protegidas sí; catastro no)
+            const parcial = n === "INGEMMET" && ok === false && !!servicios.respaldo;
+            return (
+            <span key={n} className={`servicio ${ok === null ? "dudoso" : ok ? "ok" : parcial ? "parcial" : "caido"}`}
+              title={parcial ? "GEOCATMIN de INGEMMET: el servidor principal NO responde; se usa su servidor de respaldo para la geología, las áreas protegidas y las comunidades. El catastro minero (concesiones y áreas libres) no está en el respaldo."
+                : `${d}: ${ok === null ? "sin datos" : ok ? "en línea" : `NO responde${n === "SIDEMCAT" && servicios.sidemcatMotivo ? ` (${servicios.sidemcatMotivo})` : ""}`}`}>
               <i /> <span>{n}</span>
             </span>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -4431,6 +4440,11 @@ export default function App() {
                 {celdaArea && !res.soloSatelite && (
                   <BoletinesCelda codigo={celdaArea.base ?? celdaArea.codigo} materia={materiaId} unidades={[...new Set(res.afloramientos.map((a) => a.unidad))]}
                     onPuntos={setPuntosBol} onIr={(q) => mapaRef.current?.irAPunto(q.lat, q.lon, 15)} />
+                )}
+                {celdaArea && !res.soloSatelite && (
+                  <SocialCelda codigo={celdaArea.codigo} poligono={celdaComoPoligono(celdaArea)} deArea={deArea}
+                    zonas={res.afloramientos.map((z) => ({ id: z.id, geometria: z.geometria, clase: z.clase, unidad: z.unidad }))}
+                    onVerCapa={() => setCapas((c) => ({ ...c, comunidades: true }))} />
                 )}
                 {res.libres ? (() => {
                   const L_ = res.libres;

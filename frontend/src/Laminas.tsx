@@ -17,10 +17,10 @@ import { guardarArchivo, pantallaEncendida, recordarInforme, tomarInforme } from
 
 type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "protegidas" | "concesiones" | "libres"
   | "geologia_completa" | "geologia_desc" | "topografia" | "vista3d" | "carta_nacional" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "petitorio" | "petitorio_vertices" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "figuras" | "analisis" | "geologia"
-  | "introduccion" | "metodos" | "referencias" | "coordenadas";
+  | "introduccion" | "metodos" | "referencias" | "coordenadas" | "social";
 /** páginas de texto del informe (pie «Página N de T» y título de capítulo); las demás son LÁMINAS con cajetín */
 const TEXTO = new Set<Tipo>(["introduccion", "metodos", "coordenadas", "petitorio_vertices", "antecedentes", "unidades", "estratigrafia",
-  "figuras", "analisis", "referencias"]);
+  "figuras", "analisis", "referencias", "social"]);
 /** solo tienen sentido dentro del informe (no como lámina suelta) */
 const SOLO_INFORME = new Set<Tipo>(["introduccion", "metodos", "referencias"]);
 /** INFORME DE INVESTIGACIÓN (25/12/2026, pedido del usuario: «más presentable, que sea de investigación»): capítulos en
@@ -31,7 +31,7 @@ const CAPITULOS: { titulo: string; subs: { titulo?: string; tipos: Tipo[] }[] }[
   { titulo: "Resultados", subs: [
     { titulo: "Geología y relieve", tipos: ["geologia_completa", "geologia_desc", "topografia", "vista3d"] },
     { titulo: "Teledetección Sentinel-2", tipos: ["natural", "swir", "ndvi", "bsi", "ferruginosas", "arcillas"] },
-    { titulo: "Condición legal del área", tipos: ["protegidas", "concesiones", "libres"] },
+    { titulo: "Condición legal y social del área", tipos: ["protegidas", "concesiones", "libres", "social"] },
     { titulo: "Áreas prioritarias y petitorio", tipos: ["geologia_libre", "prioridad", "prioridad_ndvi", "petitorio", "petitorio_vertices"] }] },
   { titulo: "Antecedentes bibliográficos", subs: [{ tipos: ["antecedentes", "unidades", "lugares", "estratigrafia", "figuras"] }] },
   { titulo: "Síntesis, conclusiones y recomendaciones", subs: [{ tipos: ["analisis"] }] },
@@ -43,6 +43,7 @@ const TITULO_TEXTO: Partial<Record<Tipo, string>> = {
   unidades: "Análisis bibliográfico de las unidades elegidas", estratigrafia: "Estratigrafía y lugares citados",
   figuras: "Figuras y tablas de los documentos", analisis: "Síntesis, conclusiones y recomendaciones", referencias: "Referencias",
   petitorio_vertices: "Petitorio: cuadrículas y vértices UTM",
+  social: "Condición social: comunidades y conflictos",
 };
 /** nombre de cada lámina en el índice del informe */
 const TITULO_LAMINA: Partial<Record<Tipo, string>> = {
@@ -118,7 +119,8 @@ const NOMBRES: Record<Tipo, string> = {
   ndvi: "NDVI · vegetación", bsi: "BSI · suelo y roca desnuda",
   ferruginosas: "Anomalías ferruginosas (férrico + ferroso) al 100 %", arcillas: "Arcillas, micas y sulfatos (B11/B12) al 100 %",
   protegidas: "Áreas protegidas y restringidas", concesiones: "Concesiones mineras (catastro de INGEMMET)",
-  libres: "Zonas libres para petitorio y aptas para cantera", geologia_completa: "Mapa geológico de la cuadrícula",
+  libres: "Zonas libres para petitorio y aptas para cantera",
+  social: "Condición social: comunidades campesinas y nativas, pueblos indígenas y conflictos", geologia_completa: "Mapa geológico de la cuadrícula",
   geologia_desc: "Descripción de las unidades geológicas", topografia: "Mapa topográfico",
   vista3d: "Vista 3D de la concesión (relieve con la geología y las capas del visor)",
   geologia_libre: "Geología elegida en zonas libres (sin filtros satelitales)",
@@ -195,7 +197,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
     bsi: s2?.capas?.bsi && bbox ? null : "necesita un análisis Sentinel-2 nuevo («Nueva toma»)",
     ferruginosas: s2?.capas?.ferruginosas && bbox ? null : "necesita un análisis Sentinel-2 nuevo («Nueva toma»)",
     ruta: ruta || rutaAuto ? null : "primero traza una ruta (botón de ruta)",
-    protegidas: null, concesiones: null,          // los consulta el servidor en GEOCATMIN
+    protegidas: null, concesiones: null, social: null,          // los consulta el servidor en GEOCATMIN
     geologia_completa: res.soloSatelite ? "necesita la geología" : null,
     geologia_desc: res.soloSatelite ? "necesita la geología" : null,
     topografia: null, carta_nacional: null,
@@ -455,6 +457,9 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
       case "protegidas":
         return { ...base, titulo: "Áreas protegidas y restringidas para concesiones",
           datos: datosBase.slice(0, 2), fuente: "INGEMMET · áreas reservadas (GEOCATMIN) · SERNANP" };
+      case "social":
+        // condición social (26/12/2026): el servidor consulta comunidades, pueblos, PIACI y conflictos (informe.social)
+        return { ...base, zonas: res.afloramientos.map((z) => ({ clase: z.clase, unidad: z.unidad, geometria: z.geometria })) };
       case "concesiones":
         return { ...base, titulo: "Concesiones mineras (catastro de INGEMMET)",
           datos: datosBase.slice(0, 1), fuente: "INGEMMET · catastro minero (GEOCATMIN)" };
@@ -787,8 +792,8 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
         <div className="titulo-mp"><b><FileImage size={18} /> {informe ? "Informe PDF" : "Láminas"} · {celda.codigo}</b><button onClick={onCerrar} disabled={ocupado && !informe}
           title={ocupado && informe ? "Cerrar: el servidor sigue armando el informe y se guardará solo al terminar" : "Cerrar"}>×</button></div>
         <small className="explica">{informe
-          ? "Informe técnico de investigación en un solo PDF A3: portada, resumen e índice, y los capítulos Introducción y área de estudio (con la ficha de coordenadas de la concesión y del petitorio), Materiales y métodos, Resultados (láminas numeradas), Antecedentes bibliográficos, Síntesis con conclusiones y recomendaciones, y Referencias. Lo arma el servidor (≈ 2–6 min): la pantalla se mantiene encendida y, si el celular se apaga o cierras la app, el PDF se baja solo al volver a abrirla."
-          : "Láminas A3 listas para informe: cuadrícula UTM, norte, escalas, ubicación por departamento, leyenda, datos y membrete."}</small>
+          ? "Informe técnico de investigación en un solo PDF: el texto en hojas A4 verticales (portada, resumen e índice, capítulos) y los mapas en láminas A3 apaisadas. Capítulos: Introducción y área de estudio (con la ficha de coordenadas de la concesión y del petitorio), Materiales y métodos, Resultados (láminas numeradas y la condición social: comunidades y conflictos), Antecedentes bibliográficos, Síntesis con conclusiones y recomendaciones, y Referencias. Lo arma el servidor (≈ 2–6 min): la pantalla se mantiene encendida y, si el celular se apaga o cierras la app, el PDF se baja solo al volver a abrirla."
+          : "Láminas A3 listas para informe: cuadrícula UTM, norte, escalas, ubicación por departamento, leyenda, datos y membrete. Las páginas de texto salen en hojas A4 verticales."}</small>
         <label className="campo-mp">
           <span><b>Proyecto</b><small>aparece en el cajetín</small></span>
           <input value={proyecto} onChange={(e) => setProyecto(e.target.value)} />

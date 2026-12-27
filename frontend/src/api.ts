@@ -497,10 +497,23 @@ async function pedir<T>(ruta: string, cuerpo?: unknown, ms = 120000): Promise<T>
   }
 }
 
+/** Comunidad, ámbito de pueblo indígena o reserva PIACI que toca el área (backend/social.py). */
+export interface ComunidadSocial {
+  capa: number; clave: "campesina" | "nativa" | "pueblo" | "piaci"; tipo: string; fuente: string; nombre: string; lugar: string;
+  pueblo: string; categoria: string; estado: string; norma: string; ha_total: number; ha: number; pct: number; partes?: number;
+}
+export interface ConflictoSocial { tipo: string; caso: string; ubicacion: string; actores: string; estado: string; fecha: string; km: number; lat: number; lon: number }
+export interface Social {
+  comunidades: ComunidadSocial[]; pueblos: ComunidadSocial[]; piaci: ComunidadSocial[]; conflictos: ConflictoSocial[];
+  zonas: { id: string; unidad: string; clase: string; comunidades: { nombre: string; tipo: string; ha: number; pct: number }[] }[];
+  departamento: string; campesinas_en_departamento: number | null; nota_campesinas: string; nota_conflictos: string;
+  nota_legal: string; defensoria: string; km_conflictos: number; avisos: string[]; fuente: string; consultado: string;
+}
+
 export const api = {
   materiales: () => pedir<Material[]>("/materiales", undefined, 60000),
   estado: () => pedir<{ geocatmin: boolean | null; sentinel: boolean; sidemcat?: boolean | null; sidemcat_motivo?: string | null;
-    geologia_local: Record<string, string>; geologia_texto?: boolean }>("/estado", undefined, 30000),
+    geologia_local: Record<string, string>; geologia_texto?: boolean; geocatmin_respaldo?: boolean | null }>("/estado", undefined, 30000),
   /** «Ver información»: geología del punto (copia local del servidor o GEOCATMIN en vivo; 424 = no respondió) */
   geologiaPunto: (lat: number, lon: number, material: string) =>
     pedir<InfoPunto>(`/geologia/punto?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&material=${encodeURIComponent(material)}`, undefined, 45000),
@@ -592,6 +605,9 @@ export const api = {
       restricciones: Restriccion[]; libres: Libres;
       zonas: Record<string, { libre_pct: number | null; util_pct: number | null; negociable_pct?: number | null; concesiones: ConcesionEnZona[]; restriccion: RestriccionZona | null }>;
     }>("/libres", { poligono, zonas }, 120000),
+  /** Condición social del área (26/12/2026): comunidades, pueblos indígenas, reservas PIACI y conflictos registrados. */
+  social: (poligono: number[][], zonas: { id: string; geometria: unknown; clase?: string; unidad?: string }[] = []) =>
+    pedir<Social>("/social", { poligono, zonas }, 120000),
   /** URL de la lámina de áreas libres de una vista del mapa (PNG transparente). */
   urlLibres: (b: { oeste: number; sur: number; este: number; norte: number }, ancho: number, alto: number, modo: "mapa" | "prioridad" = "mapa") =>
     `${API_URL}/libres/imagen?oeste=${b.oeste.toFixed(4)}&sur=${b.sur.toFixed(4)}&este=${b.este.toFixed(4)}&norte=${b.norte.toFixed(4)}&ancho=${ancho}&alto=${alto}${modo === "prioridad" ? "&modo=prioridad" : ""}`,

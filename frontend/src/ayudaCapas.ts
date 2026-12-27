@@ -131,7 +131,7 @@ export const AYUDA_CAPAS: Record<string, Ayuda> = {
 /** Orden de la guía completa: las 3 preguntas de la prospección (igual que el panel de capas). */
 export const GUIA_PASOS: { titulo: string; ids: string[] }[] = [
   { titulo: "1 · ¿Dónde hay roca silícea?", ids: ["geo50_si", "geo100_si", "resultados", "geo50"] },
-  { titulo: "2 · ¿Se puede pedir?", ids: ["areas_libres", "restringidas", "catastro", "catastro_nm"] },
+  { titulo: "2 · ¿Se puede pedir?", ids: ["areas_libres", "restringidas", "catastro", "catastro_nm", "comunidades"] },
   { titulo: "⭐ Resultado", ids: ["s2_prioridad_libre", "s2_prioridad_ndvi"] },
   { titulo: "3 · ¿Se ve limpia? (satélite)", ids: ["s2_ndvi", "s2_bsi", "s2_ferruginosas", "s2_arcillas", "s2_natural", "s2_swir"] },
   { titulo: "📍 Referencia", ids: ["cuadricula", "fabrica"] },

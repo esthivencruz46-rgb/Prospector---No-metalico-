@@ -97,6 +97,14 @@ CAPAS["SERV_CATASTRO_FORESTAL"] = {0: [({"NOMTIT": "FORESTAL DE PRUEBA S.A.C.", 
                                         box(-75.30, -10.30, -75.20, -10.20))]}
 # Contorno del Perú (toda la zona de pruebas es tierra)
 CAPAS["SERV_CARTOGRAFIA_BASE_WGS84"] = {23: [({"NOMBRE": "PERU"}, box(-82.0, -18.5, -68.0, 0.0))]}
+# Comunidades, pueblos indígenas, PIACI y conflictos (social.py): una comunidad campesina sobre parte del área de prueba
+CAPAS["SERV_OTRAS_FUENTES"] = {
+    47: [({"NOMBRE": "Comunidad de Prueba", "NOMDIS": "Distrito X", "NOMPRO": "Provincia Y", "NOMDEP": "Lima",
+           "PINDIG": "Quechuas", "AREHAS": 1500.0, "TIPCOM": "Comunidad campesina"}, box(-76.48, -12.99, -76.46, -12.92))],
+    46: [], 45: [], 48: [],
+    5: [({"TIPO": "Socioambiental", "CASO": "Caso de prueba por el agua", "UBICACION": "Distrito X",
+          "ESTADO_ACTUAL": "No se registraron nuevos hechos durante el mes de julio del 2016."}, Point(-76.45, -12.95))],
+}
 NOMBRES = {9: "Arena Silícea", 43: "Sílice", 22: "Dolomia"}
 
 
