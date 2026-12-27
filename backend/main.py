@@ -1324,6 +1324,63 @@ if (_WEB / "index.html").exists():
 
     app.mount("/assets", StaticFiles(directory=_WEB / "assets"), name="web_assets")
 
+    # CLAVE DE LA APP WEB (26/12/2026, pedido del usuario): la página y sus /assets piden la clave
+    # (acceso.py: solo la huella, la clave no está en el repositorio). El API queda igual (APK y laptop).
+    import acceso
+    from fastapi import Request
+    from fastapi.responses import HTMLResponse, RedirectResponse
+    from urllib.parse import parse_qs
+    import asyncio
+    from starlette.concurrency import run_in_threadpool
+
+    def _ip(request: Request) -> str:
+        reenviada = request.headers.get("x-forwarded-for", "")
+        return reenviada.split(",")[0].strip() or (request.client.host if request.client else "?")
+
+    @app.middleware("http")
+    async def _clave_web(request: Request, call_next):
+        p = request.url.path
+        if (p in ("/", "/index.html") or p.startswith("/assets/")) and \
+                not acceso.cookie_valida(request.cookies.get(acceso.COOKIE)):
+            if p.startswith("/assets/"):
+                return Response("Se necesita la clave de acceso", status_code=401)
+            return HTMLResponse(acceso.pagina(), status_code=401, headers={"Cache-Control": "no-store"})
+        return await call_next(request)
+
+    @app.get("/acceso", include_in_schema=False)
+    def acceso_ver(request: Request):
+        if acceso.cookie_valida(request.cookies.get(acceso.COOKIE)):
+            return RedirectResponse("/", status_code=303)
+        return HTMLResponse(acceso.pagina(), headers={"Cache-Control": "no-store"})
+
+    @app.post("/acceso", include_in_schema=False)
+    async def acceso_entrar(request: Request):
+        ip = _ip(request)
+        if acceso.bloqueado(ip):
+            return HTMLResponse(acceso.pagina("Demasiados intentos. Espera 15 minutos y vuelve a probar."),
+                                status_code=429, headers={"Cache-Control": "no-store"})
+        cuerpo = (await request.body())[:2000].decode("utf-8", "replace")
+        clave = (parse_qs(cuerpo).get("clave") or [""])[0].strip()
+        # PBKDF2 (~0,5 s) y la espera, fuera del bucle de eventos
+        t = await run_in_threadpool(acceso.comprobar, clave) if clave else None
+        if not t:
+            acceso.fallo(ip)
+            await asyncio.sleep(1)
+            return HTMLResponse(acceso.pagina("Clave incorrecta."), status_code=401,
+                                headers={"Cache-Control": "no-store"})
+        acceso.acierto(ip)
+        r = RedirectResponse("/", status_code=303)
+        segura = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+        r.set_cookie(acceso.COOKIE, t, max_age=acceso.DIAS * 86400, httponly=True, secure=segura,
+                     samesite="lax", path="/")
+        return r
+
+    @app.get("/salir", include_in_schema=False)
+    def acceso_salir():
+        r = RedirectResponse("/", status_code=303)
+        r.delete_cookie(acceso.COOKIE, path="/")
+        return r
+
     @app.get("/", include_in_schema=False)
     def web_inicio():
         return FileResponse(_WEB / "index.html", media_type="text/html", headers={"Cache-Control": "no-cache"})
