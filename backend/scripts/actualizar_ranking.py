@@ -31,7 +31,12 @@ Uso (desde backend/):
     python scripts/actualizar_ranking.py --si-toca 7      # no hace nada si la última actualización tiene < 7 días
     python scripts/actualizar_ranking.py --solo-revisar   # solo dice qué cambió (no recalcula ni guarda la foto)
     python scripts/actualizar_ranking.py --geologia       # revisa también la geología (si no, cada 30 días)
-«Abrir Prospector.bat» lo lanza solo, minimizado y con prioridad baja, si la última actualización tiene ≥ 7 días.
+    python scripts/actualizar_ranking.py --programado     # solo si toca según el calendario (PROGRAMA_DESDE/CADA)
+CALENDARIO (27/12/2026, pedido del usuario): la próxima actualización el 04/01/2027 y luego cada 5 días. La lanzan con
+--programado --publicar la tarea «Prospector RMI - ranking» del Programador de tareas de Windows (scripts/tarea_ranking.bat,
+cada 5 días desde el 04/01/2027 a las 10:00; si la laptop estaba apagada, apenas se prende) y «Abrir Prospector.bat»
+(al abrir la app). Las dos hacen lo mismo: si ya se actualizó en esa fecha, la segunda no hace nada. SOLO CON LA LAPTOP
+ENCHUFADA (pedido del usuario): con batería no empieza (la tarea espera a que se enchufe; el .bat lo deja para después).
 """
 from __future__ import annotations
 
@@ -63,6 +68,10 @@ MARGEN = 0.01            # grados (~1 km) alrededor de lo que cambió: «esa ár
 GRANDE = 1.0             # grados²: polígonos más grandes guardan su geometría (se recalcula solo donde cambió)
 DIAS_GEOLOGIA = 30
 DIAS_PENDIENTES = 1      # con cuadrículas pendientes (GEOCATMIN no respondió) se reintenta al día siguiente
+# Calendario (--programado): fechas PROGRAMA_DESDE + k·PROGRAMA_CADA días. Si se cambia, cambiar también el
+# desencadenador de la tarea «Prospector RMI - ranking» del Programador de tareas de Windows.
+PROGRAMA_DESDE = datetime(2027, 1, 4)
+PROGRAMA_CADA = 5        # días
 PASO = 0.125             # cuadrícula 1:25 000
 ARCHIVOS_RANKING = ["censo_silice.json", "censo_libres.json", "censo_tipos.json", "censo_bosque.json",
                     "censo_descripcion.json", "evidencia_biblioteca.json", "rutas_ranking.json", "censo_materias.json",
@@ -277,6 +286,47 @@ def limites(codigo: str) -> dict:
 
 
 # ------------------------------------------------------------------ recálculo
+def fecha_programada(ahora: datetime) -> datetime | None:
+    """Fecha del calendario más reciente que ya llegó (None antes de la primera)."""
+    if ahora < PROGRAMA_DESDE:
+        return None
+    return PROGRAMA_DESDE + timedelta(days=(ahora - PROGRAMA_DESDE).days // PROGRAMA_CADA * PROGRAMA_CADA)
+
+
+def toca_programado(previo: dict, ahora: datetime, cortada: bool = False) -> tuple[bool, str]:
+    """¿Toca actualizar según el calendario? Sí si la corrida anterior se cortó, si quedaron cuadrículas pendientes
+    (INGEMMET no respondió) y pasó DIAS_PENDIENTES, o si la última actualización es anterior a la fecha programada más
+    reciente (así, si ese día la laptop estuvo apagada o sin internet, se hace en cuanto se pueda)."""
+    if cortada:
+        return True, "la corrida anterior se cortó a mitad"
+    if not previo.get("fecha"):
+        return True, "nunca se actualizó"
+    ultima = datetime.strptime(previo["fecha"][:16], "%Y-%m-%d %H:%M")
+    if previo.get("pendientes") and ahora - ultima >= timedelta(days=DIAS_PENDIENTES):
+        return True, f"quedaron {len(previo['pendientes'])} cuadrículas pendientes"
+    prog = fecha_programada(ahora)
+    if prog and ultima < prog:
+        return True, f"actualización programada del {prog:%d/%m/%Y}"
+    sig = prog + timedelta(days=PROGRAMA_CADA) if prog else PROGRAMA_DESDE
+    return False, f"la última es del {ultima:%d/%m/%Y %H:%M} y la próxima programada es el {sig:%d/%m/%Y}"
+
+
+def con_bateria() -> bool:
+    """True si la laptop está funcionando con batería (Windows: GetSystemPowerStatus; ACLineStatus 0 = sin cargador).
+    Si no se puede saber (otro sistema, sin batería), False."""
+    try:
+        import ctypes
+
+        class _Estado(ctypes.Structure):
+            _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte),
+                        ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_ubyte),
+                        ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+        e = _Estado()
+        return bool(ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(e))) and e.ACLineStatus == 0
+    except (AttributeError, OSError):
+        return False
+
+
 def correr(script: str, *args: str) -> bool:
     log(f"▶ {script} {' '.join(args)}")
     t0 = time.time()
@@ -436,8 +486,17 @@ def main() -> int:
     ap.add_argument("--geologia", action="store_true")
     ap.add_argument("--solo-revisar", action="store_true")
     ap.add_argument("--si-toca", type=float, default=0)
+    ap.add_argument("--programado", action="store_true")
     a = ap.parse_args()
     previo = leer(ESTADO, {}) or {}
+    if a.programado:
+        toca, motivo = toca_programado(previo, datetime.now(), FILAS.exists())
+        print(("Toca: " if toca else "Todavía no toca: ") + motivo + ".", flush=True)
+        if not toca:
+            return 0
+        if con_bateria():
+            print("La laptop está con batería: se actualizará cuando esté enchufada.", flush=True)
+            return 0
     if a.si_toca and previo.get("fecha"):
         dias = min(a.si_toca, DIAS_PENDIENTES) if previo.get("pendientes") else a.si_toca
         if datetime.now() - datetime.strptime(previo["fecha"][:16], "%Y-%m-%d %H:%M") < timedelta(days=dias):
