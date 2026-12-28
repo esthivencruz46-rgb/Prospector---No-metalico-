@@ -1196,7 +1196,11 @@ def generar(p: dict) -> bytes:
                 srv_ley.append({"color": _hexc(col_niv[niv]), "texto": txt})
         srv_datos = [[f"{q['n']}. {q['nombre']}", " · ".join(x for x in (q.get("unidad"), q.get("detalle"), q.get("ref")) if x), "lista"]
                      for q in pts[:14]] or [["Lugares citados", "Ningún boletín de la biblioteca ubica un lugar silíceo en la cuadrícula" if silice_
-                                             else f"Ningún documento de la biblioteca ubica un lugar con {nom_} en la cuadrícula"]]
+                                             else f"Ningún documento de la biblioteca ubica un lugar con {nom_} en la cuadrícula"
+                                             if mat_ in ("dolomita", "caliza", "feldespato_k", "feldespato_na")
+                                             # materia prima del usuario: la app no busca sus lugares (27/12/2026)
+                                             else f"La app ubica lugares citados solo para las materias primas de la planta; para "
+                                                  f"{nom_}, buscar sus palabras en la Biblioteca"]]
         srv_datos.insert(0, ["Puntos", f"{sum(q['clase'] == 'cantera' for q in pts)} {'canteras' if silice_ else 'muestras'} con química · "
                                        f"{sum(q['clase'] == 'lugar' for q in pts)} lugares citados"])
 
