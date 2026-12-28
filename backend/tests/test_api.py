@@ -634,7 +634,8 @@ def test_pdf_de_laminas():
         return "data:image/png;base64," + b64.b64encode(buf.getvalue()).decode()
     r = TestClient(app).post("/pdf", json={"paginas": [png("white"), png("red")], "titulo": "27k1-SO"})
     assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
-    assert r.content.startswith(b"%PDF") and r.content.count(b"/Type /Page\n") + r.content.count(b"/Type /Page ") + r.content.count(b"/Type /Page>") >= 1
+    import fitz
+    assert r.content.startswith(b"%PDF") and fitz.open(stream=r.content, filetype="pdf").page_count == 2
     assert TestClient(app).post("/pdf", json={"paginas": []}).status_code == 422
 
 

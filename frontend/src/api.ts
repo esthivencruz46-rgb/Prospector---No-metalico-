@@ -635,15 +635,17 @@ export const api = {
       throw e;
     }
   },
-  /** INFORME en el servidor: todas las páginas en paralelo; se consulta el avance y se baja el PDF. */
-  informeIniciar: (cuerpo: { titulo: string; nombre: string; paginas: Record<string, unknown>[] }) =>
+  /** INFORME en el servidor: todas las páginas en paralelo; se consulta el avance y se baja el archivo
+   *  (PDF con texto seleccionable o Word .docx editable, según `formato`). */
+  informeIniciar: (cuerpo: { titulo: string; nombre: string; paginas: Record<string, unknown>[]; formato?: "pdf" | "docx" }) =>
     pedir<{ id: string; total: number }>("/informe", cuerpo, 180000),
   informeEstado: (id: string) =>
     pedir<{ estado: "trabajando" | "listo" | "error" | "cancelado"; total: number; hechas: number; errores: string[]; mb: number | null }>(`/informe/${id}`, undefined, 30000),
   informeCancelar: (id: string) => fetch(`${API_URL}/informe/${id}`, { method: "DELETE" }).catch(() => undefined),
+  /** El informe terminado (PDF o Word: el servidor manda el tipo que se pidió; la ruta /pdf sirve para los dos). */
   async informePdf(id: string): Promise<Blob> {
     const r = await pedirCrudo(`${API_URL}/informe/${id}/pdf`, {}, 180000);
-    if (!r.ok) throw new Error(`Error ${r.status} al bajar el PDF`);
+    if (!r.ok) throw new Error(`Error ${r.status} al bajar el informe`);
     return r.blob();
   },
   /** Capas SIG de la cuadrícula (KMZ o shapefile en ZIP): ver backend/exportar_sig.py. */

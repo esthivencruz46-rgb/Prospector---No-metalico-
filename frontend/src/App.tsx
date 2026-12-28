@@ -4209,8 +4209,8 @@ export default function App() {
                     className="interruptor" onClick={() => setVerLaminas("laminas")}><FileImage size={15} /> <span>Láminas</span></button>
                 )}
                 {!res.soloSatelite && (
-                  <button title="Informe PDF de la cuadrícula: portada, todas las láminas numeradas, antecedentes de boletines y análisis de las capas"
-                    className="interruptor informe" onClick={() => setVerLaminas("informe")}><FileText size={15} /> <span>Informe PDF</span></button>
+                  <button title="Informe de la cuadrícula en PDF o Word: portada, todas las láminas numeradas, antecedentes de boletines y análisis de las capas"
+                    className="interruptor informe" onClick={() => setVerLaminas("informe")}><FileText size={15} /> <span>Informe PDF / Word</span></button>
                 )}
                 {!res.soloSatelite && (
                   <button title="Exportar capas SIG (KMZ para Google Earth / GPS o shapefile para QGIS)" className="interruptor"

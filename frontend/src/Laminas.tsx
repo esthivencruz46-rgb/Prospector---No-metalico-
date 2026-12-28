@@ -229,6 +229,10 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
   const [conPet, setConPet] = useState(() => { try { return localStorage.getItem("prospector-rmi:lamina-petitorio") !== "no"; } catch { return true; } });
   const usarPet = conPet && petsLamina.length > 0;
   const [formato, setFormato] = useState<"pdf" | "png">(() => { try { return localStorage.getItem("prospector-rmi:formato-lamina") === "png" ? "png" : "pdf"; } catch { return "pdf"; } });
+  // INFORME EN PDF O WORD (27/12/2026, pedido del usuario: «que se pueda copiar el texto y darme la opción si quiero PDF o Word»)
+  const [formatoInf, setFormatoInf] = useState<"pdf" | "docx">(() => { try { return localStorage.getItem("prospector-rmi:formato-informe") === "docx" ? "docx" : "pdf"; } catch { return "pdf"; } });
+  const extInf = formatoInf === "docx" ? "docx" : "pdf";
+  const nombreInf = formatoInf === "docx" ? "Word" : "PDF";
   const [elegidas, setElegidas] = useState<Set<Tipo>>(() => new Set((Object.keys(NOMBRES) as Tipo[])
     .filter((t) => !disponible[t] && (informe ? t !== "geologia" : !SOLO_INFORME.has(t))
       // en el informe la ficha de coordenadas ya trae los vértices del petitorio
@@ -669,7 +673,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
   });
 
   async function generar() {
-    try { localStorage.setItem(CLAVE_AUTOR, autor); localStorage.setItem(CLAVE_EMPRESA, empresa); localStorage.setItem(CLAVE_PROYECTO, proyecto); localStorage.setItem("prospector-rmi:formato-lamina", formato); localStorage.setItem("prospector-rmi:lamina-concesion", conBorde ? "si" : "no"); localStorage.setItem("prospector-rmi:lamina-petitorio", conPet ? "si" : "no"); } catch { /* sin almacenamiento */ }
+    try { localStorage.setItem(CLAVE_AUTOR, autor); localStorage.setItem(CLAVE_EMPRESA, empresa); localStorage.setItem(CLAVE_PROYECTO, proyecto); localStorage.setItem("prospector-rmi:formato-lamina", formato); localStorage.setItem("prospector-rmi:formato-informe", formatoInf); localStorage.setItem("prospector-rmi:lamina-concesion", conBorde ? "si" : "no"); localStorage.setItem("prospector-rmi:lamina-petitorio", conPet ? "si" : "no"); } catch { /* sin almacenamiento */ }
     const paginas: string[] = [];
     const juego = (Object.keys(NOMBRES) as Tipo[]).filter((x) => elegidas.has(x) && !disponible[x]);
     const ctrl = new AbortController();
@@ -748,10 +752,10 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
           ...cuerpo,
         ];
         setAvance({ hechas: 0, total: lista.length });
-        const nombrePdf = `Informe_${celda.codigo}.pdf`;
+        const nombrePdf = `Informe_${celda.codigo}.${extInf}`;
         const iniciar = async () => {
           if (cancelado()) throw new Error("Cancelado.");
-          const r = await api.informeIniciar({ titulo: `Informe técnico de investigación · ${areaTxt}`, nombre: nombrePdf, paginas: lista });
+          const r = await api.informeIniciar({ titulo: `Informe técnico de investigación · ${areaTxt}`, nombre: nombrePdf, paginas: lista, formato: formatoInf });
           id = r.id;
           // el servidor sigue aunque el celular se apague: se recuerda para bajarlo al volver (App lo revisa al abrir)
           recordarInforme({ id, nombre: nombrePdf, codigo: celda.codigo, t: Date.now() });
@@ -866,10 +870,10 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
   return (
     <div className="fondo-modal" onClick={() => (!ocupado || informe) && onCerrar()}>
       <div className="modal laminas" onClick={(e) => e.stopPropagation()}>
-        <div className="titulo-mp"><b><FileImage size={18} /> {informe ? "Informe PDF" : "Láminas"} · {celda.codigo}</b><button onClick={onCerrar} disabled={ocupado && !informe}
+        <div className="titulo-mp"><b><FileImage size={18} /> {informe ? "Informe" : "Láminas"} · {celda.codigo}</b><button onClick={onCerrar} disabled={ocupado && !informe}
           title={ocupado && informe ? "Cerrar: el servidor sigue armando el informe y se guardará solo al terminar" : "Cerrar"}>×</button></div>
         <small className="explica">{informe
-          ? "Informe técnico de investigación en un solo PDF: el texto en hojas A4 verticales (portada, resumen e índice, capítulos) y los mapas en láminas A3 apaisadas. Capítulos: Introducción y área de estudio (con la ficha de coordenadas de la concesión y del petitorio), Materiales y métodos, Resultados (láminas numeradas y la condición social: comunidades y conflictos), Antecedentes bibliográficos, Síntesis con conclusiones y recomendaciones, y Referencias. Lo arma el servidor (≈ 2–6 min): la pantalla se mantiene encendida y, si el celular se apaga o cierras la app, el PDF se baja solo al volver a abrirla."
+          ? "Informe técnico de investigación en un solo archivo, PDF (texto seleccionable y copiable) o Word (.docx, editable): el texto en hojas A4 verticales (portada, resumen e índice, capítulos) y los mapas en láminas A3 apaisadas. Capítulos: Introducción y área de estudio (con la ficha de coordenadas de la concesión y del petitorio), Materiales y métodos, Resultados (láminas numeradas y la condición social: comunidades y conflictos), Antecedentes bibliográficos, Síntesis con conclusiones y recomendaciones, y Referencias. Lo arma el servidor (≈ 2–6 min): la pantalla se mantiene encendida y, si el celular se apaga o cierras la app, el informe se baja solo al volver a abrirla."
           : "Láminas A3 listas para informe: cuadrícula UTM, norte, escalas, ubicación por departamento, leyenda, datos y membrete. Las páginas de texto salen en hojas A4 verticales."}</small>
         <label className="campo-mp">
           <span><b>Proyecto</b><small>aparece en el cajetín</small></span>
@@ -925,13 +929,18 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
             ])
             : (Object.keys(NOMBRES) as Tipo[]).filter((t) => !SOLO_INFORME.has(t)).map(fila)}
         </ul>
+        {informe && <div className="formato-lam" role="radiogroup" aria-label="Formato del informe">
+          <span>Formato:</span>
+          <label><input type="radio" checked={formatoInf === "pdf"} disabled={ocupado} onChange={() => setFormatoInf("pdf")} /> PDF <small>(para leer e imprimir; el texto se puede seleccionar y copiar)</small></label>
+          <label><input type="radio" checked={formatoInf === "docx"} disabled={ocupado} onChange={() => setFormatoInf("docx")} /> Word <small>(.docx editable; al abrirlo, responde «Sí» a «¿Actualizar los campos?» para que el índice tome los números de página)</small></label>
+        </div>}
         {!informe && <div className="formato-lam" role="radiogroup" aria-label="Formato">
           <span>Formato:</span>
           <label><input type="radio" checked={formato === "pdf"} disabled={ocupado} onChange={() => setFormato("pdf")} /> PDF <small>(un archivo, una lámina por página)</small></label>
           <label><input type="radio" checked={formato === "png"} disabled={ocupado} onChange={() => setFormato("png")} /> PNG <small>(una imagen por lámina)</small></label>
         </div>}
         {estado.pdf === "Cancelado." ? <p className="aviso-lam">Cancelado. Puedes cambiar las láminas y volver a generar.</p>
-          : estado.pdf && estado.pdf !== "generando" && estado.pdf !== "listo" && <p className="error-mp">PDF: {estado.pdf}</p>}
+          : estado.pdf && estado.pdf !== "generando" && estado.pdf !== "listo" && <p className="error-mp">{informe ? "Informe" : "PDF"}: {estado.pdf}</p>}
         {!informe && fase && <small className="explica">{fase}</small>}
         {informe && avance && estado.pdf === "generando" && (
           <div className="avance-informe">
@@ -939,15 +948,15 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
             <small>{fase || `${avance.hechas} de ${avance.total} páginas listas en el servidor`}</small>
           </div>
         )}
-        {informe && !!avance?.errores?.length && <small className="error-mp">Páginas que no se pudieron generar (van en el PDF como «no disponible», con su número; vuelve a generar el informe cuando el servicio responda): {avance.errores.join(" · ")}</small>}
-        {estado.pdf === "listo" && <small className="ok-pet">✓ PDF descargado: {informe ? `Informe_${celda.codigo}.pdf` : `${celda.codigo}_laminas.pdf`}
+        {informe && !!avance?.errores?.length && <small className="error-mp">Páginas que no se pudieron generar (van en el informe como «no disponible», con su número; vuelve a generar el informe cuando el servicio responda): {avance.errores.join(" · ")}</small>}
+        {estado.pdf === "listo" && <small className="ok-pet">✓ {informe ? `Informe ${nombreInf} descargado: Informe_${celda.codigo}.${extInf}` : `PDF descargado: ${celda.codigo}_laminas.pdf`}
           {informe && avance?.mb ? ` · ${String(avance.mb).replace(".", ",")} MB` : ""}</small>}
         {destino && <small className="destino-guardado">Se guardará en {destino}</small>}
         <div className="botones-lam">
           <button className="primario" disabled={ocupado || ![...elegidas].some((t) => !disponible[t])} onClick={generar}>
             {ocupado ? <Loader2 size={16} className="gira" /> : <Download size={16} />}{" "}
-            {ocupado ? (estado.pdf === "generando" ? "Armando el PDF…" : "Generando… (≈ 15–25 s cada una)")
-              : informe ? "Generar y descargar el informe PDF" : `Generar y descargar ${formato.toUpperCase()}`}
+            {ocupado ? (estado.pdf === "generando" ? (informe ? `Armando el informe ${nombreInf}…` : "Armando el PDF…") : "Generando… (≈ 15–25 s cada una)")
+              : informe ? `Generar y descargar el informe ${nombreInf}` : `Generar y descargar ${formato.toUpperCase()}`}
           </button>
           {ocupado && (
             <button className="cancelar-lam" disabled={cancelando}

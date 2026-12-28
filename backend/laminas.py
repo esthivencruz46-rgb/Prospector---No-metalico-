@@ -23,13 +23,15 @@ import json
 import math
 import os
 import re
+import threading
+import weakref
 from datetime import date
 from functools import lru_cache
 from io import BytesIO
 
 import numpy as np
 import requests
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, PngImagePlugin
+from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont, PngImagePlugin
 from pyproj import Transformer
 from shapely.geometry import Point, box, shape
 from shapely.ops import unary_union
@@ -53,6 +55,138 @@ COBRE, COBRE_O = (192, 138, 74), (122, 82, 40)
 # ESTÉTICA (13/12/2026, «más elegante y profesional»): azul tinta para marcos y encabezados, banda clara en los
 # títulos de cada recuadro con un filete cobre, líneas finas. Solo diseño: mismos elementos y posiciones.
 TINTA, TINTA_S, BANDA, LINEA = (22, 38, 58), (71, 85, 105), (240, 243, 247), (148, 160, 176)
+
+# ------------------------------------------------------------------ TEXTO SELECCIONABLE EN EL PDF (27/12/2026)
+# Pedido del usuario: «el PDF no lo puedo seleccionar el texto ni nada … quiero que se pueda copiar el texto». Cada texto
+# que se dibuja en el lienzo de una página queda ANOTADO (_Lienzo: línea base, ancho, fuente, tamaño, color) y viaja en
+# el PNG (fragmentos «texto0», «texto1»… = uno por hoja, JSON comprimido). Al armar el PDF (main._pdf_de_jpegs) se
+# escribe como texto de verdad con la MISMA fuente DejaVu:
+#  · modo «v» (páginas de texto del informe y descripción geológica, `_vector`): las letras NO se dibujan en la imagen;
+#    el PDF las escribe visibles y nítidas (se ven bien al ampliar e imprimir, se seleccionan y se copian);
+#  · modo «i» (láminas, /lamina y /pdf): las letras siguen en la imagen y el PDF pone encima una copia INVISIBLE en el
+#    mismo lugar (se selecciona, se copia y se busca con Ctrl+F).
+# Los rótulos con halo (stroke) y los que se dibujan en imágenes aparte (mapas, planos) quedan solo en la imagen.
+CARPETA_FUENTES = os.path.join(AQUI, "fonts")
+_LIENZOS: "weakref.WeakValueDictionary[int, _Lienzo]" = weakref.WeakValueDictionary()
+
+
+def _rgb_hex(fill) -> str:
+    """Color de Pillow (tupla, «#rrggbb», nombre o gris) → «rrggbb»."""
+    try:
+        if isinstance(fill, str):
+            c = ImageColor.getrgb(fill)
+        elif isinstance(fill, (tuple, list)) and len(fill) >= 3:
+            c = fill
+        elif isinstance(fill, (int, float)):
+            c = (fill, fill, fill)
+        else:
+            c = NEGRO
+        return "%02x%02x%02x" % tuple(max(0, min(255, int(v))) for v in c[:3])
+    except (ValueError, TypeError):
+        return "%02x%02x%02x" % NEGRO
+
+
+class _Lienzo(ImageDraw.ImageDraw):
+    """ImageDraw que ANOTA cada texto para el PDF (ver arriba). Con `vector` el texto no se dibuja en la imagen (lo
+    escribe el PDF), salvo los rótulos con halo y los de fuentes fuera de backend/fonts, que se dibujan y van invisibles."""
+
+    def __init__(self, im: Image.Image, tramos: list | None = None, vector: bool = False):
+        super().__init__(im)
+        self.tramos: list = [] if tramos is None else tramos
+        self.vector = bool(vector)
+        self.imagen = im
+        _LIENZOS[id(im)] = self
+
+    def text(self, xy, text, fill=None, font=None, anchor=None, *args, **kwargs):
+        s = text.decode("utf-8", "replace") if isinstance(text, bytes) else str(text)
+        if "\n" in s or "\r" in s:      # Pillow lo parte en líneas y vuelve a llamar a text() con cada una
+            return super().text(xy, text, fill, font, anchor, *args, **kwargs)
+        halo = kwargs.get("stroke_width") or (args[5] if len(args) > 5 else 0)
+        if self._anotar(xy, s, fill, font, anchor, bool(halo)) == "v":
+            return None
+        return super().text(xy, text, fill, font, anchor, *args, **kwargs)
+
+    def _anotar(self, xy, s: str, fill, font, anchor, halo: bool) -> str | None:
+        ruta = getattr(font, "path", None)
+        if not s.strip() or not isinstance(font, ImageFont.FreeTypeFont) or not isinstance(ruta, str):
+            return None
+        try:
+            a = font.getbbox(s, anchor=anchor or "la")
+            b = font.getbbox(s, anchor="ls")              # la misma línea con el origen en la línea base
+            x0, yb = float(xy[0]) + a[0] - b[0], float(xy[1]) + a[1] - b[1]
+            ancho = float(font.getlength(s))
+        except (ValueError, TypeError, OSError):
+            return None
+        propia = os.path.normcase(os.path.dirname(os.path.abspath(ruta))) == os.path.normcase(CARPETA_FUENTES)
+        modo = "v" if self.vector and propia and not halo else "i"
+        self.tramos.append([round(x0, 2), round(yb, 2), round(ancho, 2), int(font.size), os.path.basename(ruta),
+                            _rgb_hex(fill), s, modo])
+        return modo
+
+
+def _dibujo(im: Image.Image) -> ImageDraw.ImageDraw:
+    """El lienzo que anota el texto de esta imagen (si la página lo creó) o un ImageDraw común."""
+    lz = _LIENZOS.get(id(im))
+    return lz if lz is not None and lz.imagen is im else ImageDraw.Draw(im)
+
+
+def png_con_texto(hojas: list, tramos: list | None = None) -> bytes:
+    """PNG de una hoja, o de varias lado a lado con la marca «paginas» = n (`hojas_de`), con el texto anotado de cada
+    hoja: fragmentos «texto0», «texto1»… (JSON comprimido, uno por hoja: Pillow no lee fragmentos de más de 1 MB)."""
+    info = PngImagePlugin.PngInfo()
+    for k, tr in enumerate(tramos or []):
+        if tr:
+            fu: list[str] = []
+            filas = []
+            for x, y, w, t, f, c, s, m in tr:
+                if f not in fu:
+                    fu.append(f)
+                filas.append([x, y, w, t, fu.index(f), c, s, m])
+            info.add_itxt(f"texto{k}", json.dumps({"f": fu, "t": filas}, ensure_ascii=False, separators=(",", ":")), zip=True)
+    if len(hojas) == 1:
+        im = hojas[0]
+    else:
+        im = Image.new("RGB", (PW * len(hojas), PH), BLANCO)
+        for k, h_ in enumerate(hojas):
+            im.paste(h_, (PW * k, 0))
+        info.add_text("paginas", str(len(hojas)))
+    buf = BytesIO()
+    im.save(buf, format="PNG", optimize=True, pnginfo=info)
+    return buf.getvalue()
+
+
+def tramos_de(info: dict, k: int = 0) -> list | None:
+    """Texto anotado de la hoja k (ver `png_con_texto`): [[x, y_base, ancho, tamaño, fuente, color, texto, modo]]."""
+    raw = (info or {}).get(f"texto{k}")
+    if not raw:
+        return None
+    try:
+        j = json.loads(str(raw))
+        fu = j["f"]
+        return [[x, y, w, t, fu[i], c, s, m] for x, y, w, t, i, c, s, m in j["t"]]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
+# INFORME EN WORD (27/12/2026, «darme la opción si quiero PDF o Word»): dentro de `with captura() as paginas:` las
+# páginas de texto NO se dibujan; cada una deja su estructura (título, capítulo, secciones) en `paginas` y la escribe
+# informe_word.py como texto de Word. Es por hilo: el informe arma varias páginas a la vez.
+_HILO = threading.local()
+
+
+class captura:
+    def __enter__(self) -> list:
+        self.antes = getattr(_HILO, "captura", None)
+        _HILO.captura = []
+        return _HILO.captura
+
+    def __exit__(self, *exc):
+        _HILO.captura = self.antes
+        return False
+
+
+def captura_activa() -> list | None:
+    return getattr(_HILO, "captura", None)
 
 
 def _panel(d: ImageDraw.ImageDraw, x0, y0, x1, y1, titulo: str, fuente):
@@ -435,7 +569,7 @@ def edad_txt(u: dict) -> str:
 def _cajetin(lam: Image.Image, p: dict, titulo: str, lugar_txt: str, zona: int, escala_txt: str):
     """Cajetín de lámina técnica: título · EMPRESA · PROYECTO · ELABORADO POR · FUENTE · LUGAR · DATUM · ESCALA ·
     FECHA y, a la derecha, el N.º de lámina (en lugar del logo de la app)."""
-    d = ImageDraw.Draw(lam)
+    d = _dibujo(lam)
     f8, f10, f10b, f11b = _fuente(13), _fuente(17), _fuente(17, True), _fuente(19, True)
     by0, by1 = LH - M - MEMBRETE, LH - M
     bx0, bx1 = M, LW - M
@@ -1061,7 +1195,8 @@ def generar(p: dict) -> bytes:
     # --- lámina
     lam = Image.new("RGB", (LW, LH), BLANCO)
     lam.paste(mapa.convert("RGB"), (mx0, my0))
-    d = ImageDraw.Draw(lam)
+    _anot: list = []
+    d = _Lienzo(lam, _anot)               # texto seleccionable (invisible) en el PDF
     f8, f9, f10, f11 = _fuente(13), _fuente(15), _fuente(17), _fuente(19)
     f10b, f11b, f13b, f16b = _fuente(17, True), _fuente(19, True), _fuente(23, True), _fuente(28, True)
 
@@ -1326,10 +1461,7 @@ def generar(p: dict) -> bytes:
     # --- cajetín
     lugar_txt = f"{lug['provincia']}, {lug['departamento']}" if lug["provincia"] != "—" else lug["departamento"]
     _cajetin(lam, p, titulo, lugar_txt, mr.zona, f"1:{esc_red:,}".replace(",", " "))
-
-    buf = BytesIO()
-    lam.save(buf, format="PNG", optimize=True)
-    return buf.getvalue()
+    return png_con_texto([lam], [_anot])
 
 
 def descripcion_geologica(p: dict) -> bytes:
@@ -1362,8 +1494,28 @@ def descripcion_geologica(p: dict) -> bytes:
                 x["color"] = tuple(int(v) for v in np.median(ven[:, :3], axis=0))
     unidades = orden_estratigrafico(list(por.values()))
 
+    def edad_de(u):
+        return " · ".join(x for x in (edad_txt(u), u.get("piso"),
+                                     f"{u['emax']:g}–{u['emin']:g} Ma" if u.get("emin") is not None else "") if x) or "—"
+
+    def espesor_de(u):
+        return " · ".join(x for x in ((f"{u['grosor']} m" if u.get("grosor") else ""), u.get("ambiente") or "") if x) or "—"
+
+    cap = captura_activa()
+    if cap is not None:          # informe en Word: la misma tabla, como tabla de Word en hoja apaisada
+        cap.append({"tipo": "texto", "apaisada": True, "titulo": f"Descripción de las unidades geológicas · {nombre_area(celda)}",
+                    "fuente": "INGEMMET · geología integrada (GEOCATMIN)", "secciones": [{"tabla": {
+                        "cab": ["Símbolo", "Unidad", "Edad", "Litología",
+                                "Descripción (carta 1:" + ("50 000)" if esc == "50K" else "100 000)"), "Espesor · ambiente", "Área"],
+                        "anchos": [0.07, 0.15, 0.12, 0.14, 0.36, 0.1, 0.06],
+                        "filas": [[u["etiqueta"] or "—", u["unidad"] or "—", edad_de(u), u["lito"] or "—", u["descripcion"] or "—",
+                                   espesor_de(u), f"{u['ha']:,.0f} ha".replace(",", " ")] for u in unidades],
+                        "colores": [list(u["color"]) for u in unidades]}}]})
+        return b""
+
     lam = Image.new("RGB", (LW, LH), BLANCO)
-    d = ImageDraw.Draw(lam)
+    _anot: list = []
+    d = _Lienzo(lam, _anot, vector=bool(p.get("_vector")))
     f9, f10, f10b, f11b, f13b = _fuente(15), _fuente(17), _fuente(17, True), _fuente(19, True), _fuente(23, True)
     titulo = f"DESCRIPCIÓN DE LAS UNIDADES GEOLÓGICAS · {nombre_area(celda).upper()}"
     p = {**p, "subtitulo": ""}
@@ -1382,12 +1534,10 @@ def descripcion_geologica(p: dict) -> bytes:
     for u in unidades:
         nom = u["unidad"] or "—"
         lin_nom = _envolver(nom, f10, cols[2] - cols[1] - 16, d)[:3]
-        lin_edad = _envolver(" · ".join(x for x in (edad_txt(u), u.get("piso"),
-                             f"{u['emax']:g}–{u['emin']:g} Ma" if u.get("emin") is not None else "") if x) or "—", f9, cols[3] - cols[2] - 16, d)[:4]
+        lin_edad = _envolver(edad_de(u), f9, cols[3] - cols[2] - 16, d)[:4]
         lin_lit = _envolver(u["lito"] or "—", f9, cols[4] - cols[3] - 16, d)[:3]
         lin_des = _envolver(u["descripcion"] or "—", f9, cols[5] - cols[4] - 16, d)
-        lin_esp = _envolver(" · ".join(x for x in ((f"{u['grosor']} m" if u.get("grosor") else ""), u.get("ambiente") or "") if x) or "—",
-                            f9, cols[6] - cols[5] - 16, d)[:4]
+        lin_esp = _envolver(espesor_de(u), f9, cols[6] - cols[5] - 16, d)[:4]
         alto = max(len(lin_nom) * 22, len(lin_edad) * 20, len(lin_lit) * 20, len(lin_des) * 20, len(lin_esp) * 20, 30) + 14
         if y + alto > y_fin:
             lin_des = lin_des[: max(1, (y_fin - y - 14) // 20)]
@@ -1415,9 +1565,7 @@ def descripcion_geologica(p: dict) -> bytes:
     lug = lugar((s_ + n) / 2, (o + e) / 2)
     lugar_txt = f"{lug['provincia']}, {lug['departamento']}" if lug["provincia"] != "—" else lug["departamento"]
     _cajetin(lam, {**p, "fuente": "INGEMMET · geología integrada (GEOCATMIN)"}, titulo, lugar_txt, mr.zona, "—")
-    buf = BytesIO()
-    lam.save(buf, format="PNG", optimize=True)
-    return buf.getvalue()
+    return png_con_texto([lam], [_anot])
 
 
 # ------------------------------------------------------------------ INFORME DE INVESTIGACIÓN (25/12/2026)
@@ -1588,26 +1736,33 @@ def pie_doc(d: ImageDraw.ImageDraw, p: dict, numero: str | None = None):
     d.text((PX, y + 48 if izq else y + 34), _cortar(d, der, f, disp), font=f, fill=GRIS, anchor="lm")
 
 
-def estampar_numero(png_o_img, texto: str):
-    """Pone «Página N de T» en el pie de una hoja de texto generada sin número (`_sin_numero`)."""
+def estampar_numero(png_o_img, texto: str, tramos: list | None = None, vector: bool = False):
+    """Pone «Página N de T» en el pie de una hoja de texto generada sin número (`_sin_numero`). Con `tramos` el número
+    queda anotado para el PDF (con `vector` lo escribe el PDF, como el resto del texto de la hoja)."""
     im = png_o_img if isinstance(png_o_img, Image.Image) else Image.open(BytesIO(png_o_img))
     im = im.convert("RGB")
-    _caja_numero(ImageDraw.Draw(im), texto)
+    _caja_numero(_Lienzo(im, tramos, vector) if tramos is not None else ImageDraw.Draw(im), texto)
     return im
 
 
 def hojas_de(png: bytes) -> list[Image.Image]:
     """Hojas de una página generada: las de texto A4 vertical que ocupan varias hojas vienen lado a lado en un PNG
     con la marca «paginas» = n (así /lamina sigue devolviendo UN archivo); el resto es una sola hoja."""
+    return [h for h, _ in hojas_y_texto(png)]
+
+
+def hojas_y_texto(png: bytes) -> list[tuple[Image.Image, list | None]]:
+    """Como `hojas_de`, con el texto anotado de cada hoja (`tramos_de`; None si el PNG no lo trae)."""
     im = Image.open(BytesIO(png))
+    info = dict(im.info)
     try:
-        n = int(im.info.get("paginas") or 1)
+        n = int(info.get("paginas") or 1)
     except (TypeError, ValueError):
         n = 1
     if n <= 1 or im.width != PW * n:
-        return [im.convert("RGB")]
+        return [(im.convert("RGB"), tramos_de(info, 0))]
     im = im.convert("RGB")
-    return [im.crop((PW * k, 0, PW * (k + 1), PH)) for k in range(n)]
+    return [(im.crop((PW * k, 0, PW * (k + 1), PH)), tramos_de(info, k)) for k in range(n)]
 
 
 def mapa_peru(d: ImageDraw.ImageDraw, x0: int, y0: int, w: int, h: int, lat: float, lon: float,
@@ -1648,7 +1803,15 @@ def pagina_texto(p: dict) -> bytes:
     (`hojas_de` las separa). p["secciones"] = [{titulo, parrafos[], vinetas["negrita|texto"], datos[[clave, valor]],
     indice[{nivel, texto, pagina}], tabla{cab[], filas[[]], anchos[], nota, compacta, titulo}, imagenes[{archivo | img
     (PIL), pie}], recuadro, nueva_pagina, alto_img}] («nueva_columna», de la versión A3 a dos columnas, se ignora).
-    `_sin_numero`: el pie deja el lugar de «Página N de T» para estamparlo después (`estampar_numero`)."""
+    `_sin_numero`: el pie deja el lugar de «Página N de T» para estamparlo después (`estampar_numero`).
+    `_vector`: el texto no se dibuja en la imagen; queda anotado y lo escribe el PDF (ver _Lienzo)."""
+    cap = captura_activa()
+    if cap is not None:              # informe en Word: se guarda la estructura (no se dibuja)
+        cap.append({"tipo": "texto", "titulo": p.get("titulo") or "", "capitulo": p.get("capitulo") or {},
+                    "secciones": p.get("secciones") or [], "fuente": p.get("fuente") or ""})
+        return b""
+    vector = bool(p.get("_vector"))
+    anot: list[list] = []                # texto anotado de cada hoja (PDF seleccionable)
     f_s, f_p, f_pb = _serif(25, True), _serif(20), _serif(20, True)
     f_n = _oblicua(14)
     IL = 31                                        # interlineado del cuerpo
@@ -1670,7 +1833,8 @@ def pagina_texto(p: dict) -> bytes:
             lleno = True
             return False
         lam = Image.new("RGB", (PW, PH), BLANCO)
-        d = ImageDraw.Draw(lam)
+        anot.append([])
+        d = _Lienzo(lam, anot[-1], vector)
         y0 = cabecera_doc(d, p, titulo, lug, continua=bool(hojas))
         y = y0
         hojas.append(lam)
@@ -1904,18 +2068,8 @@ def pagina_texto(p: dict) -> bytes:
                     y += h
     n = len(hojas)
     for k, h_ in enumerate(hojas):
-        pie_doc(ImageDraw.Draw(h_), p, None if p.get("_sin_numero") else _texto_numero(p, k, n))
-    buf = BytesIO()
-    if n == 1:
-        hojas[0].save(buf, format="PNG", optimize=True)
-    else:
-        tira = Image.new("RGB", (PW * n, PH), BLANCO)
-        for k, h_ in enumerate(hojas):
-            tira.paste(h_, (PW * k, 0))
-        info = PngImagePlugin.PngInfo()
-        info.add_text("paginas", str(n))
-        tira.save(buf, format="PNG", optimize=True, pnginfo=info)
-    return buf.getvalue()
+        pie_doc(_Lienzo(h_, anot[k], vector), p, None if p.get("_sin_numero") else _texto_numero(p, k, n))
+    return png_con_texto(hojas, anot)
 
 
 # ------------------------------------------------------------------ VISTA 3D (19/12/2026)
@@ -1923,7 +2077,8 @@ def vista3d_pagina(p: dict) -> bytes:
     """Lámina «Vista 3D de la concesión»: las vistas en perspectiva que dibuja la app (three.js, el mismo visor 3D)
     llegan como PNG en `vistas` [{png, titulo}]; aquí se componen con la leyenda, los datos y el cajetín."""
     lam = Image.new("RGB", (LW, LH), BLANCO)
-    d = ImageDraw.Draw(lam)
+    _anot: list = []
+    d = _Lienzo(lam, _anot)
     f_t, f_v, f10b, f9 = _fuente(26, True), _fuente(17, True), _fuente(17, True), _fuente(16)
     titulo = p.get("titulo") or "Vista 3D"
     d.rectangle([M, M, LW - M, M + 64], fill=TINTA)
@@ -1992,6 +2147,4 @@ def vista3d_pagina(p: dict) -> bytes:
         lug = f"{q['provincia']}, {q['departamento']}" if q["provincia"] != "—" else q["departamento"]
         zona = int((lo + 180) // 6) + 1
     _cajetin(lam, p, titulo, lug, zona, "Sin escala (perspectiva)")
-    buf = BytesIO()
-    lam.save(buf, format="PNG", optimize=True)
-    return buf.getvalue()
+    return png_con_texto([lam], [_anot])

@@ -222,8 +222,6 @@ def portada(p: dict) -> bytes:
     """Portada del informe de investigación en A4 VERTICAL (26/12/2026): banda azul tinta con la marca, el tipo de
     documento, el título, el área y el lugar; debajo el área de estudio sobre imagen satelital con su ubicación en el
     Perú y la ficha del documento."""
-    from io import BytesIO
-
     from PIL import Image, ImageDraw
     from shapely.geometry import shape
     L = laminas
@@ -231,7 +229,8 @@ def portada(p: dict) -> bytes:
     W, H = L.PW, L.PH
     X0, X1 = 96, W - 96
     lam = Image.new("RGB", (W, H), L.BLANCO)
-    d = ImageDraw.Draw(lam)
+    anot: list = []                      # texto seleccionable en el PDF (ver laminas._Lienzo)
+    d = L._Lienzo(lam, anot, vector=bool(p.get("_vector")))
     claro, medio = (226, 232, 240), (176, 190, 208)
     # banda superior: se dibuja primero el texto en una hoja aparte para saber su alto
     titulo = (p.get("proyecto") or "").strip() or f"Evaluación de {_minus(p.get('materia') or 'arena silícea')}"
@@ -332,9 +331,13 @@ def portada(p: dict) -> bytes:
     d.line([(X0, y_nota - 14), (X1, y_nota - 14)], fill=L.LINEA, width=1)
     for i, t in enumerate(L._envolver(nota, L._fuente(14), mw, d)[:2]):
         d.text((X0, y_nota + 19 * i), t, font=L._fuente(14), fill=L.GRIS)
-    buf = BytesIO()
-    lam.save(buf, format="PNG", optimize=True)
-    return buf.getvalue()
+    cap = L.captura_activa()
+    if cap is not None:          # informe en Word: el texto de la portada y la imagen del área de estudio
+        cap.append({"tipo": "portada", "titulo": titulo, "area": _area_txt(c), "lugar": f"{lug} · Perú" if lug else "Perú",
+                    "filas": filas, "pie": pie, "nota": nota,
+                    "imagen": lam.crop((X0 - 1, my0 - 1, X0 + mw + 1, my0 + mh + 1))})
+        return b""
+    return L.png_con_texto([lam], [anot])
 
 
 # ------------------------------------------------------------------ RESUMEN E ÍNDICE

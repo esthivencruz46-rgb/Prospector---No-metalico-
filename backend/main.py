@@ -15,6 +15,7 @@ esquema que MineLINK: frontend en Vercel, backend en Render).
 import os
 import re
 import sys
+import threading
 import time
 from urllib.parse import quote
 
@@ -934,53 +935,158 @@ def _lamina_png(q: dict) -> bytes:
     return armar(q)
 
 
-def _a_jpeg(im) -> bytes:
+def _a_jpeg(im, calidad: int = 70) -> bytes:
     """Página → JPEG calidad 70, 4:2:0 (texto legible; ~40 % menos que a 92)."""
     from io import BytesIO
     buf = BytesIO()
-    im.convert("RGB").save(buf, "JPEG", quality=70, subsampling=2, optimize=True)
+    im.convert("RGB").save(buf, "JPEG", quality=calidad, subsampling=2, optimize=True)
     return buf.getvalue()
 
 
-def _pdf_de_jpegs(jpegs: list[bytes], titulo: str, ppp: int = 150) -> bytes:
-    """PDF con cada página = un JPEG incrustado TAL CUAL (DCTDecode), sin volver a descomprimirlo: la memoria no
-    crece con el número de páginas (24/11/2026: en Render, 512 MB, el informe con todas las páginas en RGB se caía)."""
+# TEXTO SELECCIONABLE (27/12/2026, pedido del usuario: «el PDF no lo puedo seleccionar el texto ni nada… quiero que
+# se pueda copiar el texto»). Cada página sigue siendo un JPEG incrustado TAL CUAL (DCTDecode: la memoria no crece con
+# el número de páginas, 24/11/2026) y ENCIMA va su texto, anotado al dibujarla (laminas._Lienzo): en las páginas de
+# texto del informe lo escribe el PDF con la misma fuente DejaVu (nítido, ya no está en la imagen); en las láminas va
+# invisible sobre el texto de la imagen. Las fuentes se incrustan una vez y solo con las letras usadas (subset).
+_CANDADO_PDF = threading.Lock()                 # PyMuPDF no es seguro entre hilos (informe y /pdf a la vez)
+
+
+def _escribir_texto(page, tramos: list, fuentes: dict, k: float) -> None:
+    """Escribe en la página el texto anotado de una hoja (px a 150 ppp → pt): cada tramo en su línea base, con el
+    ancho que tenía en la imagen (escala horizontal) y un espacio al final si la línea sigue a la derecha (al copiar
+    no se juntan las palabras). Modo «v» visible; «i» invisible (Tr 3) sobre el texto de la imagen."""
+    import fitz
+    import laminas as _L
+    alto = page.rect.height
+    usadas: set[str] = set()
+    out = ["q BT"]
+    act_f = act_c = act_m = None
+    n = len(tramos)
+    for i, tr in enumerate(tramos):
+        try:
+            x, y, w, t, f, c, s, m = tr
+        except (TypeError, ValueError):
+            continue
+        s = str(s).replace("\u00a0", " ").replace("\u202f", " ").rstrip("\r\n")
+        if not s.strip() or not t:
+            continue
+        nombre = os.path.basename(str(f))
+        ruta = os.path.join(_L.CARPETA_FUENTES, nombre)
+        if not os.path.isfile(ruta):
+            if m == "v":
+                continue
+            nombre, ruta = "DejaVuSans.ttf", os.path.join(_L.CARPETA_FUENTES, "DejaVuSans.ttf")
+        if nombre not in fuentes:
+            with open(ruta, "rb") as fh:
+                buf = fh.read()
+            fuentes[nombre] = {"alias": f"PR{len(fuentes)}", "buf": buf, "fuente": fitz.Font(fontbuffer=buf), "glifos": {},
+                               "usados": {}}
+        fu = fuentes[nombre]
+        if fu["alias"] not in usadas:
+            page.insert_font(fontname=fu["alias"], fontbuffer=fu["buf"])
+            usadas.add(fu["alias"])
+        sig = tramos[i + 1] if i + 1 < n else None
+        seguido = bool(sig) and isinstance(sig, (list, tuple)) and len(sig) == 8 and abs(float(sig[1]) - float(y)) < 0.8 \
+            and float(sig[0]) >= float(x) + float(w) - 3 and not s.endswith(" ")
+        gl, nat = [], 0.0
+        for ch in s + (" " if seguido else ""):
+            g = fu["glifos"].get(ch)
+            if g is None:
+                cp = ord(ch)
+                g = fu["glifos"][ch] = (fu["fuente"].has_glyph(cp), fu["fuente"].glyph_advance(cp))
+                if g[0]:
+                    fu["usados"].setdefault(g[0], ch)
+            gl.append(g[0])
+            nat += g[1]
+        if seguido:
+            nat -= fu["glifos"][" "][1]
+        ancho_nat = nat * float(t)
+        sx = max(0.5, min(2.0, float(w) / ancho_nat)) if ancho_nat > 0 and float(w) > 0 else 1.0
+        if (fu["alias"], t) != act_f:
+            out.append(f"/{fu['alias']} {float(t) * k:.3f} Tf")
+            act_f = (fu["alias"], t)
+        if m != act_m:
+            out.append("3 Tr" if m != "v" else "0 Tr")
+            act_m = m
+        if c != act_c:
+            try:
+                r_, g_, b_ = (int(str(c)[j:j + 2], 16) / 255 for j in (0, 2, 4))
+            except ValueError:
+                r_ = g_ = b_ = 0.0
+            out.append(f"{r_:.3f} {g_:.3f} {b_:.3f} rg")
+            act_c = c
+        out.append(f"{sx:.4f} 0 0 1 {float(x) * k:.2f} {alto - float(y) * k:.2f} Tm <{''.join(f'{g:04x}' for g in gl)}> Tj")
+    out.append("ET Q")
+    if len(out) > 2:
+        fitz.TOOLS._insert_contents(page, "\n".join(out).encode("ascii"), True)
+
+
+def _tablas_unicode(doc, fuentes: dict) -> None:
+    """Tabla glifo → letra (/ToUnicode) de cada fuente, solo con las letras usadas y en UTF-16 como pide la norma.
+    La que arma PyMuPDF escribe los caracteres de fuera del Unicode básico con 5 cifras («<10300>»): MuPDF la entiende,
+    pero otros lectores no (pypdf se cae), y al copiar el texto saldría basura."""
+    por_alias = {f["alias"]: f for f in fuentes.values()}
+    hechas: set[int] = set()
+    for page in doc:
+        for xref, _ext, _tipo, _base, alias, *_ in page.get_fonts():
+            fu = por_alias.get(alias)
+            if fu is None or xref in hechas or not fu["usados"]:
+                continue
+            hechas.add(xref)
+            pares = sorted(fu["usados"].items())
+            bloques = []
+            for i in range(0, len(pares), 100):
+                parte = pares[i:i + 100]
+                bloques.append(f"{len(parte)} beginbfchar\n"
+                               + "\n".join(f"<{g:04x}> <{ch.encode('utf-16-be').hex()}>" for g, ch in parte)
+                               + "\nendbfchar")
+            cmap = ("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n"
+                    "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n"
+                    "/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n"
+                    "1 begincodespacerange\n<0000> <ffff>\nendcodespacerange\n" + "\n".join(bloques)
+                    + "\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n").encode("ascii")
+            tipo, valor = doc.xref_get_key(xref, "ToUnicode")
+            if tipo == "xref":
+                doc.update_stream(int(valor.split()[0]), cmap)
+            else:
+                nuevo = doc.get_new_xref()
+                doc.update_object(nuevo, "<<>>")
+                doc.update_stream(nuevo, cmap)
+                doc.xref_set_key(xref, "ToUnicode", f"{nuevo} 0 R")
+
+
+def _pdf_de_jpegs(paginas: list, titulo: str, ppp: int = 150) -> bytes:
+    """PDF con cada página = un JPEG incrustado tal cual y su texto encima (ver arriba). Cada elemento es el JPEG o
+    (JPEG, tramos) con los tramos de laminas._Lienzo (None o [] = solo la imagen)."""
+    import fitz
     from io import BytesIO
     from PIL import Image
-    objs: list[bytes] = []                     # objetos 1..n (1 catálogo, 2 páginas, luego 3 por página)
-    n = len(jpegs)
-    kids = " ".join(f"{3 + 3 * i} 0 R" for i in range(n))
-    objs.append(b"<< /Type /Catalog /Pages 2 0 R >>")
-    objs.append(f"<< /Type /Pages /Kids [{kids}] /Count {n} >>".encode())
-    for i, j in enumerate(jpegs):
-        w, h = Image.open(BytesIO(j)).size     # solo lee la cabecera
-        pw, ph = w * 72 / ppp, h * 72 / ppp
-        pag, img, cont = 3 + 3 * i, 4 + 3 * i, 5 + 3 * i
-        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {pw:.2f} {ph:.2f}] /Resources << /XObject << /Im0 {img} 0 R >> >> "
-                    f"/Contents {cont} 0 R >>".encode())
-        objs.append(f"<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 "
-                    f"/Filter /DCTDecode /Length {len(j)} >>\nstream\n".encode() + j + b"\nendstream")
-        c = f"q {pw:.2f} 0 0 {ph:.2f} 0 0 cm /Im0 Do Q".encode()
-        objs.append(f"<< /Length {len(c)} >>\nstream\n".encode() + c + b"\nendstream")
-    t = titulo[:120].replace("\\", "").replace("(", "[").replace(")", "]")
-    objs.append(f"<< /Title ({t}) /Author (Prospector RMI) >>".encode("latin-1", "replace"))
-    out = BytesIO()
-    out.write(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
-    pos = []
-    for k, o in enumerate(objs, 1):
-        pos.append(out.tell())
-        out.write(f"{k} 0 obj\n".encode() + o + b"\nendobj\n")
-    xref = out.tell()
-    out.write(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode())
-    for p_ in pos:
-        out.write(f"{p_:010d} 00000 n \n".encode())
-    out.write(f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R /Info {len(objs)} 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
-    return out.getvalue()
+    k = 72 / ppp
+    with _CANDADO_PDF:
+        doc = fitz.open()
+        try:
+            fuentes: dict = {}
+            for item in paginas:
+                jpg, tramos = item if isinstance(item, tuple) else (item, None)
+                with Image.open(BytesIO(jpg)) as im:   # solo lee la cabecera
+                    w, h = im.size
+                page = doc.new_page(width=w * k, height=h * k)
+                page.insert_image(page.rect, stream=jpg)
+                if tramos:
+                    _escribir_texto(page, tramos, fuentes, k)
+            doc.set_metadata({"title": titulo[:200], "author": "Prospector RMI", "creator": "Prospector RMI",
+                              "producer": "Prospector RMI"})
+            if fuentes:
+                doc.subset_fonts()                  # solo las letras usadas (~0,1 MB en vez de ~0,7 MB por fuente)
+                _tablas_unicode(doc, fuentes)
+            return doc.tobytes(garbage=3, deflate=True)
+        finally:
+            doc.close()
 
 
 def _pdf_de_imagenes(imgs: list, titulo: str) -> bytes:
-    """PDF A3 a 150 ppp con las páginas en JPEG calidad 70 (texto legible; ~40 % menos que antes)."""
-    return _pdf_de_jpegs([_a_jpeg(im) for im in imgs], titulo)
+    """PDF a 150 ppp con las páginas en JPEG calidad 70; cada elemento, la imagen o (imagen, tramos de su texto)."""
+    return _pdf_de_jpegs([(_a_jpeg(x[0]), x[1]) if isinstance(x, tuple) else _a_jpeg(x) for x in imgs], titulo)
 
 
 # Láminas a la vez en el informe: 4 en la PC; 1 en Render (plan gratuito, 512 MB: con 4 se quedaba sin memoria).
@@ -1008,7 +1114,12 @@ _INFORMES: dict[str, dict] = {}
 class PeticionInforme(BaseModel):
     titulo: str = "Informe"
     nombre: str = "informe.pdf"
+    formato: str = "pdf"               # pdf · docx (27/12/2026, pedido del usuario: «darme la opción si quiero PDF o Word»)
     paginas: list[PeticionLamina] = Field(..., min_length=1, max_length=40)
+
+
+TIPO_ARCHIVO = {"pdf": "application/pdf",
+                "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
 
 
 @app.post("/informe")
@@ -1018,20 +1129,26 @@ def informe_iniciar(p: PeticionInforme):
     from concurrent.futures import ThreadPoolExecutor
     from io import BytesIO
     from PIL import Image
+    if p.formato not in TIPO_ARCHIVO:
+        raise HTTPException(status_code=422, detail="Formato del informe: pdf o docx.")
     for k in [k for k, v in _INFORMES.items() if v["estado"] != "trabajando"][:-5]:   # se guardan los 5 últimos
         _INFORMES.pop(k, None)
     iid = uuid.uuid4().hex[:12]
     job = {"estado": "trabajando", "total": len(p.paginas), "hechas": 0, "errores": [], "pdf": None,
-           "titulo": p.titulo, "nombre": p.nombre}
+           "titulo": p.titulo, "nombre": p.nombre, "formato": p.formato, "tipo": TIPO_ARCHIVO[p.formato]}
     _INFORMES[iid] = job
     paginas = [x.model_dump() for x in p.paginas]
 
     def generar(q) -> bytes | None:
         """PNG de una petición (con UN reintento) o, si falla, la página «no disponible» con su número."""
         # 11/12/2026: si una página falla (GEOCATMIN o Esri lentos justo al despertar el servidor) se reintenta UNA vez
+        import laminas as _L
         for intento in (1, 2):
             if job.get("cancelado"):
                 return None
+            cap = _L.captura_activa()
+            if cap is not None:              # informe en Word: lo capturado en un intento fallido no se repite
+                del cap[:]
             try:
                 return _lamina_png(q)
             except Exception as e:  # noqa: BLE001
@@ -1043,6 +1160,8 @@ def informe_iniciar(p: PeticionInforme):
                     # «Página N de T» siguen valiendo); antes se saltaba y la numeración quedaba corrida
                     try:
                         import informe as _inf
+                        if cap is not None:
+                            del cap[:]
                         return _inf.no_disponible(q, e)
                     except Exception:  # noqa: BLE001
                         return None
@@ -1053,19 +1172,20 @@ def informe_iniciar(p: PeticionInforme):
         """Fase 1: páginas de texto sin número (se estampa después); devuelve (índice, PNG de sus hojas)."""
         i, q = i_q
         try:
-            return i, generar({**q, "_sin_numero": True})
+            return i, generar({**q, "_sin_numero": True, "_vector": True})
         finally:
             job["hechas"] += 1
 
     def mapa(i_q):
-        """Fase 2: láminas (ya con su número de página definitivo) → JPEG."""
+        """Fase 2: láminas (ya con su número de página definitivo) → (JPEG, texto de la hoja)."""
+        import laminas as _L
         i, q = i_q
         try:
-            png = generar(q)
+            png = generar({**q, "_vector": True})
             if png is None:
                 return i, None
-            with Image.open(BytesIO(png)) as im:
-                return i, [_a_jpeg(im)]            # se guarda comprimida (~1 MB), no en RGB (~13 MB)
+            # se guarda comprimida (~1 MB), no en RGB (~13 MB), con su texto para el PDF
+            return i, [(_a_jpeg(h), t) for h, t in _L.hojas_y_texto(png)]
         finally:
             job["hechas"] += 1
 
@@ -1126,15 +1246,16 @@ def informe_iniciar(p: PeticionInforme):
                     continue
                 png = hojas_txt.pop(i)
                 if q.get("tipo") == "resumen" and q.get("indice"):
-                    nuevo = generar({**renumerar(q, i), "_sin_numero": True})
+                    nuevo = generar({**renumerar(q, i), "_sin_numero": True, "_vector": True})
                     if nuevo is not None and len(_L.hojas_de(nuevo)) == cuantas[i]:
                         png = nuevo
-                hojas = _L.hojas_de(png)
-                if q.get("tipo") == "portada":
-                    jpgs[i] = [_a_jpeg(h) for h in hojas]
-                else:
-                    jpgs[i] = [_a_jpeg(_L.estampar_numero(h, f"Página {inicio[i] + k_} de {total}"))
-                               for k_, h in enumerate(hojas)]
+                hojas = []
+                for k_, (h, t) in enumerate(_L.hojas_y_texto(png)):
+                    t = t if t is not None else []
+                    if q.get("tipo") != "portada":
+                        h = _L.estampar_numero(h, f"Página {inicio[i] + k_} de {total}", t, True)
+                    hojas.append((_a_jpeg(h), t))
+                jpgs[i] = hojas
             todo = [j_ for i in range(len(paginas)) for j_ in (jpgs.get(i) or [])]
             if not todo or len(job["errores"]) >= len(paginas):
                 raise RuntimeError("no se pudo generar ninguna página")
@@ -1145,7 +1266,46 @@ def informe_iniciar(p: PeticionInforme):
             job["estado"] = "error"
             job["errores"].append(str(e))
 
-    threading.Thread(target=trabajar, daemon=True).start()
+    def trabajar_word():
+        """Informe en WORD (.docx): mismas páginas y mismo orden; las de texto se guardan como ESTRUCTURA
+        (laminas.captura) y informe_word las escribe como texto editable; las láminas van como imagen (sin «pág. N»:
+        en Word la numeración la pone Word)."""
+        import informe_word
+        import laminas as _L
+
+        def estructura(i_q):
+            i, q = i_q
+            try:
+                with _L.captura() as cap:
+                    png = generar(q)
+                if cap:
+                    return i, list(cap)
+                if png:
+                    return i, [{"tipo": "lamina", "jpg": _a_jpeg(h, 75)} for h in _L.hojas_de(png)]
+                return i, None
+            finally:
+                job["hechas"] += 1
+
+        try:
+            pedidos = [(i, q if str(q.get("tipo")) in TIPOS_TEXTO else {**q, "pagina": None, "paginas": None})
+                       for i, q in enumerate(paginas)]
+            partes: dict[int, list | None] = {}
+            with ThreadPoolExecutor(INFORME_HILOS) as ex:
+                for i, it in ex.map(estructura, pedidos):
+                    partes[i] = it
+            if job.get("cancelado"):
+                job["estado"] = "cancelado"
+                return
+            items = [(paginas[i], x) for i in range(len(paginas)) for x in (partes.get(i) or [])]
+            if not items or len(job["errores"]) >= len(paginas):
+                raise RuntimeError("no se pudo generar ninguna página")
+            job["pdf"] = informe_word.armar(items, p.titulo)
+            job["estado"] = "listo"
+        except Exception as e:  # noqa: BLE001
+            job["estado"] = "error"
+            job["errores"].append(str(e))
+
+    threading.Thread(target=trabajar_word if p.formato == "docx" else trabajar, daemon=True).start()
     return {"id": iid, "total": job["total"]}
 
 
@@ -1155,7 +1315,8 @@ def informe_estado(iid: str):
     if not j:
         raise HTTPException(404, "Informe no encontrado (¿se reinició el servidor?).")
     return {"estado": j["estado"], "total": j["total"], "hechas": j["hechas"], "errores": j["errores"],
-            "mb": round(len(j["pdf"]) / 1e6, 1) if j["pdf"] else None, "hojas": j.get("hojas")}
+            "mb": round(len(j["pdf"]) / 1e6, 1) if j["pdf"] else None, "hojas": j.get("hojas"),
+            "formato": j.get("formato", "pdf")}
 
 
 @app.delete("/informe/{iid}")
@@ -1168,11 +1329,13 @@ def informe_cancelar(iid: str):
 
 
 @app.get("/informe/{iid}/pdf")
+@app.get("/informe/{iid}/archivo")
 def informe_pdf(iid: str):
+    """El informe terminado: PDF o Word (.docx) según lo pedido (`formato`)."""
     j = _INFORMES.get(iid)
     if not j or not j["pdf"]:
-        raise HTTPException(404, "El PDF todavía no está listo.")
-    return Response(content=j["pdf"], media_type="application/pdf",
+        raise HTTPException(404, "El informe todavía no está listo.")
+    return Response(content=j["pdf"], media_type=j.get("tipo") or "application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{j["nombre"]}"'})
 
 
@@ -1211,7 +1374,8 @@ def laminas_pdf(p: PeticionPdf):
     imgs = []
     for d in p.paginas:
         try:
-            imgs += _L.hojas_de(base64.b64decode(d.split(",", 1)[-1]))     # texto en varias hojas A4 → una por página
+            # texto en varias hojas A4 → una por página, cada una con su texto (seleccionable en el PDF)
+            imgs += _L.hojas_y_texto(base64.b64decode(d.split(",", 1)[-1]))
         except Exception as e:  # noqa: BLE001
             raise HTTPException(status_code=422, detail="Una de las láminas no es una imagen válida.") from e
     return Response(content=_pdf_de_imagenes(imgs, p.titulo), media_type="application/pdf")
