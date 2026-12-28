@@ -396,6 +396,53 @@ def para_unidad(codigo: str, unidad: str) -> dict | None:
     return _cache["vivo"][k]
 
 
+_cache_mat_ev: dict = {}
+
+
+def para_unidad_materia(codigo: str, unidad: str, material: str | None) -> dict | None:
+    """Evidencia de los boletines para «unidad» leída con los criterios de la MATERIA PRIMA (27/12/2026, pedido del
+    usuario: «si analizo dolomita no me pongas lo de la sílice»). Sílice → para_unidad. Otras: la del ranking por
+    materia prima si es la unidad que da la prioridad de la cuadrícula; si no, calculada en vivo con lectura_materias
+    (como scripts/censo_materias.py; solo con la biblioteca local)."""
+    if not material or material == SILICE:
+        return para_unidad(codigo, unidad)
+    import lectura_materias as L
+    if material not in L.LECTURAS:          # materia prima del usuario sin lectura propia: no hay criterio para citar
+        return None
+    k = L.clave_unidad(unidad)
+    if not k:
+        return None
+    try:
+        import ranking
+        d = ranking._censo_materias()
+        fila = next((f for f in ((d.get("materias") or {}).get(material) or {}).get("filas", []) if f["codigo"] == codigo), None)
+        if fila and fila.get("evid") and L.misma_unidad((fila.get("mejor") or {}).get("unidad") or "", unidad):
+            e = (d.get("evidencias") or {}).get(fila["evid"])
+            if e:
+                return e
+    except (OSError, ValueError, KeyError):
+        pass
+    if not b.DB.exists():
+        return None
+    bols = boletines_de(codigo)
+    if not bols:
+        return None
+    ck = (material, k, tuple(bols), codigo)
+    if ck not in _cache_mat_ev:
+        try:
+            import ranking
+            lat, lon = ranking._centro(codigo)
+            with sqlite3.connect(b.DB) as c:
+                e, _ = evidencia_local(c, k, bols, lat, lon, _cache["cob"] or {}, L.claves_partes(unidad), tag=material,
+                                       calificar=lambda t: L.aptitud_boletin(material, t),
+                                       quimica_fn=lambda t: L.quimica_texto(material, t), prefijo=L.PREFIJO,
+                                       exige=L.exige_prefijo(k))
+            _cache_mat_ev[ck] = {**e, "boletines": bols} if e else None
+        except sqlite3.Error:
+            return None
+    return _cache_mat_ev[ck]
+
+
 # ------------------------------------------------------------------ LUGARES CITADOS Y COLUMNAS ESTRATIGRÁFICAS
 LUGARES = AQUI / "datos" / "lugares_biblioteca.json"           # scripts/ubicaciones/lugares_boletines.py
 COLUMNAS = AQUI / "datos" / "columnas_biblioteca.json"         # scripts/ubicaciones/columnas_boletines.py
@@ -448,9 +495,13 @@ def todos_lugares(materia: str = SILICE) -> list[dict]:
     return unicos
 
 
+_SUBIND = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+
+
 def _muestras_materia(codigo: str, materia: str) -> list[dict]:
     """Muestras con química (INGEMMET + tablas de boletines, datos/quimica_materias.json) dentro de la cuadrícula."""
-    capa = {"dolomita": "dolomita", "feldespato_k": "feldespato", "feldespato_na": "feldespato"}.get(materia)
+    capa = {"dolomita": "dolomita", "caliza": "caliza", "feldespato_k": "feldespato",
+            "feldespato_na": "feldespato"}.get(materia)
     if not capa:
         return []
     datos = _leer(QUIMICA_MATERIAS, capa) or []
@@ -461,11 +512,12 @@ def _muestras_materia(codigo: str, materia: str) -> list[dict]:
             continue
         if tipo and not str(q.get("tipo", "")).lower().startswith(tipo):
             continue
-        claves = ("MgO", "CaO", "Fe2O3", "SiO2") if materia == "dolomita" else ("K2O", "Na2O", "Fe2O3", "Al2O3")
-        ox = [f"{k} {q[k]:g} %" for k in claves if isinstance(q.get(k), (int, float))]
+        claves = {"dolomita": ("MgO", "CaO", "Fe2O3", "SiO2"), "caliza": ("CaO", "MgO", "Fe2O3", "SiO2")}.get(
+            materia, ("K2O", "Na2O", "Fe2O3", "Al2O3"))
+        ox = [f"{k.translate(_SUBIND)} {q[k]:g} %".replace(".", ",") for k in claves if isinstance(q.get(k), (int, float))]
         out.append({"nombre": q.get("sitio") or q.get("codigo") or "—", "lat": q["lat"], "lon": q["lon"],
                     "unidad": (q.get("geologia") or {}).get("unidad", ""), "detalle": " · ".join(ox[:4]),
-                    "ref": str(q.get("estudio") or q.get("proyecto") or q.get("fuente") or "").split(":")[0].strip(),
+                    "ref": " ".join(str(q.get("estudio") or q.get("proyecto") or q.get("fuente") or "").split(":")[0].split()),
                     "grado": q.get("grado")})
     return out
 
@@ -490,6 +542,10 @@ def columnas(codigo: str, unidades: list[str] | None = None, maximo: int = 3) ->
             comunes = sorted(claves & set(col["unidades"]))
             out.append({**col, "comunes": comunes})
     out.sort(key=lambda x: (-len(x["comunes"]), -len(x["unidades"])))
+    if claves:
+        # COHERENCIA (27/12/2026, pedido del usuario: «me pones una columna estratigráfica que no es»): con unidades
+        # dadas, solo las columnas que incluyen alguna de ellas; antes salía la «generalizada» de otra región.
+        out = [x for x in out if x["comunes"]]
     return out[:maximo]
 
 
@@ -534,6 +590,19 @@ def figuras(codigo: str, materia: str = SILICE, unidades: list[str] | None = Non
                 en, cerca = lg, d
         nivel = 0 if (en and cerca == 0) else 1 if en else None
         comunes = sorted(claves & set(f.get("unidades") or []))
+        if claves:
+            # COHERENCIA CON LAS UNIDADES ANALIZADAS (27/12/2026, pedido del usuario: «me pones un gráfico de la
+            # Formación Chúlec donde analizo solo el Grupo Pucará»): si la LEYENDA nombra una unidad, tiene que ser una
+            # de las analizadas (la página puede nombrar varias); si no nombra ninguna, la página debe nombrar alguna
+            # de las analizadas o ninguna unidad.
+            tit = plano(f.get("titulo") or "")
+            en_tit = {u for u in (f.get("unidades") or []) if re.search(r"\b" + re.escape(u) + r"\b", tit)}
+            if en_tit:
+                if not en_tit & claves:
+                    continue
+                comunes = sorted(en_tit & claves)
+            elif f.get("unidades") and not comunes:
+                continue
         if nivel is None and comunes and f["codigo"] in cub and not localidad.es_amplio(f["codigo"], cub[f["codigo"]]):
             nivel = 2
         if nivel is None:

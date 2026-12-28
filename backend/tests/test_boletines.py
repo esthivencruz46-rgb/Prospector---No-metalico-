@@ -140,7 +140,9 @@ def test_lugares_citados_por_materia_prima():
     assert c.get("/biblioteca/lugares", params={"materia": "no_existe"}).json()["lugares"] == []
     # la cuadrícula usa la materia pedida: la dolomita no trae las canteras de sílice
     pts = c.get("/biblioteca/celda/23k2-NE", params={"materia": "dolomita"}).json()["puntos"]
-    assert all("SiO₂" not in p.get("detalle", "") for p in pts)
+    # (las de sílice empiezan con «SiO₂ … · Fe₂O₃ …»; la dolomita da MgO primero y SiO₂ solo como impureza)
+    assert all(not p.get("detalle", "").startswith("SiO₂") for p in pts)
+    assert all(p.get("detalle", "").startswith("MgO") for p in pts if p["clase"] == "cantera")
 
 
 def test_web_en_la_raiz_no_tapa_el_api():

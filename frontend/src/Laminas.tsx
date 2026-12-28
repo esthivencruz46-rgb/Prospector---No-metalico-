@@ -469,7 +469,10 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
         return { ...base, titulo: esConc ? "Mapa topográfico de la concesión" : "Mapa topográfico de la cuadrícula", fuente: "Copernicus DEM GLO-30 (ESA) · INGEMMET",
           datos: datosBase.slice(0, 2) };
       case "antecedentes":
-        return { ...base };
+        // unidades analizadas (las elegidas o, si no hay, todas): el servidor no cita boletines ni química de otras
+        // unidades, y con otra materia prima no pone supermaduras ni lectura para vidrio (27/12/2026)
+        return { ...base, materia, unidades: (unidadesPrio?.length ? unidadesPrio.map((u) => u.nombre)
+          : [...new Set(res.afloramientos.map((a) => a.unidad))]).map((nombre) => ({ nombre })) };
       case "unidades":
         // análisis bibliográfico de las unidades elegidas para la Prioridad libre (informe.unidades en el servidor)
         return { ...base, escala: res.escala_usada === "100K" ? "1:100 000" : "1:50 000",

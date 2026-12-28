@@ -212,3 +212,55 @@ def test_costo_puesto_en_planta_en_el_analisis(monkeypatch):
     visto.clear()
     informe.analisis({"celda": CELDA, "materia": "Arena silícea", "material": "arena_silicea"})
     assert all(s["titulo"] != "Costo puesto en planta" for s in visto["p"]["secciones"])
+
+
+def test_informe_coherente_con_la_materia_prima(monkeypatch):
+    """27/12/2026, pedido del usuario: «si estoy analizando dolomita, cómo me vas a poner unidades supermaduras si eso
+    es para sílice… una columna estratigráfica que no es… un gráfico de la Formación Chúlec donde analizo SOLO el Grupo
+    Pucará. TEN MÁS COHERENCIA». Con dolomita en 21k3-SO y solo el Grupo Pucará: nada de supermaduras ni de vidrio,
+    ranking y química de la dolomita, ninguna figura de otra unidad, ninguna columna de otra zona ni oraciones de vetas."""
+    import ranking
+    if not ranking.materia_celda("dolomita", "21k3-SO"):
+        pytest.skip("sin el ranking de dolomita en este equipo")
+    vistos = []
+    monkeypatch.setattr(L, "pagina_texto", lambda q: vistos.append(q) or b"")
+    la, lo = ranking._centro("21k3-SO")
+    celda = {"codigo": "21k3-SO", "sur": la - 0.0625, "norte": la + 0.0625, "oeste": lo - 0.0625, "este": lo + 0.0625}
+    base = {"celda": celda, "material": "dolomita", "materia": "Dolomita", "escala": "1:50 000"}
+    pucara = [{"nombre": "Grupo Pucará"}]
+
+    def textos(q):
+        out = [q.get("titulo") or ""]
+        for s in q["secciones"]:
+            out += [s.get("titulo") or ""] + list(s.get("parrafos") or []) + list(s.get("vinetas") or [])
+            out += [str(c) for f in (s.get("tabla") or {}).get("filas", []) for c in f] + [(s.get("tabla") or {}).get("nota") or ""]
+            out += [im.get("pie") or "" for im in s.get("imagenes") or []]
+        return " ".join(out)
+
+    informe.antecedentes({**base, "unidades": pucara})
+    ant = vistos[-1]
+    txt = textos(ant).lower()
+    # (el grado químico de la dolomita SÍ se llama «vidrio»: lo que no debe estar es la lectura de la sílice)
+    assert "supermadur" not in txt and "para vidrio" not in txt and "sio₂ ≥ 98" not in txt
+    assert any(s["titulo"] == "Posición en el ranking de dolomita" for s in ant["secciones"])
+    tq = next(s["tabla"] for s in ant["secciones"] if s.get("tabla"))
+    assert tq["cab"][2] == "MgO %" and "MgO ≥ 19 %" in tq["nota"]
+    informe.unidades({**base, "unidades": [{"nombre": "Grupo Pucará", "clase": "C", "ha": 1238,
+                                            "descripciones": [{"texto": "Calizas, brechas, dolomía y calcarenitas", "litologia": "",
+                                                               "roca": "Calizas", "ha": 1238}], "libre": 61, "negociable": 0, "pasa": 5}]})
+    uni = textos(vistos[-1])
+    assert "Lectura para dolomita" in uni and "dolomía en la secuencia" in uni
+    assert "para vidrio" not in uni.lower() and "supermadur" not in uni.lower()
+    informe.figuras({**base, "unidades": pucara})
+    assert all("chulec" not in (im.get("pie") or "").lower().replace("ú", "u")
+               for s in vistos[-1]["secciones"] for im in s.get("imagenes") or [])
+    informe.estratigrafia({**base, "unidades": pucara})
+    est = vistos[-1]
+    for s in est["secciones"]:
+        for im in s.get("imagenes") or []:              # solo columnas que incluyan el Grupo Pucará
+            assert "Pucará" in im["pie"]
+    sec = next(s for s in est["secciones"] if s["titulo"] == "Estratigrafía según los boletines")
+    assert not any(w in x.lower() for x in sec["vinetas"] for w in ("mineraliz", "filone", "roca caja"))
+    # la sílice conserva sus antecedentes de supermaduras
+    informe.antecedentes({"celda": {**celda, "codigo": "15f2-NO"}, "material": "arena_silicea"})
+    assert any("supermadur" in s["titulo"].lower() for s in vistos[-1]["secciones"])

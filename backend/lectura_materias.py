@@ -353,6 +353,17 @@ _RE_METAL = re.compile(r"hidroterm|\b(ag|pb|zn|cu|au|mo|sn|w)\b\s*[,;)]|galena|e
                        r"mineraliza|yacimiento metal|skarn|reemplazamiento")
 
 
+def metalico(texto: str) -> bool:
+    """¿El párrafo trata de mineralización metálica (vetas, mena, sulfuros, skarn…)? Entonces no describe la roca de la
+    unidad: ni su pureza ni su espesor (27/12/2026: el «espesor» del Grupo Pucará salía de una veta de Zn-Pb)."""
+    t = sn(texto)
+    return bool(_RE_METAL.search(t) or _RE_YACIMIENTO.search(t))
+
+
+# vocabulario de yacimientos y labores (solo para descartar oraciones de estratigrafía, no las citas de aptitud)
+_RE_YACIMIENTO = re.compile(r"filone|filonian|roca caja|metalotecto|yacimiento|\bvetas?\b|\bmina\b")
+
+
 def aptitud_boletin(material: str, texto: str) -> dict:
     """aptitud() para un párrafo de boletín: descarta tablas (OCR con pocas letras) y párrafos de mineralización
     metálica (la dolomía como roca caja de un depósito de Pb-Zn no dice nada de su pureza)."""
