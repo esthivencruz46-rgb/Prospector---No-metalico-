@@ -1100,7 +1100,8 @@ export default function App() {
   function recordarDestino(lat: number, lon: number) {
     const cod = celdaEn(lat, lon, "25K").codigo;
     setDestinosCelda((d) => {
-      const n = { ...d, [cod]: { lat, lon } };
+      // al final = el más reciente: las láminas de una concesión o un petitorio toman el último trazado DENTRO de su área
+      const n = { ...Object.fromEntries(Object.entries(d).filter(([k]) => k !== cod)), [cod]: { lat, lon } };
       try { localStorage.setItem("prospector-rmi:destino-celda", JSON.stringify(n)); } catch { /* sin almacenamiento */ }
       return n;
     });
@@ -3272,8 +3273,13 @@ export default function App() {
           prioridadLibre={prioLibre ? { url: prioLibre.url, bbox: prioLibre.bbox, libre: prioLibre.haLibre, negociable: prioLibre.haNegociable,
             noApto: prioLibre.haNoApto, extinguido: prioLibre.haExtinguido, libreRestr: prioLibre.haLibreRestr, negRestr: prioLibre.haNegRestr, sinSatelite: prioLibre.sinSatelite, unidades: [...unidadesPrio] } : null}
           ruta={(() => {
-            // 1) la ruta abierta · 2) la última trazada en esta cuadrícula (aunque se haya cerrado el panel)
-            const cands = [destino, destinosCelda[celdaArea.codigo]].filter(Boolean) as { lat: number; lon: number }[];
+            // 1) la ruta abierta · 2) la última trazada en esta cuadrícula (aunque se haya cerrado el panel) · 3) la última
+            // trazada DENTRO del área (27/12/2026: al analizar una concesión o un petitorio el código del área no es el de
+            // una cuadrícula 1:25 000 y el punto de la ruta no llegaba a sus láminas)
+            const c = celdaArea;
+            const dentro = (d: { lat: number; lon: number }) => d.lat >= c.sur && d.lat <= c.norte && d.lon >= c.oeste && d.lon <= c.este;
+            const cands = [destino, destinosCelda[c.codigo], ...Object.values(destinosCelda).reverse().filter(dentro)]
+              .filter(Boolean) as { lat: number; lon: number }[];
             for (const d of cands) {
               const r = rutas[claveRuta(d.lat, d.lon)];
               if (r && r !== "cargando" && !("error" in r) && "bloques" in r) {

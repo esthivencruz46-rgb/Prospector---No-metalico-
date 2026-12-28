@@ -444,6 +444,38 @@ COLOR_ESTADO = {"titulado": (37, 99, 235), "en trámite (petitorio)": (124, 58, 
 
 COLOR_CONC_SEL = (0, 229, 255)        # cian: no lo usa ninguna otra capa de las láminas
 
+# PUNTO DE DESTINO DE LA RUTA EN TODAS LAS LÁMINAS (27/12/2026, pedido del usuario: «si pongo el punto de ruta, este
+# punto debe estar en todas las láminas», con un punto verde de ejemplo): verde con anillo blanco y halo negro (se ve
+# sobre cualquier fondo) y SIN rótulo encima: las coordenadas van en la leyenda. En la lámina de ruta ya es la «B».
+COLOR_PUNTO_RUTA = (4, 120, 87)
+
+
+def punto_ruta(p: dict) -> dict | None:
+    """{lat, lon, nombre} del destino de la ruta que manda la app (`punto_ruta`), o None si no hay o no es válido."""
+    q = p.get("punto_ruta") or {}
+    try:
+        lat, lon = float(q["lat"]), float(q["lon"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (-19.0 <= lat <= 0.5 and -82.0 <= lon <= -68.0):      # fuera del Perú: no se dibuja
+        return None
+    return {"lat": lat, "lon": lon, "nombre": str(q.get("nombre") or "")}
+
+
+def dibujar_punto_ruta(d: ImageDraw.ImageDraw, x: float, y: float, r: int = 15):
+    """El punto: halo negro, anillo blanco y relleno verde (sirve en imágenes RGB y RGBA)."""
+    d.ellipse([x - r - 3, y - r - 3, x + r + 3, y + r + 3], fill=(10, 10, 10, 255))
+    d.ellipse([x - r, y - r, x + r, y + r], fill=COLOR_PUNTO_RUTA + (255,), outline=(255, 255, 255, 255),
+              width=max(3, r // 4))
+
+
+def texto_punto_ruta(pr: dict, zona: int | None = None) -> str:
+    """«Punto de destino de la ruta · 404640 E · 8555560 N (UTM 18 S)»: sin separador de miles, como el formulario de
+    INGEMMET, y en la zona UTM de la lámina (la de su grilla)."""
+    zona = int(zona or (int((pr["lon"] + 180) // 6) + 1))
+    e, n = Transformer.from_crs(4326, 32700 + zona, always_xy=True).transform(pr["lon"], pr["lat"])
+    return f"Punto de destino de la ruta · {round(e)} E · {round(n)} N (UTM {zona} S)"
+
 
 def _contorno_area(celda: dict, o: float, s: float, e: float, n: float, paso: int = 16) -> list[tuple]:
     """Contorno del área analizada en lon/lat: el polígono de la concesión (análisis por concesión, 19/12/2026) o
@@ -1204,6 +1236,15 @@ def generar(p: dict) -> bytes:
         srv_datos.insert(0, ["Puntos", f"{sum(q['clase'] == 'cantera' for q in pts)} {'canteras' if silice_ else 'muestras'} con química · "
                                        f"{sum(q['clase'] == 'lugar' for q in pts)} lugares citados"])
 
+    # ---- punto de destino de la ruta (27/12/2026): en TODAS las láminas, encima de todo; en la de ruta ya es la «B»
+    pr = punto_ruta(p)
+    punto_puesto = False
+    if pr and not ruta:
+        x_, y_ = mr.geo_px(pr["lon"], pr["lat"])
+        if 4 <= x_ <= mr.W - 4 and 4 <= y_ <= mr.H - 4:
+            dibujar_punto_ruta(d, x_, y_)
+            punto_puesto = True
+
     # --- lámina
     lam = Image.new("RGB", (LW, LH), BLANCO)
     lam.paste(mapa.convert("RGB"), (mx0, my0))
@@ -1346,7 +1387,8 @@ def generar(p: dict) -> bytes:
                         else f"Cuadrícula 1:25 000 {celda.get('codigo', '')}"})
     # arriba de todo: en láminas con leyendas largas (geología completa) lo del final se corta
     leyenda[:0] = [{"color": _hexc(COLOR_CONC_SEL), "forma": "borde", "texto": f"Concesión {c_['nombre']} ({c_['codigo']}) · {c_['estado']}"}
-                   for c_ in con_sel]
+                   for c_ in con_sel] + ([{"color": _hexc(COLOR_PUNTO_RUTA), "forma": "punto",
+                                          "texto": texto_punto_ruta(pr, mr.zona)}] if punto_puesto else [])
     if celda and tipo != "petitorio":
         for pt_ in [x for x in (p.get("petitorios") or []) if len(x.get("vertices") or []) >= 3][::-1]:
             nc_ = len(pt_.get("cuadriculas") or [])
@@ -1384,6 +1426,8 @@ def generar(p: dict) -> bytes:
             d.text((cx0 + 50, ly + 22), "45", font=f8, fill=NEGRO, anchor="lm")
         elif forma == "borde":
             d.rectangle([cx0 + 16, ly + 3, cx0 + 60, ly + 25], outline=col, width=4)
+        elif forma == "punto":
+            dibujar_punto_ruta(d, cx0 + 38, ly + 14, r=10)
         elif forma in ("linea", "punteada"):
             if forma == "linea":
                 d.line([(cx0 + 16, ly + 14), (cx0 + 60, ly + 14)], fill=col, width=7)
@@ -2128,6 +2172,8 @@ def vista3d_pagina(p: dict) -> bytes:
         col = _hex(it.get("color", "#888"))
         if it.get("forma") == "borde":
             d.rectangle([cx0 + 16, ly + 2, cx0 + 60, ly + 24], outline=col, width=4)
+        elif it.get("forma") == "punto":
+            dibujar_punto_ruta(d, cx0 + 38, ly + 13, r=9)
         elif it.get("forma") == "linea":
             d.line([(cx0 + 16, ly + 13), (cx0 + 60, ly + 13)], fill=col, width=5)
         else:

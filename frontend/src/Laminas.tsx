@@ -126,6 +126,11 @@ function proyectoGuardado(id: string | undefined, nombre: string): string {
   } catch { return proyectoDefecto(id, nombre); }
 }
 const EMPRESA_DEFECTO = "KEDA Perú Building Materials Company";
+/** «UTM 404640 E · 8555560 N (zona 18S)» (sin separador de miles, como el formulario de INGEMMET) */
+const utmTexto = (lat: number, lon: number) => {
+  const u = utm(lat, lon);
+  return `UTM ${Math.round(u.este)} E · ${Math.round(u.norte)} N (zona ${u.zona}${u.hemisferio})`;
+};
 const FABRICA_NOMBRE = "Planta KEDA Perú · San Vicente de Cañete";
 // ORDEN del informe (pedido del usuario, 24/11/2026)
 // ORDEN del informe (pedido del usuario, 24/11/2026); «geologia» (zonas A/B/C) queda fuera del informe
@@ -251,6 +256,11 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
     .filter((t) => !disponible[t] && (informe ? t !== "geologia" : !SOLO_INFORME.has(t))
       // en el informe la ficha de coordenadas ya trae los vértices del petitorio
       && !(informe && t === "petitorio_vertices" && !disponible.coordenadas))));
+  // PUNTO DE DESTINO DE LA RUTA EN TODAS LAS LÁMINAS (27/12/2026, pedido del usuario: «si pongo el punto de ruta, este
+  // punto debe estar en todas las láminas»): el destino de la ruta trazada o, sin ruta trazada, el que calcula la
+  // lámina de ruta (o la síntesis) del mismo juego: así el punto verde de las láminas es la «B» de la lámina de ruta
+  const [conPunto, setConPunto] = useState(() => { try { return localStorage.getItem("prospector-rmi:lamina-punto-ruta") !== "no"; } catch { return true; } });
+  const usaRuta = (["ruta", "analisis"] as Tipo[]).some((t) => elegidas.has(t) && !disponible[t]);
 
   const zonas = (relleno: number) => res.afloramientos.map((a: Afloramiento) => ({ clase: a.clase, unidad: a.unidad, geometria: a.geometria, relleno }));
   const leyendaZonas = [
@@ -333,8 +343,11 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
   async function peticion(t: Tipo): Promise<Record<string, unknown>> {
     const q0: Record<string, unknown> = { ...(await peticionBase(t)), material: materiaId ?? "" };
     // el PETITORIO (el del usuario o, si no hay, los propuestos) va en TODAS las láminas, solo el contorno (11/12/2026)
-    const q = usarPet && t !== "petitorio" && q0.tipo !== "texto"
+    const q1 = usarPet && t !== "petitorio" && q0.tipo !== "texto"
       ? { ...q0, petitorios: petsLamina.map((x) => ({ ...x, zona: petitorio100!.zona })) } : q0;
+    // y el PUNTO DE DESTINO DE LA RUTA (27/12/2026); en la lámina de ruta ya es la «B»
+    const pr = t !== "ruta" && q0.tipo !== "texto" ? await puntoRuta() : null;
+    const q = pr ? { ...q1, punto_ruta: pr } : q1;
     return usarConc
       ? { ...q, concesiones: [{ codigo: concesion!.codigo, nombre: concesion!.nombre, estado: concesion!.estado, geometria: concesion!.geometria }] }
       : q;
@@ -372,6 +385,13 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
   // la MISMA ruta para la lámina «ruta» y el costo de la página «analisis» (sin ruta trazada se calcula una sola vez)
   const rutaMemo = useRef<Promise<{ ruta: Ruta; destino: { lat: number; lon: number; nombre: string } }> | null>(null);
   const rutaInforme = () => (ruta ? Promise.resolve(ruta) : rutaAuto ? (rutaMemo.current ??= rutaAuto()) : Promise.resolve(null));
+  /** el punto de destino de la ruta para TODAS las láminas (null: sin ruta o el usuario lo desmarcó) */
+  async function puntoRuta(): Promise<{ lat: number; lon: number; nombre: string } | null> {
+    if (!conPunto) return null;
+    if (ruta) return ruta.destino;
+    if (rutaAuto && usaRuta) return (await rutaInforme().catch(() => null))?.destino ?? null;
+    return null;
+  }
 
   async function peticionBase(t: Tipo): Promise<Record<string, unknown>> {
     const base = { tipo: t, autor, empresa, proyecto, celda: celdaReq, subtitulo: esConc ? `Concesión ${celda.nombre}` : `Cuadrícula ${celda.codigo}` };
@@ -521,7 +541,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
       case "vista3d": {
         // las vistas las dibuja el navegador con el mismo motor del visor 3D (three.js, sin pantalla)
         const { vistas3D } = await import("./render3d");
-        const r = await vistas3D(concesion3d!, analisis3d!, geologia3d);
+        const r = await vistas3D(concesion3d!, analisis3d!, geologia3d, undefined, await puntoRuta());
         return { ...base, titulo: `Vista 3D · concesión ${concesion3d!.nombre}`, subtitulo: "", vistas: r.vistas, leyenda: r.leyenda, datos: r.datos,
           fuente: "Copernicus DEM 30 m · INGEMMET (GEOCATMIN) · Esri · Sentinel-2" };
       }
@@ -730,7 +750,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
   });
 
   async function generar() {
-    try { localStorage.setItem(CLAVE_AUTOR, autor); localStorage.setItem(CLAVE_EMPRESA, empresa); localStorage.setItem(claveProyecto(materiaId), proyecto); localStorage.setItem("prospector-rmi:formato-lamina", formato); localStorage.setItem("prospector-rmi:formato-informe", formatoInf); localStorage.setItem("prospector-rmi:lamina-concesion", conBorde ? "si" : "no"); localStorage.setItem("prospector-rmi:lamina-petitorio", conPet ? "si" : "no"); } catch { /* sin almacenamiento */ }
+    try { localStorage.setItem(CLAVE_AUTOR, autor); localStorage.setItem(CLAVE_EMPRESA, empresa); localStorage.setItem(claveProyecto(materiaId), proyecto); localStorage.setItem("prospector-rmi:formato-lamina", formato); localStorage.setItem("prospector-rmi:formato-informe", formatoInf); localStorage.setItem("prospector-rmi:lamina-concesion", conBorde ? "si" : "no"); localStorage.setItem("prospector-rmi:lamina-petitorio", conPet ? "si" : "no"); localStorage.setItem("prospector-rmi:lamina-punto-ruta", conPunto ? "si" : "no"); } catch { /* sin almacenamiento */ }
     const paginas: string[] = [];
     const juego = (Object.keys(NOMBRES) as Tipo[]).filter((x) => elegidas.has(x) && !disponible[x]);
     const ctrl = new AbortController();
@@ -799,12 +819,14 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
             }
           }
         });
+        const prPortada = await puntoRuta();
         const lista: Record<string, unknown>[] = [
           { tipo: "portada", autor, empresa, proyecto, materia, material: materiaId ?? "", hoja100: celda.hoja100, celda: celdaReq,
             toma: s2?.imagen?.fecha_peru ? `del ${s2.imagen.fecha_peru} (hora de Perú), ${s2.imagen.nubes_cuadricula ?? "—"} % de nubes` : "—",
             contenido: todas.map((e) => e.texto), total: pad(nLam), pagina: 1, paginas: nPag,
             concesiones: usarConc ? [{ codigo: concesion!.codigo, nombre: concesion!.nombre, estado: concesion!.estado, geometria: concesion!.geometria }] : [],
-            petitorios: usarPet ? petsLamina.map((x) => ({ ...x, zona: petitorio100!.zona })) : [] },
+            petitorios: usarPet ? petsLamina.map((x) => ({ ...x, zona: petitorio100!.zona })) : [],
+            ...(prPortada ? { punto_ruta: prPortada } : {}) },
           { ...(await datosInforme()), tipo: "resumen", indice, pagina: 2, paginas: nPag },
           ...cuerpo,
         ];
@@ -955,6 +977,14 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
             <input type="checkbox" checked={conPet} disabled={ocupado} onChange={(e) => setConPet(e.target.checked)} />
             <span><b>Mostrar {petsLamina.some((x) => x.propio) ? "mi petitorio" : `los petitorios propuestos (${petsLamina.map((x) => `P${x.n}`).join(", ")})`} en todas las láminas</b>
               <small>{petsLamina.map((x) => `${etiquetaPet(x)}: ${x.cuadriculas.length * 100} ha`).join(" · ")} · contorno {petsLamina.some((x) => x.propio) ? "naranja" : "magenta"}{informe ? " en todo el informe" : ""}</small></span>
+          </label>
+        )}
+        {(ruta || (rutaAuto && usaRuta)) && (
+          <label className="campo-conc">
+            <input type="checkbox" checked={conPunto} disabled={ocupado} onChange={(e) => setConPunto(e.target.checked)} />
+            <span><b>Mostrar el punto de destino de la ruta en todas las láminas</b>
+              <small>{ruta ? `${ruta.destino.nombre} · ${utmTexto(ruta.destino.lat, ruta.destino.lon)}`
+                : "el que calcule la lámina de ruta (zona elegida con más ha libres)"} · punto verde{informe ? " en todo el informe" : ""}</small></span>
           </label>
         )}
         {(() => {

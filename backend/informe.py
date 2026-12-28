@@ -437,6 +437,12 @@ def portada(p: dict) -> bytes:
     area = [mr.geo_px(x, y_) for x, y_ in L._contorno_area(c, o, s_, e, n)]
     dm.line(area + [area[0]], fill=(0, 0, 0, 255), width=9, joint="curve")
     dm.line(area + [area[0]], fill=L.COBRE + (255,), width=5, joint="curve")
+    pr = L.punto_ruta(p)                                       # punto de destino de la ruta (27/12/2026)
+    if pr:
+        x_, y_ = mr.geo_px(pr["lon"], pr["lat"])
+        if 14 <= x_ <= mw - 14 and 14 <= y_ <= mh - 14:
+            L.dibujar_punto_ruta(dm, x_, y_, r=13)
+            leyenda.append("punto de destino de la ruta en verde")
     nx, ny = mw - 56, 30                                       # norte
     dm.polygon([(nx, ny), (nx - 16, ny + 42), (nx, ny + 32), (nx + 16, ny + 42)], fill=(255, 255, 255, 235), outline=(0, 0, 0, 255))
     dm.text((nx, ny + 60), "N", font=L._fuente(22, True), fill=(255, 255, 255, 255), anchor="mm", stroke_width=3, stroke_fill=(0, 0, 0, 255))
@@ -879,14 +885,19 @@ def _fmt_m(v: float, enteros: bool) -> str:
     return f"{round(v):d}" if enteros else f"{v:.2f}"
 
 
-def _plano(partes_geo: list[list[tuple]], color: tuple, ancho: int, alto: int) -> "Image":
-    """Plano de ubicación del polígono: imagen satelital, grilla UTM rotulada, vértices numerados, norte y escala."""
+def _plano(partes_geo: list[list[tuple]], color: tuple, ancho: int, alto: int, punto: dict | None = None) -> tuple:
+    """Plano de ubicación del polígono: imagen satelital, grilla UTM rotulada, vértices numerados, norte y escala, con
+    el punto de destino de la ruta (27/12/2026) si cae en el plano. Devuelve (imagen, ¿se dibujó el punto?)."""
     import math
 
     from PIL import ImageDraw
     L = laminas
     lons = [x for pt in partes_geo for x, _ in pt]
     lats = [y for pt in partes_geo for _, y in pt]
+    if punto:          # cerca del polígono (hasta 1,5 veces su lado mayor): el plano se agranda para que se vea
+        d_ = 1.5 * max(max(lons) - min(lons), max(lats) - min(lats), 0.005)
+        if min(lons) - d_ <= punto["lon"] <= max(lons) + d_ and min(lats) - d_ <= punto["lat"] <= max(lats) + d_:
+            lons, lats = lons + [punto["lon"]], lats + [punto["lat"]]
     img, mr = L.satelite(min(lons), min(lats), max(lons), max(lats), ancho, alto, margen=0.35)
     dm = ImageDraw.Draw(img, "RGBA")
     span = mr.X1 - mr.X0
@@ -911,6 +922,12 @@ def _plano(partes_geo: list[list[tuple]], color: tuple, ancho: int, alto: int) -
             for i, (x, y) in enumerate(pts, 1):
                 dm.ellipse([x - 12, y - 12, x + 12, y + 12], fill=(255, 255, 255, 240), outline=color + (255,), width=2)
                 dm.text((x, y), str(i), font=f_v, fill=(20, 24, 31, 255), anchor="mm")
+    puesto = False
+    if punto:
+        x, y = mr.geo_px(punto["lon"], punto["lat"])
+        if 14 <= x <= ancho - 14 and 14 <= y <= alto - 14:
+            L.dibujar_punto_ruta(dm, x, y, r=12)
+            puesto = True
     nx, ny = ancho - 44, 34
     dm.polygon([(nx, ny), (nx - 14, ny + 36), (nx, ny + 28), (nx + 14, ny + 36)], fill=(255, 255, 255, 235), outline=(0, 0, 0, 255))
     dm.text((nx, ny + 52), "N", font=L._fuente(20, True), fill=(255, 255, 255, 255), anchor="mm", stroke_width=3, stroke_fill=(0, 0, 0, 255))
@@ -921,7 +938,7 @@ def _plano(partes_geo: list[list[tuple]], color: tuple, ancho: int, alto: int) -
     dm.rectangle([x0, y0, x0 + lpx, y0 + 8], fill=(20, 24, 31, 255))
     dm.text((x0, y0 - 4), "0", font=f_g, fill=(20, 24, 31, 255), anchor="ls")
     dm.text((x0 + lpx, y0 - 4), f"{largo} m" if largo < 1000 else f"{largo // 1000} km", font=f_g, fill=(20, 24, 31, 255), anchor="ms")
-    return img.convert("RGB")
+    return img.convert("RGB"), puesto
 
 
 def _alto_secciones(secc: list[dict], colw: int) -> int:
@@ -1044,6 +1061,19 @@ def coordenadas(p: dict) -> bytes:
         if o.get("fecha"):
             ident.append(["Fecha de formulación", _fecha_txt(o["fecha"])])
         ident.append(["Fuente", f"{o.get('fuente') or 'INGEMMET · GEOCATMIN'} · consulta {date.today():%d/%m/%Y}"])
+    # PUNTO DE DESTINO DE LA RUTA (27/12/2026, pedido del usuario): sus coordenadas en la zona de la ficha y si cae
+    # dentro del polígono o a cuánto de su borde
+    pr = laminas.punto_ruta(p)
+    if pr:
+        from shapely.geometry import Point
+        pe, pn = Transformer.from_crs(4326, 32700 + zona, always_xy=True).transform(pr["lon"], pr["lat"])
+        pols = [Polygon(u) for u, _ in partes if len(u) >= 3]
+        if any(q.contains(Point(pe, pn)) for q in pols):
+            rel = f"dentro del {'petitorio' if es_pet else 'derecho minero'}"
+        else:
+            dist = min((q.exterior.distance(Point(pe, pn)) for q in pols), default=0)
+            rel = f"fuera, a {_num(dist, 0)} m del borde" if dist < 1000 else f"fuera, a {_num(dist / 1000, 1)} km del borde"
+        ident.append(["Punto de destino de la ruta", f"{round(pe)} E · {round(pn)} N · {pr['lat']:.6f}, {pr['lon']:.6f} · {rel}"])
     filas = []
     for k, (utm, geo) in enumerate(partes):
         for i, ((e, n), (lon, lat)) in enumerate(zip(utm, geo), 1):
@@ -1077,13 +1107,14 @@ def coordenadas(p: dict) -> bytes:
     L = laminas
     colw = L.TEXTO_W
     geos = [geo for _, geo in partes]
-    pie_pl = f"Polígono con sus vértices numerados sobre imagen Esri World Imagery; grilla UTM WGS 84 zona {zona} S."
     resto = L.CUERPO_1 - _alto_secciones([sec_id], colw) - 60 - 76 - 12
     alto_pl = max(480, min(820, resto))
     try:
-        im_pl = _plano(geos, color, colw, alto_pl)
+        im_pl, en_plano = _plano(geos, color, colw, alto_pl, pr)
     except Exception:  # noqa: BLE001
-        im_pl = None
+        im_pl, en_plano = None, False
+    pie_pl = (f"Polígono con sus vértices numerados sobre imagen Esri World Imagery; grilla UTM WGS 84 zona {zona} S"
+              + ("; punto verde = destino de la ruta" if en_plano else "") + ".")
     if len(filas) > MAX_VERTICES_FICHA:
         resto_v = len(filas) - (MAX_VERTICES_FICHA - 1)
         filas = filas[: MAX_VERTICES_FICHA - 1] + [["…", f"{resto_v} vértices más", "(ver la exportación", "SIG: KMZ o", "shapefile)"]]
@@ -2155,9 +2186,10 @@ def _poligono_area(c: dict):
     return box(c["oeste"], c["sur"], c["este"], c["norte"])
 
 
-def _plano_social(pol, geoms: list, conflictos: list[dict], ancho: int, alto: int):
+def _plano_social(pol, geoms: list, conflictos: list[dict], ancho: int, alto: int, punto: dict | None = None):
     """Satélite del área con las comunidades (relleno por tipo y número), el ámbito de pueblos indígenas (solo borde),
-    el borde del área y los conflictos registrados (triángulos numerados)."""
+    el borde del área, los conflictos registrados (triángulos numerados) y el punto de destino de la ruta.
+    Devuelve (imagen, ¿se dibujó el punto?)."""
     from PIL import ImageDraw
     L = laminas
     o, s, e, n = pol.bounds
@@ -2190,10 +2222,16 @@ def _plano_social(pol, geoms: list, conflictos: list[dict], ancho: int, alto: in
         if 0 <= x <= ancho and 0 <= y <= alto:
             dm.polygon([(x, y - 17), (x - 15, y + 11), (x + 15, y + 11)], fill=(250, 204, 21, 245), outline=(0, 0, 0, 255))
             dm.text((x, y + 2), str(i), font=L._fuente(13, True), fill=(20, 24, 31, 255), anchor="mm")
+    puesto = False
+    if punto:
+        x, y = mr.geo_px(punto["lon"], punto["lat"])
+        if 14 <= x <= ancho - 14 and 14 <= y <= alto - 14:
+            L.dibujar_punto_ruta(dm, x, y, r=13)
+            puesto = True
     nx, ny = ancho - 40, 30
     dm.polygon([(nx, ny), (nx - 13, ny + 34), (nx, ny + 26), (nx + 13, ny + 34)], fill=(255, 255, 255, 235), outline=(0, 0, 0, 255))
     dm.text((nx, ny + 50), "N", font=L._fuente(19, True), fill=(255, 255, 255, 255), anchor="mm", stroke_width=3, stroke_fill=(0, 0, 0, 255))
-    return img.convert("RGB")
+    return img.convert("RGB"), puesto
 
 
 def social(p: dict) -> bytes:
@@ -2233,10 +2271,11 @@ def social(p: dict) -> bytes:
     secc: list[dict] = [{"titulo": "Resumen", "parrafos": [res], "recuadro": True}]
     # plano
     try:
-        plano = _plano_social(pol, r.get("_geoms") or [], conf, laminas.TEXTO_W, 700)
+        plano, en_plano = _plano_social(pol, r.get("_geoms") or [], conf, laminas.TEXTO_W, 700, laminas.punto_ruta(p))
         pie = ("Plano: comunidades campesinas (rojo), nativas (ámbar) y reservas PIACI (magenta) numeradas como en la "
                "tabla; ámbito de pueblo indígena (borde violeta); conflictos registrados (triángulos amarillos); "
-               "borde del área (celeste). Fondo: Esri World Imagery.")
+               "borde del área (celeste)" + ("; destino de la ruta (punto verde)" if en_plano else "")
+               + ". Fondo: Esri World Imagery.")
         secc.append({"titulo": "Plano", "imagenes": [{"img": plano, "pie": pie}], "alto_img": 700})
     except Exception:  # noqa: BLE001
         pass

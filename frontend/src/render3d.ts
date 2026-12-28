@@ -5,6 +5,10 @@
 import * as THREE from "three";
 import { api, codigoAnalisisConcesion, type ConcesionElegida, type DatosVisor3D, type GeologiaConcesion, type ResultadoSentinel } from "./api";
 import { colorUnidad } from "./Concesiones";
+import { utm } from "./geo";
+
+/** punto de destino de la ruta (27/12/2026): el mismo verde de las láminas 2D */
+const COLOR_PUNTO = "#047857";
 
 export type IdCapa3D = "geologia" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "curvas" | "estructuras";
 export const CAPAS_3D: { id: IdCapa3D; nombre: string; s2?: boolean; opac: number }[] = [
@@ -205,10 +209,28 @@ const RUMBOS: Record<string, number> = { N: 0, NE: 45, E: 90, SE: 135, S: 180, S
 /** Vistas en perspectiva SIN pantalla para la lámina: PNG (data URL) mirando desde cada rumbo (de dónde se mira). */
 export async function vistas3D(c: ConcesionElegida, analisis: (codigo: string) => Promise<{ s2?: ResultadoSentinel | null } | undefined>,
   geologia: GeologiaConcesion | undefined, tomas: { desde: keyof typeof RUMBOS; w: number; h: number; elev?: number }[] = [
-    { desde: "SO", w: 1800, h: 860 }, { desde: "NE", w: 880, h: 520 }, { desde: "NO", w: 880, h: 520 }]) {
+    { desde: "SO", w: 1800, h: 860 }, { desde: "NE", w: 880, h: 520 }, { desde: "NO", w: 880, h: 520 }],
+  punto?: { lat: number; lon: number } | null) {
   const { datos, imgs, s2 } = await cargarDatos3D(c, analisis);
   const op = opcionesGuardadas();
   const lienzo = componerLienzo(datos, imgs, s2, op, c.geometria, geologia);
+  // PUNTO DE DESTINO DE LA RUTA (27/12/2026, pedido del usuario: «en todas las láminas»): círculo verde sobre el terreno
+  // y un poste con una esfera encima, para verlo desde cualquier lado
+  const [bo, bs, be, bn] = datos.bbox;
+  const pto = punto && punto.lon >= bo && punto.lon <= be && punto.lat >= bs && punto.lat <= bn ? punto : null;
+  let zPto = datos.zmin;
+  if (pto) {
+    const g = lienzo.getContext("2d")!;
+    const x = ((pto.lon - bo) / (be - bo)) * lienzo.width, y = ((bn - pto.lat) / (bn - bs)) * lienzo.height;
+    const r = Math.max(7, lienzo.width / 110);
+    g.globalAlpha = 1;
+    g.beginPath(); g.arc(x, y, r + 3, 0, 2 * Math.PI); g.fillStyle = "#0a0a0a"; g.fill();
+    g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fillStyle = COLOR_PUNTO; g.fill();
+    g.lineWidth = Math.max(2, r / 4); g.strokeStyle = "#ffffff"; g.stroke();
+    const q = Math.round(((pto.lon - bo) / (be - bo)) * (datos.cols - 1)), f = Math.round(((bn - pto.lat) / (bn - bs)) * (datos.filas - 1));
+    const zz = datos.z[f * datos.cols + q];
+    if (Number.isFinite(zz)) zPto = zz;
+  }
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setPixelRatio(1);
@@ -223,6 +245,19 @@ export async function vistas3D(c: ConcesionElegida, analisis: (codigo: string) =
   luces(escena, datos.ancho_m, datos.alto_m);
   const tam = Math.max(datos.ancho_m, datos.alto_m);
   const centroY = ((datos.zmax - datos.zmin) * op.exag) / 2;
+  const extra: THREE.Mesh[] = [];
+  const matPunto = new THREE.MeshStandardMaterial({ color: COLOR_PUNTO, emissive: COLOR_PUNTO, emissiveIntensity: 0.4, roughness: 0.5 });
+  if (pto) {
+    const x = -datos.ancho_m / 2 + ((pto.lon - bo) / (be - bo)) * datos.ancho_m;
+    const z = -datos.alto_m / 2 + ((bn - pto.lat) / (bn - bs)) * datos.alto_m;
+    const y0 = (zPto - datos.zmin) * op.exag, alto = tam * 0.08;
+    const poste = new THREE.Mesh(new THREE.CylinderGeometry(tam * 0.0035, tam * 0.0035, alto, 12), matPunto);
+    poste.position.set(x, y0 + alto / 2, z);
+    const bola = new THREE.Mesh(new THREE.SphereGeometry(tam * 0.013, 24, 16), matPunto);
+    bola.position.set(x, y0 + alto, z);
+    extra.push(poste, bola);
+    escena.add(poste, bola);
+  }
   const vistas: { png: string; titulo: string }[] = [];
   for (const t of tomas) {
     renderer.setSize(t.w, t.h, false);
@@ -235,9 +270,12 @@ export async function vistas3D(c: ConcesionElegida, analisis: (codigo: string) =
     vistas.push({ png: renderer.domElement.toDataURL("image/png"), titulo: `Vista desde el ${t.desde} (exageración vertical ×${op.exag.toFixed(1).replace(".", ",")})` });
   }
   geo.dispose(); tex.dispose(); (mesh.material as THREE.Material).dispose(); renderer.dispose();
+  for (const m of extra) m.geometry.dispose();
+  matPunto.dispose();
   // leyenda y datos de la lámina (lo que tiene puesto el visor)
   const leyenda: { color: string; texto: string; forma?: string }[] = [
     { color: "#22d3ee", forma: "borde", texto: `Concesión ${c.nombre} (${c.codigo})` }];
+  if (pto) leyenda.push({ color: COLOR_PUNTO, forma: "punto", texto: "Punto de destino de la ruta (poste verde)" });
   if (op.on.geologia && op.colGeo === "tabla" && geologia)
     geologia.unidades.slice(0, 8).forEach((u, i) => leyenda.push({ color: colorUnidad(i), texto: `${u.simbolo ? `${u.simbolo} · ` : ""}${u.unidad.replace(/^Grupo [^-]+ - /, "")} (${u.pct} %)` }));
   else if (op.on.geologia) leyenda.push({ color: "#94a3b8", texto: `Geología ${escalaGeo(datos.escala_geologia)} (colores de INGEMMET)` });
@@ -246,6 +284,7 @@ export async function vistas3D(c: ConcesionElegida, analisis: (codigo: string) =
   const s2on = CAPAS_3D.filter((k) => k.s2 && op.on[k.id] && s2.capas[k.id]?.length).map((k) => k.nombre);
   const datosLam: [string, string][] = [
     ["Concesión", `${c.nombre} · ${c.codigo}`],
+    ...(pto ? [["Punto de destino", (() => { const u = utm(pto.lat, pto.lon); return `${Math.round(u.este)} E · ${Math.round(u.norte)} N (UTM ${u.zona}${u.hemisferio}) · cota ≈ ${Math.round(zPto).toLocaleString("es-PE")} m`; })()]] as [string, string][] : []),
     ["Cotas", `${datos.zmin.toLocaleString("es-PE")} – ${datos.zmax.toLocaleString("es-PE")} m s. n. m. (desnivel ${(datos.zmax - datos.zmin).toLocaleString("es-PE")} m)`],
     ["Fondo", op.fondo === "satelite" && imgs.satelite ? "Imagen satelital (Esri World Imagery)" : "Altitud (tintas hipsométricas)"],
     ["Capas", [op.on.geologia ? "geología" : "", ...s2on, op.on.curvas ? "curvas" : "", op.on.estructuras ? "fallas y rumbos" : ""].filter(Boolean).join(", ") || "—"],
