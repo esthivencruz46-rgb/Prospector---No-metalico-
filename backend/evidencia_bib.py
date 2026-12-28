@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sqlite3
+import unicodedata
 from pathlib import Path
 
 import biblioteca as b
@@ -168,6 +169,122 @@ def _limpia(t: str) -> str:
     if t[:1].islower() and " " in t:
         t = "… " + t.split(" ", 1)[1].lstrip(".,;: ")
     return t[:420]
+
+
+# ESTRATIGRAFÍA: el dato a la vista y de la unidad analizada (27/12/2026; lo usan el informe y /biblioteca/celda).
+# Antes se cortaba la oración a 240 caracteres desde su inicio y el espesor quedaba fuera («…en estratos…»), y
+# pasaban oraciones donde la unidad analizada es solo el término de comparación o de contacto de OTRA («similares a
+# los de la formación Huaylas», «cuando yace directamente sobre la formación Huaylas»), fichas de fósiles y textos
+# que siguen con la sección de otra unidad («… al Sinemuriano. 4.8.3 FORMACIÓN CONDORSINGA Presenta…»).
+RE_OBJETO = re.compile(r"(?:\bsobre|\bbajo|\bdebajo\s+de|\bencima\s+de|\bsimilar\w*\s+a|\bsemejante\w*\s+a|\bigual\s+que|"
+                        r"\bcorrelaciona\w*\s+con|\bequivalente\w*\s+a|\byace\w*|\bdescansa\w*|\breposa\w*|\bcubre\w*|"
+                        r"\bsuprayace\w*|\bsobreyace\w*|\binfrayace\w*|\bsubyace\w*)"
+                        r"(?:\s+\w+mente)?(?:\s+(?:sobre|bajo|a|al|la|el|los|las|de|del|con|en|lo))*"
+                        r"(?:\s+(?:formacion|formaciones|grupo|miembro|fm\.?|gpo\.?|unidad|rocas?|secuencias?|areniscas?|calizas?|"
+                        r"cuarcitas?|lutitas?|capas))?\s*$")
+_FICHA = re.compile(r"n[°º.o]?\s*de\s*registro|codigo\s+de\s+campo|phylum\s*:")      # ficha paleontológica
+_NO_UNIDAD = {"la", "las", "los", "el", "del", "de", "que", "una", "un", "y", "e"} | GENERICOS
+_COLA = re.compile(r"(?:[\s.,;:\d]|\b(?:la|las|el|los|del|de|a|al|y|e|que|por|con|en)\b)*$", re.I)
+
+
+def _plano_pos(s: str) -> str:
+    """Como plano() pero del MISMO largo que «s»: los signos sin letra ASCII (°, «», –, …) pasan a espacio en vez de
+    desaparecer, así sus posiciones sirven en el texto original."""
+    return "".join((unicodedata.normalize("NFD", ch).encode("ascii", "ignore").decode() or " ")[:1] for ch in s).lower()
+
+
+# grupos y sus formaciones: nombrar el grupo de la formación analizada (o una formación del grupo analizado) no es
+# hablar de OTRA unidad («la Formación Chimú (Grupo Goyllarisquizga) consiste en…»)
+GRUPOS = {"goyllarisquizga": {"chimu", "santa", "carhuaz", "farrat", "oyon"},
+          "pucara": {"chambara", "aramachay", "condorsinga"},
+          "yura": {"puente", "cachios", "labra", "gramadal", "hualhuani"},
+          "machay": {"chulec", "pariatambo"}}
+
+
+def _misma(unidad: str) -> set[str]:
+    """Nombres propios que son la MISMA unidad: sus partes («Grupo Pucará - Formación Chambará» → pucara, chambara),
+    su grupo y, si es un grupo, sus formaciones."""
+    partes = {w for w in re.findall(r"[a-z]{3,}", plano(unidad or ""))
+              if w not in ("grupo", "gpo", "formacion", "miembro", "unidad", "super")}
+    out = set(partes)
+    for g, fms in GRUPOS.items():
+        if partes & fms:          # una formación del grupo: el grupo es la misma unidad (sus otras formaciones, no)
+            out.add(g)
+        elif g in partes:         # el grupo entero: sus formaciones son parte de él
+            out |= fms
+    return out
+
+
+def _otras(tp: str, texto: str, ini: int, misma: set[str]):
+    """Menciones de OTRA unidad desde «ini»: prefijo + nombre propio con mayúscula en el texto original («Formación
+    Condorsinga», «GRUPO PUCARÁ»); no «esta formación representa», «formación de la…» ni el grupo de la misma unidad."""
+    return (o for o in _RE_OTRA.finditer(tp, ini)
+            if o.group(1) not in misma and o.group(1) not in _NO_UNIDAD and texto[o.start(1):o.start(1) + 1].isupper())
+
+
+def extracto_estrat(texto: str, unidad: str, tipo: str, n: int = 280) -> str | None:
+    """Parte de la oración con el dato (espesor, contacto o edad) de «unidad»; None si la oración trata de OTRA unidad o
+    si es de espesor y no trae la cifra."""
+    rx = {"espesor": _RE_ESPESOR, "contacto": _RE_CONTACTO, "edad": _RE_EDAD}[tipo]
+    texto = re.sub(r"\s+", " ", texto or "").strip()
+    tp = _plano_pos(texto)
+    clave = nombre_clave(unidad) or ""
+    m = re.search(r"(?<![a-zñ])" + re.escape(clave) + r"(?![a-zñ])", tp) if clave else None
+    if m and RE_OBJETO.search(tp[max(0, m.start() - 90):m.start()]):
+        return None
+    if _FICHA.search(tp):
+        return None
+    h = rx.search(tp, m.end() if m else 0) or (rx.search(tp) if tipo != "espesor" else None)
+    if h is None and tipo == "espesor":
+        return None
+    if h is not None and tipo != "contacto" and clave:
+        # el texto pasa a OTRA unidad después del dato: se corta ahí (un contacto, en cambio, siempre nombra a la otra)
+        o = next(_otras(tp, texto, h.end() + 12, _misma(unidad) | {clave.split()[0]}), None)
+        if o:
+            texto = _COLA.sub("", texto[:o.start()]) + "."
+            tp = tp[:len(texto)]
+    if len(texto) <= n:
+        return texto
+    if h is None:
+        a, z = 0, n
+    else:
+        a = max(0, min(m.start() if m else h.start(), h.start()) - 70)
+        if h.end() + 70 - a > n:                 # el nombre y el dato lejos: manda el dato
+            a = max(0, h.start() - (n - (h.end() - h.start())) // 2)
+        z = min(len(texto), max(h.end() + 70, a + n))
+        a = max(0, min(a, z - n))
+    t = texto[a:z]
+    if a > 0:
+        t = "… " + (t.split(" ", 1)[1] if " " in t else t)
+    if z < len(texto):
+        t = t.rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    return t
+
+
+def cita_de_la_unidad(texto: str, unidad: str, minimo: int = 80) -> bool:
+    """¿La cita describe la unidad? No, si la nombra como término de comparación o de contacto de otra («similares a los
+    de la formación Huaylas», «sobre la Formación X») o si casi todo su texto es de OTRA unidad («Chambará y calizas
+    liásicas de Formación Condorsinga. En estudios recientes…») o si es una ficha de fósiles: se exigen «minimo»
+    caracteres propios, antes de la mención (si ahí no se nombra otra unidad) y después de ella hasta que se nombra
+    otra (27/12/2026)."""
+    clave = nombre_clave(unidad) or ""
+    if not clave:
+        return True
+    texto = re.sub(r"\s+", " ", texto or "")
+    tp = _plano_pos(texto)
+    if _FICHA.search(tp):                 # ficha paleontológica: no describe la roca
+        return False
+    m = re.search(r"(?<![a-zñ])" + re.escape(clave) + r"(?![a-zñ])", tp)
+    if not m:
+        return True
+    if RE_OBJETO.search(tp[max(0, m.start() - 90):m.start()]):
+        return False
+    misma = _misma(unidad) | {clave.split()[0]}
+    antes = tp[:m.start()]
+    otra_antes = any(True for _ in _otras(antes, texto, 0, misma))
+    otra = next(_otras(tp, texto, m.end(), misma), None)
+    propio = (0 if otra_antes else len(antes.strip(" .…"))) + ((otra.start() if otra else len(tp)) - m.end())
+    return propio >= minimo
 
 
 def evidencia(c: sqlite3.Connection, clave: str, boletines: list[str], calificar=None, quimica_fn=None,
@@ -523,8 +640,11 @@ def _muestras_materia(codigo: str, materia: str) -> list[dict]:
 
 
 def columnas(codigo: str, unidades: list[str] | None = None, maximo: int = 3) -> list[dict]:
-    """Figuras de columnas estratigráficas de los boletines que cubren la cuadrícula; primero las que nombran más
-    unidades de la cuadrícula («unidades» = nombres de la carta)."""
+    """Figuras de columnas estratigráficas de los boletines que cubren la cuadrícula; primero las de documentos LOCALES
+    (Serie A de pocas hojas, estudios locales) y, entre ellas, las que nombran más unidades de la cuadrícula
+    («unidades» = nombres de la carta). Las de boletines regionales llevan «regional»: ubican la unidad en la
+    secuencia de la región, no son una sección medida en el lugar (27/12/2026)."""
+    import localidad
     import ranking
     from shapely.geometry import Point
     cols = _leer(COLUMNAS, "columnas") or []
@@ -540,8 +660,9 @@ def columnas(codigo: str, unidades: list[str] | None = None, maximo: int = 3) ->
     for col in cols:
         if col["codigo"] in cubren:
             comunes = sorted(claves & set(col["unidades"]))
-            out.append({**col, "comunes": comunes})
-    out.sort(key=lambda x: (-len(x["comunes"]), -len(x["unidades"])))
+            regional = localidad.es_amplio(col["codigo"], _cache2["cob_todas"].get(col["codigo"]) or [])
+            out.append({**col, "comunes": comunes, "regional": regional})
+    out.sort(key=lambda x: (x["regional"], -len(x["comunes"]), -len(x["unidades"])))
     if claves:
         # COHERENCIA (27/12/2026, pedido del usuario: «me pones una columna estratigráfica que no es»): con unidades
         # dadas, solo las columnas que incluyen alguna de ellas; antes salía la «generalizada» de otra región.

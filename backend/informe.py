@@ -131,6 +131,140 @@ def _mat_txt(p: dict) -> str:
     return NOMBRE_MAT.get(m) or _minus(p.get("materia") or m)
 
 
+# FILTROS DE LA PRIORIDAD SEGÚN LA MATERIA PRIMA (27/12/2026, pedido del usuario: «que tenga lógica CADA materia prima de
+# acuerdo a su ubicación y su geología local»): la dolomita y la caliza NO se filtran por arcilla (el carbonato también
+# absorbe cerca de 2,3 µm, en el borde de B12, y el cociente B11/B12 sube con la propia roca). El texto dice los filtros
+# que de verdad se usaron: la app los manda en `extra.filtros` («NDVI < P57 · ferruginosa < P30»).
+CARBONATOS = {"dolomita", "caliza"}
+_FILTROS = (("ndvi", "NDVI", "NDVI bajo", "la vegetación"), ("ferruginosa", "anomalía ferruginosa", "anomalía ferruginosa baja",
+                                                             "el hierro"),
+            ("arcilla", "arcilla", "arcilla baja", "la arcilla"))
+
+
+def _y(xs, conj: str = "y") -> str:
+    """[«a», «b», «c»] → «a, b y c»."""
+    xs = [x for x in xs if x]
+    return f" {conj} ".join([", ".join(xs[:-1]), xs[-1]]) if len(xs) > 1 else (xs[0] if xs else "")
+
+
+def _partes_filtro(p: dict) -> list[tuple[tuple, str]]:
+    """Filtros que la app dice haber usado (`extra.filtros` = «NDVI < P57 · ferruginosa < P30 · arcilla < P30»), con su
+    texto. Un corte en P100 no filtra nada: la app del celular anterior al 27/12/2026 mandaba «arcilla < P100» con la
+    dolomita y la caliza (sin filtro de arcilla) y el informe decía que se había filtrado."""
+    out = []
+    for parte in re.split(r"\s*·\s*", str((p.get("extra") or {}).get("filtros") or "")):
+        pl = parte.strip().lower()
+        for x in _FILTROS:
+            m = re.match(x[0] + r"\s*<\s*(?:p\s*)?(\d+)?", pl)
+            if m:
+                if not (m.group(1) and int(m.group(1)) >= 100):
+                    out.append((x, parte.strip()))
+                break
+    return out
+
+
+def _activos(p: dict) -> list[tuple]:
+    """Filtros satelitales de la Prioridad libre de este informe: los del texto de la app (`extra.filtros`) o, si no
+    vino, los de la materia prima (los carbonatos, sin arcilla)."""
+    if str((p.get("extra") or {}).get("filtros") or "").strip():
+        return [x for x, _ in _partes_filtro(p)]
+    return [x for x in _FILTROS if not (x[0] == "arcilla" and _material(p) in CARBONATOS)]
+
+
+def _filtros(p: dict) -> str:
+    """Filtros con sus cortes («NDVI < P57 · ferruginosa < P30») o, sin ese dato, en palabras."""
+    if str((p.get("extra") or {}).get("filtros") or "").strip():
+        return " · ".join(t for _, t in _partes_filtro(p)) or "ningún filtro satelital (cortes en P100)"
+    return _y([x[2] for x in _activos(p)])
+
+
+def _sin_arcilla(p: dict) -> bool:
+    return not any(x[0] == "arcilla" for x in _activos(p))
+
+
+def _nota_arcilla(p: dict) -> str:
+    """Por qué la arcilla no filtra en este informe (vacío si filtra)."""
+    if not _sin_arcilla(p):
+        return ""
+    if _material(p) in CARBONATOS:
+        return (f"En la {_mat_txt(p)} la arcilla no se usa como filtro: el carbonato también absorbe cerca de 2,3 µm (borde de la "
+                "banda B12) y el cociente B11/B12 sube con la propia roca.")
+    return "En este análisis la arcilla no se usó como filtro (corte en P100)."
+
+
+def _lito_extra(d: dict) -> list[str]:
+    """Litología y roca principal de la carta cuando la descripción no las dice (p. ej. descripción «Cuarzo.» con
+    litología «Aplita»): sin ellas, la lectura de la roca parecía no tener relación con el texto citado."""
+    import evidencia_bib as ev
+    t = ev.plano(d.get("texto") or "")
+    li = str(d.get("litologia") or "").strip()
+    ro = str(d.get("roca") or "").strip()
+    out = []
+    if li and ev.plano(li).strip(" .") not in t:
+        out.append(f"Litología (carta)|: {li.rstrip('. ')}.")
+    if ro and ev.plano(ro).strip(" .") not in t and ev.plano(ro).strip(" .") not in ev.plano(li):
+        out.append(f"Roca principal (carta)|: {ro.rstrip('. ')}.")
+    return out
+
+
+# MATERIAS PRIMAS CREADAS POR EL USUARIO (27/12/2026): la app no tiene para ellas lectura de aptitud, ranking nacional,
+# base de química ni criterios para calificar los boletines; el informe lo dice y lee la carta con SUS palabras.
+_ABSORBE_B12 = re.compile(r"(yeso|anhidrita|alunita|jarosita|caliza|dolom|m[aá]rmol|travertino|calcita|calc[aá]re|carbonat|"
+                          r"magnesita|caol[ií]n|arcilla|bentonita|illita|esmectita|montmorillonita|sericita|moscovita|"
+                          r"\bmicas?\b|talco|pirofilita|clorita|serpentin|brucita)", re.I)
+
+
+def _propia(p: dict) -> bool:
+    """Materia prima creada por el usuario (no es una de las de la planta)."""
+    return _material(p) not in NOMBRE_MAT
+
+
+def _palabras(mat: str) -> dict[str, list[str]]:
+    """Palabras de cada clase de una materia prima del usuario ({"A": […], "B": […], "C": […]})."""
+    import materiales as M
+    out: dict[str, list[str]] = {"A": [], "B": [], "C": []}
+    for cl, lab, _rx in (M.MATERIALES.get(mat) or {}).get("litologia") or []:
+        if str(lab).startswith("Formación de interés"):
+            continue
+        cl_ = "B" if "(clase B)" in lab else cl
+        w = re.sub(r"\s*\((clase b|verificar)\)$", "", str(lab), flags=re.I).strip().lower()
+        if w and cl_ in out and w not in out[cl_]:
+            out[cl_].append(w)
+    return out
+
+
+def _palabras_txt(mat: str) -> str:
+    """«A: yeso, anhidrita; C: evaporita»."""
+    return "; ".join(f"{k}: {', '.join(v)}" for k, v in _palabras(mat).items() if v)
+
+
+def _roca_b12(p: dict) -> str:
+    """La roca buscada, si ella misma absorbe en B12 (2,2–2,3 µm): carbonatos, sulfatos, arcillas, micas, talco…"""
+    mat = _material(p)
+    if mat in CARBONATOS:
+        return _mat_txt(p)
+    if not _propia(p):
+        return ""
+    pal = _palabras(mat)
+    return next((w for w in [_mat_txt(p)] + pal["A"] + pal["B"] if _ABSORBE_B12.search(w)), "")
+
+
+def _aviso_b12(p: dict) -> str:
+    """Si la arcilla SÍ filtra y la roca buscada también absorbe en B12, el filtro puede descartar la propia roca."""
+    r = _roca_b12(p)
+    if not r or _sin_arcilla(p):
+        return ""
+    return (f"Advertencia: la roca buscada ({r}) también absorbe en B12 (2,2–2,3 µm), así que el filtro de arcilla puede "
+            "descartarla; si la Prioridad sale vacía donde aflora, subir el corte de arcilla a P100.")
+
+
+def _metodo_propio(p: dict) -> str:
+    pt = _palabras_txt(_material(p))
+    return (f"Esta materia prima ({_mat_txt(p)}) la definió el usuario con sus propias palabras" + (f" ({pt})" if pt else "")
+            + ": la clase sale de ellas; la app no tiene para ella una lectura de aptitud, un ranking nacional ni una base de "
+              "química.")
+
+
 def _doc(k: str) -> str:
     """«52-B» → «Bol. 52-B»; los estudios locales («15-L»: tesis y artículos) → «Doc. 15-L»."""
     return f"Doc. {k}" if str(k).endswith("-L") else f"Bol. {k}"
@@ -369,14 +503,15 @@ def resumen(p: dict) -> bytes:
                     f"{_ha_txt(hc['B'])} de clase B y {_ha_txt(hc['C'])} de clase C (por verificar); las de mayor extensión son {top}.")
     par2 = []
     if pl:
-        f_ = ex.get("filtros") or "NDVI, anomalía ferruginosa y arcilla bajos"
+        f_ = _filtros(p)
         txt = (f"Al retener solo los píxeles de las unidades elegidas que cumplen a la vez {f_} (percentiles dentro de cada "
                f"unidad) y descontar las áreas protegidas, la Prioridad libre suma {_ha_txt(pl.get('libre'))} libres y "
                f"{_ha_txt(pl.get('negociable'))} dentro de concesiones tituladas o en trámite")
         mejor = pl.get("mejor")
         par2.append(txt + (f"; la unidad con más superficie libre es {_corto(mejor['unidad'])} ({_ha_txt(mejor['ha'])})." if mejor else "."))
     if pn:
-        par2.append(f"Sin descontar hierro ni arcilla (geología + NDVI) la superficie libre llega a {_ha_txt(pn.get('libre'))}.")
+        otros_ = [x[3] for x in _activos(p) if x[0] != "ndvi"] or ["el hierro"]
+        par2.append(f"Sin descontar {_y(otros_, 'ni')} (geología + NDVI) la superficie libre llega a {_ha_txt(pn.get('libre'))}.")
     if restr:
         tot = sum(float(r.get("pct") or 0) for r in restr)
         par2.append(f"Las áreas protegidas o restringidas ocupan el {_num(tot)} % del área: "
@@ -401,7 +536,7 @@ def resumen(p: dict) -> bytes:
                 f"análisis químico ({QUIMICA.get(_material(p), 'óxidos mayores')}) y la verificación "
                 "del catastro en INGEMMET.")
     lug = laminas.lugar(*_centro(c))
-    claves = [materia, "vidrio flotado", "prospección", "Sentinel-2", "teledetección", "catastro minero",
+    claves = [materia, "vidrio flotado" if _material(p) in NOMBRE_MAT else "", "prospección", "Sentinel-2", "teledetección", "catastro minero",
               lug["departamento"] if lug["departamento"] != "—" else "", "INGEMMET"]
     cifras = [["Área evaluada", _ha_txt(ha_area)],
               ["Zonas de interés A · B · C", f"{_num(hc['A'], 0)} · {_num(hc['B'], 0)} · {_num(hc['C'], 0)} ha"]]
@@ -513,7 +648,7 @@ def metodos(p: dict) -> bytes:
                 ["Carta Nacional", "IGN (servicio de INGEMMET)", "1:100 000", "2011"],
                 ["Vías y rutas", "OpenStreetMap · Valhalla", "vectorial", hoy],
                 ["Bibliografía", "Boletines de INGEMMET, tesis y artículos", "texto y OCR", "biblioteca local"]]
-    if _material(p) != SILICE:
+    if _material(p) != SILICE and not _propia(p):
         fuentes.append(["Química de muestras", "INGEMMET (estudios de rocas y minerales industriales) y tablas de boletines",
                         "puntual", "a ≤ 10 km"])
     secc = [{"titulo": "Fuentes de información",
@@ -524,22 +659,23 @@ def metodos(p: dict) -> bytes:
                           + ("Las rocas ígneas o volcánicas bajan la clase. " if _material(p) == SILICE else
                              "Las rocas que la descartan (volcánicas o máficas, según la materia prima) bajan la clase. ")
                           + "Donde no hay hoja 1:50 000 se usa la 1:100 000, recortada al hueco y sin superponerse. "
-                          + LECTURA_METODO.get(_material(p), f"Para esta materia prima ({_mat_txt(p)}) la aptitud de cada "
-                                               "unidad se estima con su descripción y la química de las muestras cercanas.")]}]
+                          + (LECTURA_METODO.get(_material(p)) or _metodo_propio(p))]}]
     if not sin_sat:
         secc.append({"titulo": "Procesamiento de la imagen Sentinel-2",
-                     "parrafos": [f"Se eligió automáticamente la toma del {im.get('fecha')} ({im.get('nubes', '—')} % de nubes en el área), "
+                     "parrafos": [f"Se eligió automáticamente la toma del {im.get('fecha')} ({_pct(im.get('nubes'))} % de nubes en el área), "
                                   "priorizando la época seca (junio–octubre), sin nubes y con la menor vegetación. Los índices se calculan "
                                   "con reflectancias L2A y se expresan como percentil (0–100) dentro de cada unidad elegida: son relativos "
                                   "y miden limpieza superficial, no composición química."],
                      "vinetas": ["NDVI|: (B8 − B4) / (B8 + B4): vegetación (Rouse et al., 1974).",
                                  "BSI|: ((B11 + B4) − (B8 + B2)) / ((B11 + B4) + (B8 + B2)): suelo y roca desnuda (Rikimaru et al., 2002).",
                                  "Anomalía ferruginosa|: rango(B4/B2 + B4/B3) + rango(B11/B8A): óxidos férricos y minerales ferrosos (van der Meer et al., 2014).",
-                                 "Arcillas|: B11/B12: absorción a 2,2 µm de arcillas, micas y sulfatos."]})
+                                 "Arcillas|: B11/B12: absorción a 2,2 µm de arcillas, micas y sulfatos."
+                                 + (f" {_nota_arcilla(p)}" if _nota_arcilla(p) else "")
+                                 + (f" {_aviso_b12(p)}" if _aviso_b12(p) else "")]})
     if em:
         secc.append({"titulo": "Minerales superficiales con EMIT (NASA)",
                      "parrafos": [f"Se usó el producto EMIT L2B «Estimated Mineral Identification» de la toma del {em.get('fecha') or '—'} "
-                                  f"({em.get('nubes', '—')} % de nubes en la escena): espectrómetro de 285 bandas (0,38–2,5 µm) en la "
+                                  f"({_pct(em.get('nubes'))} % de nubes en la escena): espectrómetro de 285 bandas (0,38–2,5 µm) en la "
                                   "Estación Espacial Internacional que identifica, por píxel de 60 m, el mineral dominante en superficie "
                                   "comparando su espectro con una biblioteca de 312 referencias (Tetracorder; Clark et al., 2003). Da dos "
                                   "resultados independientes: grupo 1 (≈ 1 µm: óxidos de hierro y Fe²⁺) y grupo 2 (≈ 2 µm: carbonatos, "
@@ -558,7 +694,7 @@ def metodos(p: dict) -> bytes:
                               "cartografía base) para obtener lo utilizable para cantera."]})
     secc.append({"titulo": "Prioridad libre", "recuadro": True,
                  "parrafos": ["Prioridad libre = unidades geológicas elegidas ∩ "
-                              + (f"{ex.get('filtros')} (percentiles dentro de cada unidad, filtro modal 3 × 3)" if not sin_sat
+                              + (f"{_filtros(p)} (percentiles dentro de cada unidad, filtro modal 3 × 3)" if not sin_sat
                                  else "áreas libres (sin Sentinel-2: no descuenta hierro ni arcillas)")
                               + " − áreas prohibidas. El resultado se clasifica por color: libre y utilizable, en concesión titulada o en "
                                 "trámite (negociable), libre pero no apto (chacra, poblado, vía, río), sobre derecho extinguido y "
@@ -588,12 +724,10 @@ def _docs_citados(p: dict) -> list[str]:
     nombres = _nombres_unidades(p)
     usados: set[str] = set()
     if mat == SILICE:
-        import supermaduras as sm
-        try:
-            d = sm.datos() or {}
-            U = {u["id"]: u for u in d.get("unidades", [])}
-            for x in (sm.en_celda(cod) or {}).get("unidades", []):
-                usados.update(ci["bol"] for ci in U.get(x["id"], {}).get("citas", [])[:3])
+        try:                     # solo las citas de ESTE lugar y la química cercana de las unidades analizadas
+            for x in _silice_local(p)["unidades"]:
+                usados.update(ci["bol"] for ci in x["citas"][:3])
+                usados.update(_bol_de(q.get("fuente")) for q in x["quimica"][:12])
         except Exception:  # noqa: BLE001
             pass
         try:
@@ -602,7 +736,7 @@ def _docs_citados(p: dict) -> list[str]:
             if sel:              # solo las unidades analizadas, como en la página de antecedentes
                 evid = {u: e for u, e in ((u, evidencia_bib.para_unidad(cod, u)) for u in sel) if e}
             for _, e in sorted(evid.items(), key=lambda kv: (_orden_cita(kv[1]), -kv[1]["n_paginas"]))[:5]:
-                usados.update(e.get("boletines", []))
+                usados |= _docs_ev(e)
         except Exception:  # noqa: BLE001
             pass
     else:
@@ -633,7 +767,7 @@ def _ref_doc(cod: str) -> str:
               "D": "Serie D: Estudios Regionales"}.get(serie, "")
     if cod in B:
         x = B[cod]
-        return (f"{x.get('autores') or 'INGEMMET'} ({x.get('anio') or 's. f.'}). {x.get('titulo', '').rstrip('.')}. "
+        return (f"{x.get('autores') or 'INGEMMET'} ({x.get('anio') or _anio_doc(cod) or 's. f.'}). {x.get('titulo', '').rstrip('.')}. "
                 f"INGEMMET, Boletín {cod}" + (f", {nserie}" if nserie else "") + ".")
     titulo, anio = "", None
     try:
@@ -964,7 +1098,31 @@ def coordenadas(p: dict) -> bytes:
 _NIV = {"alta": "apta", "media": "de aptitud media", "baja": "de aptitud baja", "no": "no apta"}
 
 
-def _texto_biblioteca(e: dict, n_cita: int = 260, material: str = SILICE) -> str:
+def _cita_valida(e: dict | None, unidad: str = "") -> dict | None:
+    """La mejor cita de la evidencia, solo si DESCRIBE la unidad como apta o de aptitud media para la materia prima
+    (27/12/2026, pedido del usuario: coherencia). Antes salían como «mejor párrafo» fichas de fósiles, frases de fallas,
+    líneas de tablas o párrafos de OTRA unidad que solo la nombraban («similares a los de la formación Huaylas»)."""
+    import evidencia_bib as ev
+    ci = (e or {}).get("cita")
+    if ci and ci.get("nivel") in ("alta", "media") and ev.cita_de_la_unidad(ci.get("texto") or "", unidad):
+        return ci
+    return None
+
+
+def _hay_parrafos(e: dict | None) -> bool:
+    return any((e or {}).get("niveles", {}).get(k) for k in ("alta", "media", "baja", "no"))
+
+
+def _lugar_txt(s: str) -> str:
+    """«san juan de dios» → «San Juan de Dios»; deja igual lo que ya trae mayúsculas («UTM 766595 E …»)."""
+    s = str(s or "").strip()
+    if not s.islower():
+        return s
+    return " ".join(w if w in ("de", "del", "la", "las", "los", "el", "y") and i else w.capitalize()
+                    for i, w in enumerate(s.split()))
+
+
+def _texto_biblioteca(e: dict, n_cita: int = 260, material: str = SILICE, unidad: str = "") -> str:
     """«Biblioteca» de una unidad: páginas que la nombran, mejor cita para la materia prima y química citada
     (evidencia_bib). La sílice conserva su redacción («para vidrio», SiO₂ y Fe₂O₃)."""
     niv = e.get("niveles") or {}
@@ -978,12 +1136,20 @@ def _texto_biblioteca(e: dict, n_cita: int = 260, material: str = SILICE) -> str
     cuenta = ", ".join(f"{niv[k]} {k}" for k in ("alta", "media", "baja", "no") if niv.get(k))
     if cuenta:
         partes[0] += f" (párrafos {para}: {cuenta})"
-    ci = e.get("cita")
+    ci = _cita_valida(e, unidad)
     if ci:
-        t = ci["texto"].strip()
+        t = re.sub(r"\s+", " ", ci["texto"]).strip()
         t = t if len(t) <= n_cita else t[:n_cita].rsplit(" ", 1)[0].rstrip(",;:.") + "…"
-        partes.append(f"Mejor párrafo ({_NIV[ci['nivel']]} {para}): «{t}» ({'Bol. ' + ci['codigo'] if silice else _doc(ci['codigo'])}, "
+        if t and t[-1] not in ".!?…»)":
+            t += "…"                     # la cita se corta donde el boletín pasa a otra unidad
+        lugar = f"; lugar: {_lugar_txt(ci['lugar'])}" if ci.get("lugar") else ""
+        partes.append(f"Mejor párrafo ({_NIV[ci['nivel']]} {para}{lugar}): «{t}» ({'Bol. ' + ci['codigo'] if silice else _doc(ci['codigo'])}, "
                       f"p. {ci['pagina']}{', leído de imagen' if ci.get('ocr') else ''})")
+    elif niv.get("alta") or niv.get("media"):
+        partes.append(f"Ningún párrafo la describe por sí sola como apta o de aptitud media {para}: los mejor calificados "
+                      "hablan también de otras unidades; revisar en el PDF")
+    elif _hay_parrafos(e):
+        partes.append(f"Ningún párrafo la describe como apta o de aptitud media {para}")
     q = e.get("quimica") or []
     if q and silice:
         partes.append("Química citada: " + "; ".join(
@@ -1027,11 +1193,13 @@ def _nombres_unidades(p: dict) -> list[str]:
 
 
 def _docs_ev(e: dict | None) -> set[str]:
-    """Documentos que la evidencia de una unidad cita de verdad (páginas que la nombran, citas y química)."""
+    """Documentos que la evidencia de una unidad cita de verdad: los que la NOMBRAN (páginas), el de la mejor cita y los de
+    la química citada. No `boletines` (todos los que cubren el área: en 15f2-NO la sílice listaba tesis de calizas,
+    mármol y tierras raras) ni las citas que el texto del informe no muestra (antecedentes, otras citas)."""
     if not e:
         return set()
     out = {x["codigo"] for x in e.get("paginas") or [] if x.get("codigo")}
-    for x in [e.get("cita")] + list(e.get("antecedentes") or []) + list(e.get("otras_citas") or []) + list(e.get("quimica") or []):
+    for x in [e.get("cita")] + list(e.get("quimica") or []):
         if x and x.get("codigo"):
             out.add(x["codigo"])
     return out
@@ -1073,7 +1241,7 @@ def _lista_docs(usados: set[str]) -> list[str]:
     out = []
     for k in sorted(x for x in usados if x and re.match(r"^\d+-[A-Z]$", str(x))):
         if k in B:
-            out.append(f"Bol. {k}|: {B[k].get('autores', '')} ({B[k].get('anio') or 's. f.'}). {B[k].get('titulo', '')}.")
+            out.append(f"Bol. {k}|: {B[k].get('autores', '')} ({B[k].get('anio') or _anio_doc(k) or 's. f.'}). {B[k].get('titulo', '')}.")
         else:
             out.append(f"{_doc(k)}|: {_ref_doc(k)}")
     return out
@@ -1122,6 +1290,11 @@ def _antecedentes_materia(p: dict) -> bytes:
             if nombres and not any(L.misma_unidad(m["unidad"], n) for n in nombres):
                 par.append(f"Esa unidad no está entre las analizadas en este informe ({', '.join(_corto(n) for n in nombres[:6])}).")
         secc.append({"titulo": f"Posición en el ranking de {mtxt}", "parrafos": par})
+    elif _propia(p):
+        secc.append({"titulo": f"Ranking de {mtxt}",
+                     "parrafos": [f"No hay ranking nacional de {mtxt}: la app lo calcula solo para las materias primas de la planta "
+                                  "(arena silícea, dolomita, caliza y feldespatos). La clase de cada unidad sale de las palabras "
+                                  f"definidas por el usuario ({_palabras_txt(mat) or 'sin palabras'})."]})
     else:
         secc.append({"titulo": f"Ranking de {mtxt}",
                      "parrafos": [f"{donde[0].upper() + donde[1:]} no figura en el ranking nacional de {mtxt}: la carta geológica no "
@@ -1139,6 +1312,10 @@ def _antecedentes_materia(p: dict) -> bytes:
                                   "industriales de INGEMMET y tablas de los boletines). Si un sitio se analizó en estudios de años "
                                   "distintos, vale el más reciente." + nota_otras],
                      "tabla": {**_quimica_tabla(qs, mat), "nota": GRADOS.get(mat, "")}})
+    elif _propia(p):
+        secc.append({"titulo": "Química",
+                     "parrafos": [f"La app no tiene análisis químicos de {mtxt}: la química cargada es de arena silícea, dolomita, "
+                                  "caliza y feldespatos. Confirmar con muestreo y laboratorio."]})
     else:
         secc.append({"titulo": "Química",
                      "parrafos": [f"No hay análisis químicos de {mtxt} de las unidades analizadas a ≤ 10 km." + nota_otras]})
@@ -1149,20 +1326,25 @@ def _antecedentes_materia(p: dict) -> bytes:
                                  f"{q.get('superada_por', '—')}." for q in sup[:6]]})
     disp = ev.b.DB.exists()
     vin = []
-    for n in nombres[:5]:
+    for n in ([] if _propia(p) else nombres[:5]):
         e = ev.para_unidad_materia(cod, n, mat)
         if e:
             usados |= _docs_ev(e)
-            vin.append(f"{_corto(n)}|: {_texto_biblioteca(e, 220, mat)}")
+            vin.append(f"{_corto(n)}|: {_texto_biblioteca(e, 220, mat, n)}")
         else:
             vin.append(f"{_corto(n)}|: " + ("ningún documento de la biblioteca que cubra el área la nombra." if disp else
                                             "sin lectura de los boletines en el servidor (la biblioteca completa está en la laptop)."))
     secc.append({"titulo": "Lo que dicen los boletines de la biblioteca",
-                 "parrafos": ["Búsqueda automática de cada unidad en los boletines de INGEMMET, tesis y artículos que cubren el área "
-                              f"(texto y páginas escaneadas leídas con OCR), calificando cada párrafo para {mtxt}. En los documentos "
-                              "regionales solo cuentan los párrafos que nombran una localidad a ≤ 15 km. Es lectura de texto: "
-                              "confirmar cada cita en el PDF."],
-                 "vinetas": vin or ["No se indicaron unidades para buscar."]})
+                 "parrafos": [] if _propia(p) else [
+                     "Búsqueda automática de cada unidad en los boletines de INGEMMET, tesis y artículos que cubren el área "
+                     f"(texto y páginas escaneadas leídas con OCR), calificando cada párrafo para {mtxt}. En los documentos "
+                     "regionales solo cuentan los párrafos que nombran una localidad a ≤ 15 km. Es lectura de texto: "
+                     "confirmar cada cita en el PDF."],
+                 "vinetas": vin or ([f"La app no tiene criterios para calificar los párrafos de los boletines para {mtxt}: buscar "
+                                     f"en la Biblioteca (pestaña Buscar) sus palabras ({_palabras_txt(mat) or mtxt})"
+                                     + (f" y {'la unidad' if len(nombres) == 1 else 'las unidades'} {_y([_corto(n) for n in nombres[:5]])}"
+                                        if nombres else "") + ", y revisar cada página en el PDF."]
+                                     if _propia(p) else ["No se indicaron unidades para buscar."])})
     docs = _lista_docs(usados)
     if docs:
         secc.append({"titulo": "Documentos citados", "vinetas": docs})
@@ -1171,62 +1353,224 @@ def _antecedentes_materia(p: dict) -> bytes:
                                  "secciones": secc})
 
 
+# SÍLICE DE ESTE LUGAR Y DE ESTAS UNIDADES (27/12/2026, pedido del usuario: «que tenga lógica cada materia prima de
+# acuerdo a su ubicación y su geología local»). Del informe de unidades supermaduras (datos/supermaduras.json) se toman
+# solo las unidades ANALIZADAS; de sus citas, solo las de documentos que cubren el área (las de un documento regional,
+# solo si nombran una localidad a ≤ 15 km o escriben coordenadas cercanas: localidad.py); la química de canteras de la
+# MISMA unidad a ≤ 30 km (como el ranking, ranking.KM_QUIMICA) y fotos de esas unidades tomadas a ≤ 30 km o en la
+# misma hoja 1:100 000. Antes, para una cuadrícula de Cajamarca salían citas de la Fm. Chimú de Huacho (Bol. 26-A) y la
+# química de nueve hojas.
+_KM_Q = 30
+_ORDEN_GV = {"buena": 0, "regular": 1, "baja": 2}
+_COB: dict | None = None
+
+
+def _cob() -> dict:
+    """Polígonos que cubre cada documento (evidencia_bib.coberturas), una vez por proceso."""
+    global _COB
+    if _COB is None:
+        try:
+            import evidencia_bib
+            _COB = evidencia_bib.coberturas()
+        except Exception:  # noqa: BLE001
+            _COB = {}
+    return _COB
+
+
+def _km_entre(la1: float, lo1: float, la2: float, lo2: float) -> float:
+    import math
+    a1, b1, a2, b2 = map(math.radians, (la1, lo1, la2, lo2))
+    h = math.sin((a2 - a1) / 2) ** 2 + math.cos(a1) * math.cos(a2) * math.sin((b2 - b1) / 2) ** 2
+    return 2 * 6371 * math.asin(math.sqrt(h))
+
+
+def _bol_de(fuente) -> str:
+    """«Bol. 33-B · INGEMMET (s. f.), tabla 240» → «33-B»."""
+    m = re.search(r"\b(\d+-[A-Z])\b", str(fuente or ""))
+    return m.group(1) if m else ""
+
+
+def _anio_doc(cod: str):
+    """Año de un documento de la biblioteca (biblioteca.anio) o None."""
+    try:
+        import sqlite3
+
+        import biblioteca
+        if not biblioteca.DB.exists():
+            return None
+        con = sqlite3.connect(biblioteca.DB)
+        try:
+            return biblioteca.anio(con, cod)
+        finally:
+            con.close()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _cubre(bol, la: float, lo: float) -> bool:
+    """¿El polígono del documento cubre el punto?"""
+    from shapely.geometry import Point
+    return any(pg.contains(Point(lo, la)) for pg in _cob().get(str(bol or "")) or [])
+
+
+def _otras_zonas(x: dict) -> str:
+    """« Las citas del informe de supermaduras son de otros lugares (Bol. 17-A y 26-A: otras regiones; Bol. 33-B: otra
+    localidad de la región)…» o vacío. Son las citas CURADAS de ese informe: un párrafo local del mismo boletín puede
+    salir abajo, en «Lo que dicen los boletines de la biblioteca»."""
+    partes = []
+    if x.get("otras"):
+        partes.append(_y([f"Bol. {k}" for k in x["otras"][:4]]) + ": otras regiones")
+    if x.get("region"):
+        partes.append(_y([f"Bol. {k}" for k in x["region"][:3]]) + ": otra localidad de la región")
+    if not partes:
+        return ""
+    return (" Las citas del informe de unidades supermaduras son de otros lugares (" + "; ".join(partes)
+            + "); aquí valen la carta y los párrafos locales de los boletines (abajo).")
+
+
+def _cita_local(ci: dict, la: float, lo: float) -> bool:
+    """¿La cita del informe de supermaduras habla de ESTE lugar? Su documento cubre el área y, si es regional o
+    amplio, la cita nombra una localidad a ≤ 15 km (o coordenadas UTM cercanas)."""
+    import localidad
+    from shapely.geometry import Point
+    bol = str(ci.get("bol") or "")
+    polys = _cob().get(bol) or []
+    if not any(pg.contains(Point(lo, la)) for pg in polys):
+        return False
+    if not localidad.es_amplio(bol, polys):
+        return True
+    try:
+        import evidencia_bib as ev
+        tp = ev.plano(ci.get("texto") or "")
+        return bool(localidad.filtro(la, lo)(tp, len(tp) // 2))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _mismo_sm(a, b_) -> bool:
+    """Misma unidad supermadura (el Grupo Goyllarisquizga sin dividir vale por sus formaciones y al revés)."""
+    import ranking
+    return bool(a and b_) and (a == b_ or ({a, b_} <= ranking._GOYLLAR and "goyllarisquizga" in (a, b_)))
+
+
+def _sm_info(d: dict, uid: str, la: float, lo: float) -> dict:
+    """Citas locales, documentos de otras zonas y química a ≤ 30 km de una unidad supermadura."""
+    import ranking
+    u = next((x for x in d.get("unidades", []) if x["id"] == uid), {})
+    loc, otras, region = [], set(), set()
+    for ci in u.get("citas", []):
+        if _cita_local(ci, la, lo):
+            loc.append(ci)
+        elif _cubre(ci.get("bol"), la, lo):
+            region.add(ci.get("bol"))         # boletín regional que cubre el área, pero la cita es de otra localidad
+        else:
+            otras.add(ci.get("bol"))
+    quim = []
+    for q in d.get("quimica", []):
+        if not _mismo_sm(q.get("unidad_id"), uid) or q.get("lat") is None or q.get("lon") is None:
+            continue
+        km = _km_entre(la, lo, q["lat"], q["lon"])
+        if km <= _KM_Q:
+            quim.append({**q, "km": round(km, 1), "grado": ranking._grado_vidrio(float(q.get("sio2") or 0), q.get("fe2o3"))})
+    quim.sort(key=lambda q: (_ORDEN_GV.get(q["grado"], 3), q["km"]))
+    return {"u": u, "citas": loc, "otras": sorted(x for x in otras if x), "region": sorted(x for x in region if x), "quimica": quim}
+
+
+def _silice_local(p: dict) -> dict:
+    """Unidades supermaduras analizadas en la cuadrícula (con sus citas locales y su química cercana), las que están
+    pero no se analizan, y las fotos de las analizadas tomadas cerca (ver arriba)."""
+    import ranking
+    import supermaduras as sm
+    c = p["celda"]
+    cod = _cod(c)
+    la, lo = _centro(c)
+    d = sm.datos() or {}
+    try:
+        en = sm.en_celda(cod)
+    except ValueError:
+        en = {"unidades": [], "fotos": []}
+    nombres = _nombres_unidades(p)
+    ids = {k for k in (ranking.unidad_sm(n) for n in nombres) if k}
+
+    def analizada(uid) -> bool:
+        return not nombres or any(_mismo_sm(uid, k) for k in ids)
+    uds, fuera = [], []
+    for x in en.get("unidades", []):
+        if analizada(x["id"]):
+            uds.append({**x, **_sm_info(d, x["id"], la, lo)})
+        else:
+            fuera.append(x)
+    m = re.match(r"^(\d{1,2})([a-zñ])", cod)
+    hoja = f"{m.group(1)}{m.group(2)}" if m else ""
+    fotos = []
+    for f in en.get("fotos", []):
+        if not analizada(f.get("unidad")):
+            continue
+        if f.get("celda") == cod:
+            fotos.append({**f, "donde": "en la cuadrícula"})
+        elif f.get("celda"):
+            try:
+                km = _km_entre(la, lo, *ranking._centro(f["celda"]))
+            except (ValueError, IndexError, KeyError):
+                continue
+            if km <= _KM_Q:
+                fotos.append({**f, "donde": f"a ≈ {_num(km, 0)} km, cuadrícula {f['celda']}"})
+        elif f.get("precision") == "hoja_nombrada" or len(f.get("hojas100") or []) == 1:
+            fotos.append({**f, "donde": f"misma hoja 1:100 000 ({hoja})"})
+    return {"unidades": uds, "fuera": fuera, "fotos": fotos, "nombres": nombres}
+
+
 def antecedentes(p: dict) -> bytes:
     if _material(p) != SILICE:
         return _antecedentes_materia(p)
-    import supermaduras as sm
+    import evidencia_bib
     c = p["celda"]
-    d = sm.datos()
-    en = sm.en_celda(_cod(c))
-    U = {u["id"]: u for u in d["unidades"]}
-    B = d.get("boletines", {})
-    # hoja 1:100 000 de la cuadrícula y sus vecinas (fila ±1, columna ±1; alfabeto de la Carta Nacional)
-    import re as _re
-    ALF = "abcdefghijklmnñopqrstuvxyz"
-    mm = _re.match(r"(\d+)([a-zñ])", _cod(c))
-    fila, col = int(mm.group(1)), ALF.index(mm.group(2))
-    hojas = {f"{f}{ALF[k]}" for f in (fila - 1, fila, fila + 1) for k in (col - 1, col, col + 1) if 0 <= k < len(ALF)}
-    hoja = f"{fila}{ALF[col]}"
+    S = _silice_local(p)
     secc = []
     usados: set[str] = set()
-    if en["unidades"]:
+    if S["unidades"]:
         vin = []
-        for x in en["unidades"]:
-            u = U.get(x["id"], {})
-            citas = u.get("citas", [])[:3]
-            usados.update(ci["bol"] for ci in citas)
-            def recorta(t, n=170):
-                t = t.strip()
-                if len(t) <= n:
-                    return t.rstrip(".")
-                return t[:n].rsplit(" ", 1)[0].rstrip(",;:.") + "…"
-            txt = "; ".join(f"«{recorta(ci['texto'])}» ({ci['ref'].split('·')[0].strip()}, p. {ci['pag']})" for ci in citas)
-            vin.append(f"{x['nombre']}|: {_num(x['km2'])} km² en {x['afloramientos']} afloramientos (prioridad {x['prioridad']}: "
-                       f"{x['prioridad_txt'].lower()}). {txt}.")
-        secc.append({"titulo": "Unidades supermaduras en la cuadrícula",
-                     "parrafos": ["Unidades de la cuadrícula descritas en los boletines de INGEMMET como areniscas cuarzosas, "
-                                  "ortocuarcitas o arenas maduras a supermaduras:"], "vinetas": vin})
-        nombres = {U[x["id"]]["nombre"].split(" (")[0] for x in en["unidades"] if x["id"] in U}
-        hoja_de = lambda cod: (_re.match(r"(\d+[a-zñ])", str(cod)) or [None, ""])[1]  # noqa: E731
-        quim = [q for q in d.get("quimica", []) if hoja_de(q.get("celda", "")) in hojas
-                and any(n.split()[-1] in (q.get("unidad") or "") for n in nombres)]
-        quim.sort(key=lambda q: -float(str(q.get("sio2_txt", "0")).replace(",", ".") or 0))
+        for x in S["unidades"]:
+            t = (f"{x['nombre']}|: {_num(x['km2'])} km² en {x['afloramientos']} afloramientos de la cuadrícula; el informe de "
+                 f"boletines la clasifica como {str(x.get('prioridad_txt') or '').lower()} (prioridad {x.get('prioridad')}).")
+            if x["citas"]:
+                usados.update(ci["bol"] for ci in x["citas"][:3])
+                t += " " + "; ".join(f"«{_recorta(ci['texto'], 170)}» ({ci['ref'].split('·')[0].strip()}, p. {ci['pag']})"
+                                     for ci in x["citas"][:3]) + "."
+            else:
+                t += _otras_zonas(x)
+            vin.append(t)
+        secc.append({"titulo": "Unidades supermaduras analizadas en la cuadrícula",
+                     "parrafos": ["Unidades analizadas que los boletines de INGEMMET describen como areniscas cuarzosas, ortocuarcitas o "
+                                  "arenas maduras a supermaduras. Solo se citan los boletines que cubren esta zona (los regionales, si la "
+                                  "cita nombra una localidad a ≤ 15 km)."], "vinetas": vin})
+        vistos: set = set()
+        quim = []
+        for q in sorted((q for x in S["unidades"] for q in x["quimica"]), key=lambda q: (_ORDEN_GV.get(q["grado"], 3), q["km"])):
+            k_ = (q.get("nombre"), round(float(q["lat"]), 4), round(float(q["lon"]), 4))
+            if k_ not in vistos:              # el Grupo Goyllarisquizga sin dividir vale para la Fm. Chimú y la Fm. Farrat
+                vistos.add(k_)
+                quim.append(q)
         if quim:
-            usados.update(str(q.get("fuente", "")).split("·")[0].replace("Bol.", "").strip() for q in quim)
-            secc.append({"titulo": f"Química de canteras (hoja {hoja} y vecinas)",
-                         "tabla": {"cab": ["Cantera / ocurrencia", "Unidad", "SiO₂ %", "Fe₂O₃ %", "Cuadrícula"],
-                                   "anchos": [0.36, 0.22, 0.13, 0.13, 0.16],
-                                   "filas": [[q["nombre"], _corto(q.get("unidad", "")), q.get("sio2_txt", "—"),
-                                              q.get("fe2o3_txt", "—"), q.get("celda", "—")] for q in quim[:12]],
-                                   "nota": "Referencia para vidrio flotado: SiO₂ ≥ 98,5 % y Fe₂O₃ ≤ 0,10 % (en la práctica). "
-                                           "Valores de INGEMMET, Bol. 33-B / 26-B / 30-B según la región."}})
+            usados.update(_bol_de(q.get("fuente")) for q in quim[:12])
+            secc.append({"titulo": f"Química de canteras de las mismas unidades (≤ {_KM_Q} km)",
+                         "tabla": {"cab": ["Cantera / ocurrencia", "Unidad", "SiO₂ %", "Fe₂O₃ %", "Cuadrícula · distancia"],
+                                   "anchos": [0.34, 0.2, 0.12, 0.12, 0.22],
+                                   "filas": [[q["nombre"], _corto(q.get("unidad", "")), q.get("sio2_txt", "—"), q.get("fe2o3_txt", "—"),
+                                              f"{q.get('celda', '—')} · {_num(q['km'], 1)} km"] for q in quim[:12]],
+                                   "nota": f"Solo canteras y ocurrencias de las unidades analizadas a ≤ {_KM_Q} km del centro del área "
+                                           "(INGEMMET). Referencia para vidrio flotado: SiO₂ ≥ 98,5 % y Fe₂O₃ ≤ 0,10 % (en la práctica)."}})
         else:
-            secc.append({"titulo": "Química", "parrafos": ["No hay canteras con análisis químico de estas unidades en la misma hoja 1:100 000."]})
+            secc.append({"titulo": "Química", "parrafos": [f"No hay canteras con análisis químico de estas unidades a ≤ {_KM_Q} km del área."]})
+    elif S["fuera"]:
+        secc.append({"titulo": "Unidades supermaduras",
+                     "parrafos": ["Las unidades analizadas no figuran entre las supermaduras de los boletines. En la cuadrícula sí "
+                                  "hay " + _y([x["nombre"] for x in S["fuera"]]) + ", que no se analizan en este informe."]})
     else:
         secc.append({"titulo": "Unidades supermaduras",
                      "parrafos": ["La cuadrícula no tiene unidades supermaduras registradas en el informe de boletines (51 boletines de "
-                                  "INGEMMET). La evaluación se apoya solo en la carta geológica y en el satélite."]})
-    import evidencia_bib
+                                  "INGEMMET). La evaluación se apoya en la carta geológica, en los boletines que cubren el área y en el "
+                                  "satélite."]})
     evid = evidencia_bib._json().get(_cod(c)) or {}
     sel = [u.get("nombre") for u in p.get("unidades") or [] if u.get("nombre")]
     if sel:          # solo las unidades analizadas en el informe (27/12/2026, coherencia)
@@ -1234,19 +1578,20 @@ def antecedentes(p: dict) -> bytes:
     if evid:
         orden = sorted(evid.items(), key=lambda kv: (_orden_cita(kv[1]), -kv[1]["n_paginas"]))[:5]
         for _, e in orden:
-            usados.update(e.get("boletines", []))
+            usados.update(_docs_ev(e))
         secc.append({"titulo": "Lo que dicen los boletines de la biblioteca",
                      "parrafos": ["Búsqueda automática en los boletines de INGEMMET que cubren la cuadrícula (texto y páginas "
-                                  "escaneadas leídas con OCR). Es lectura de texto: confirmar cada cita en el PDF."],
-                     "vinetas": [f"{_corto(u)}|: {_texto_biblioteca(e, 200)}" for u, e in orden]})
-    if en.get("fotos"):
-        secc.append({"titulo": "Registro fotográfico (boletines de INGEMMET)", "nueva_columna": True,
+                                  "escaneadas leídas con OCR); en los regionales solo cuentan los párrafos que nombran una localidad a "
+                                  "≤ 15 km. Es lectura de texto: confirmar cada cita en el PDF."],
+                     "vinetas": [f"{_corto(u)}|: {_texto_biblioteca(e, 200, SILICE, u)}" for u, e in orden]})
+    if S["fotos"]:
+        import supermaduras as sm
+        secc.append({"titulo": "Registro fotográfico de las unidades analizadas (boletines de INGEMMET)", "nueva_columna": True,
                      "imagenes": [{"archivo": os.path.join(sm.CARPETA_FOTOS, f["archivo"]),
-                                   "pie": f"{f.get('leyenda', '')[:150]} ({f.get('motivo', '')})"} for f in en["fotos"][:2]]})
-    bol = [k for k in sorted(usados) if k in B]
-    if bol:
-        secc.append({"titulo": "Boletines consultados", "nueva_columna": not en.get("fotos"),
-                     "vinetas": [f"Bol. {k}|: {B[k].get('autores', '')} ({B[k].get('anio') or 's. f.'}). {B[k].get('titulo', '')}." for k in bol]})
+                                   "pie": f"{_recorta(f.get('leyenda', ''), 150)} ({f['donde']})"} for f in S["fotos"][:2]]})
+    docs = _lista_docs(usados)
+    if docs:
+        secc.append({"titulo": "Boletines consultados", "nueva_columna": not S["fotos"], "vinetas": docs})
     return laminas.pagina_texto({**_base(p), "titulo": f"Antecedentes bibliográficos · {laminas.nombre_area(c)}",
                                  "fuente": "INGEMMET · boletines Serie A y Serie B", "secciones": secc})
 
@@ -1256,12 +1601,12 @@ def unidades(p: dict) -> bytes:
     """ANÁLISIS BIBLIOGRÁFICO DE LAS UNIDADES ELEGIDAS para la Prioridad libre (pedido del usuario, 24/11/2026: «de las
     que se seleccionan se analizan bibliográficamente, en el informe individual de cuadrícula»). Por unidad: la
     descripción de la carta de INGEMMET y su lectura para vidrio flotado (vidrio_desc = vidrio.ts: a favor, en contra,
-    estrato, espesor), las citas de los boletines si es una unidad supermadura, la química de canteras de esa unidad en
-    la hoja 1:100 000 y vecinas, y su resultado en la Prioridad libre (percentiles calculados dentro de la unidad).
+    estrato, espesor), las citas de los boletines si es una unidad supermadura (solo las de documentos que cubren el
+    área), la química de canteras de esa unidad a ≤ 30 km y su resultado en la Prioridad libre (percentiles calculados
+    dentro de la unidad).
     Otras materias primas: _unidades_materia (sin supermaduras ni lectura para vidrio)."""
     if _material(p) != SILICE:
         return _unidades_materia(p)
-    import re as _re
     import evidencia_bib
     import ranking
     import supermaduras as sm
@@ -1269,12 +1614,7 @@ def unidades(p: dict) -> bytes:
     c = p["celda"]
     d = sm.datos() or {}
     U = {u["id"]: u for u in d.get("unidades", [])}
-    B = d.get("boletines", {})
-    ALF = "abcdefghijklmnñopqrstuvxyz"
-    mm = _re.match(r"(\d+)([a-zñ])", _cod(c))
-    fila, col = int(mm.group(1)), ALF.index(mm.group(2))
-    hojas = {f"{f}{ALF[k]}" for f in (fila - 1, fila, fila + 1) for k in (col - 1, col, col + 1) if 0 <= k < len(ALF)}
-    hoja_de = lambda cod: (_re.match(r"(\d+[a-zñ])", str(cod)) or [None, ""])[1]  # noqa: E731
+    la, lo = _centro(c)
 
     def recorta(t, n):
         t = (t or "").strip()
@@ -1290,6 +1630,7 @@ def unidades(p: dict) -> bytes:
         principal = descs[0] if descs else {"texto": "", "litologia": "", "roca": ""}
         ap = vidrio_desc.aptitud(principal.get("texto", ""), principal.get("litologia", ""), principal.get("roca", ""))
         vin = [f"Descripción (carta {p.get('escala') or '1:50 000'})|: «{recorta(principal.get('texto') or principal.get('litologia'), 330)}»"]
+        vin += _lito_extra(principal)
         lectura = f"{vidrio_desc.NIVEL_TEXTO[ap['nivel']]} (puntaje {ap['puntaje']}/100)"
         if ap["a_favor"]:
             lectura += f". A favor: {', '.join(ap['a_favor'])}"
@@ -1304,36 +1645,41 @@ def unidades(p: dict) -> bytes:
         k_sm = ranking.unidad_sm(u.get("nombre", ""))
         usm = U.get(k_sm) if k_sm else None
         if usm:
-            citas = usm.get("citas", [])[:2]
-            usados.update(ci["bol"] for ci in citas)
-            txt = "; ".join(f"«{recorta(ci['texto'], 160)}» ({ci['ref'].split('·')[0].strip()}, p. {ci['pag']})" for ci in citas)
-            vin.append(f"Boletines|: unidad supermadura (prioridad {usm.get('prioridad')}: {str(usm.get('prioridad_txt', '')).lower()}; "
-                       f"madurez {str(usm.get('madurez', '—')).rstrip('. ')}). {txt}.")
-            quim = [q for q in d.get("quimica", []) if q.get("unidad_id") == k_sm and hoja_de(q.get("celda", "")) in hojas]
-            quim.sort(key=lambda q: -float(q.get("sio2") or 0))
+            # solo lo de ESTE lugar (27/12/2026): citas de documentos que cubren el área y canteras a ≤ 30 km
+            x_sm = _sm_info(d, k_sm, la, lo)
+            t_ = (f"Boletines|: unidad supermadura según el informe de boletines (prioridad {usm.get('prioridad')}: "
+                  f"{str(usm.get('prioridad_txt', '')).lower()}).")
+            if x_sm["citas"]:
+                usados.update(ci["bol"] for ci in x_sm["citas"][:2])
+                t_ += " En esta zona: " + "; ".join(f"«{recorta(ci['texto'], 160)}» ({ci['ref'].split('·')[0].strip()}, p. {ci['pag']})"
+                                                     for ci in x_sm["citas"][:2]) + "."
+            else:
+                t_ += _otras_zonas(x_sm)
+            vin.append(t_)
+            quim = x_sm["quimica"]
             if quim:
                 q = quim[0]
-                usados.update(str(x.get("fuente", "")).split("·")[0].replace("Bol.", "").strip() for x in quim)
-                vin.append(f"Química|: {len(quim)} cantera(s) de esta unidad en la hoja y vecinas; la mejor, {q['nombre']} "
-                           f"({q.get('celda', '—')}): SiO₂ {q.get('sio2_txt', '—')} %, Fe₂O₃ {q.get('fe2o3_txt', '—')} %.")
+                usados.update(_bol_de(x.get("fuente")) for x in quim[:12])
+                vin.append(f"Química|: {len(quim)} cantera(s) de esta unidad a ≤ {_KM_Q} km; la mejor, {q['nombre']} "
+                           f"({q.get('celda', '—')}, a {_num(q['km'], 1)} km): SiO₂ {q.get('sio2_txt', '—')} %, Fe₂O₃ {q.get('fe2o3_txt', '—')} %.")
             else:
-                vin.append("Química|: sin canteras analizadas de esta unidad en la hoja 1:100 000 ni en las vecinas.")
+                vin.append(f"Química|: sin canteras analizadas de esta unidad a ≤ {_KM_Q} km del área.")
         else:
             vin.append("Boletines|: no figura entre las unidades supermaduras de los 51 boletines revisados; solo la carta la describe.")
         e_bib = evidencia_bib.para_unidad(_cod(c), u.get("nombre", ""))
         if e_bib:
-            usados.update(e_bib.get("boletines", []))
-            vin.append(f"Biblioteca|: {_texto_biblioteca(e_bib)}")
+            usados |= _docs_ev(e_bib)
+            vin.append(f"Biblioteca|: {_texto_biblioteca(e_bib, 260, SILICE, u.get('nombre', ''))}")
         else:
             vin.append("Biblioteca|: ningún boletín de la biblioteca que cubra la cuadrícula nombra esta unidad.")
         if u.get("libre") is not None:
             vin.append(f"Prioridad libre|: {_num(u.get('libre') or 0, 0)} ha libres y {_num(u.get('negociable') or 0, 0)} ha en concesión; "
-                       f"pasa el {_num(u.get('pasa') or 0)} % de su parte visible (NDVI, anomalía ferruginosa y arcilla con percentiles de la propia unidad).")
+                       f"pasa el {_num(u.get('pasa') or 0)} % de su parte visible ({_y([x[1] for x in _activos(p)])} con percentiles de la propia unidad).")
         secc.append({"titulo": f"{k + 1}. {u.get('nombre', '—')} · clase {u.get('clase', '—')} · {_num(u.get('ha') or 0, 0)} ha",
                      "vinetas": vin, **({"nueva_columna": True} if k == (min(len(uds), 6) + 1) // 2 else {})})
         filas_resumen.append((vidrio_desc.ORDEN_NIVEL[ap["nivel"]], -ap["puntaje"], -(u.get("libre") or 0), u.get("nombre", "—"),
                               vidrio_desc.NIVEL_TEXTO[ap["nivel"]], u.get("libre") or 0, bool(usm),
-                              (e_bib or {}).get("cita")))
+                              _cita_valida(e_bib, u.get("nombre", "")), _hay_parrafos(e_bib)))
     if filas_resumen:
         filas_resumen.sort()
         mejor = filas_resumen[0]
@@ -1346,6 +1692,9 @@ def unidades(p: dict) -> bytes:
                        f"(Bol. {ci['codigo']}, p. {ci['pagina']})"
                        + (": coincide con la carta." if vidrio_desc.ORDEN_NIVEL[ci["nivel"]] <= mejor[0] else
                           ", menos favorable que la carta: revisar esa página."))
+        elif mejor[8]:
+            par.append("En la biblioteca ningún párrafo la describe por sí sola como apta o de aptitud media para vidrio: "
+                       "confirmar en campo.")
         refuerzan = [f[3] for f in filas_resumen[1:] if f[7] and vidrio_desc.ORDEN_NIVEL[f[7]["nivel"]] <= 1]
         if refuerzan:
             par.append("Otras unidades que algún boletín describe como apta o media para vidrio: " + ", ".join(_corto(x) for x in refuerzan) + ".")
@@ -1358,10 +1707,9 @@ def unidades(p: dict) -> bytes:
         secc.append({"titulo": "Síntesis bibliográfica", "parrafos": par})
     else:
         secc.append({"titulo": "Unidades elegidas", "parrafos": ["No se eligió ninguna unidad para la Prioridad libre."]})
-    bol = [k for k in sorted(usados) if k in B]
-    if bol:
-        secc.append({"titulo": "Boletines citados",
-                     "vinetas": [f"Bol. {k}|: {B[k].get('autores', '')} ({B[k].get('anio') or 's. f.'}). {B[k].get('titulo', '')}." for k in bol]})
+    docs = _lista_docs(usados)
+    if docs:
+        secc.append({"titulo": "Documentos citados", "vinetas": docs})
     return laminas.pagina_texto({**_base(p), "titulo": f"Análisis bibliográfico de las unidades elegidas · {laminas.nombre_area(c)}",
                                  "fuente": "INGEMMET · carta geológica y boletines Serie A y Serie B", "secciones": secc})
 
@@ -1382,6 +1730,7 @@ def _unidades_materia(p: dict) -> bytes:
     fila = _fila_materia(p) or {}
     qs = list(fila.get("quimica") or [])
     disp = ev.b.DB.exists()
+    propia = _propia(p)
     uds = p.get("unidades") or []
     secc: list[dict] = []
     usados: set[str] = set()
@@ -1392,7 +1741,17 @@ def _unidades_materia(p: dict) -> bytes:
         pr = descs[0] if descs else {"texto": "", "litologia": "", "roca": ""}
         lec = L.leer(mat, {"DESCRIP": pr.get("texto") or "", "LITOLOGIA": pr.get("litologia") or "", "LITO1": pr.get("roca") or ""})
         vin = [f"Descripción (carta {p.get('escala') or '1:50 000'})|: «{_recorta(pr.get('texto') or pr.get('litologia'), 330)}»"]
-        if lec:
+        vin += _lito_extra(pr)
+        cl_u = None
+        if propia:
+            import materiales as M
+            cl_u = M.clasificar(mat, {"UNIDAD": nom, "DESCRIP": pr.get("texto") or "", "LITOLOGIA": pr.get("litologia") or "",
+                                      "LITO1": pr.get("roca") or ""})
+            vin.append(f"Lectura para {mtxt}|: " + (f"la carta la clasifica {cl_u[0]} por «{cl_u[1]}» (palabras definidas por el "
+                                                    "usuario); la app no tiene una lectura de aptitud propia para esta materia prima."
+                                                    if cl_u else f"la descripción no nombra ninguna de las palabras de la materia "
+                                                    f"prima ({_palabras_txt(mat) or mtxt})."))
+        elif lec:
             t_ = f"{lec['roca']}: aptitud {lec['nivel']} (puntaje {lec['p']}/100)"
             if lec["favor"]:
                 t_ += f". A favor: {', '.join(lec['favor'])}"
@@ -1402,6 +1761,9 @@ def _unidades_materia(p: dict) -> bytes:
         else:
             vin.append(f"Lectura para {mtxt}|: la descripción de la carta no nombra la roca que se busca; solo la química y el "
                        "campo pueden confirmarla.")
+        if propia:
+            vin.append(f"Química y boletines|: la app no tiene análisis químicos de {mtxt} ni criterios para calificar los "
+                       "boletines; buscar sus palabras en la Biblioteca de la app.")
         m_esp = vidrio_desc.ESPESOR.search(vidrio_desc.plano(pr.get("texto") or ""))
         if m_esp:
             vin.append(f"Espesor (carta)|: ≈ {(m_esp.group(1) or '±' + m_esp.group(2)).replace('metros', 'm')}.")
@@ -1410,7 +1772,9 @@ def _unidades_materia(p: dict) -> bytes:
                        "se resume el de mayor área.")
         qu = sorted([q for q in qs if L.misma_unidad(q.get("unidad") or "", nom)],
                     key=lambda q: (ORDEN_GRADO.get(str(q.get("grado")), 5), q.get("km") or 99))
-        if qu:
+        if propia:
+            pass
+        elif qu:
             q = qu[0]
             ox = ", ".join(f"{_ox(k_)} {_num(q[k_], 2)} %" for k_ in OXIDOS.get(mat, ()) if isinstance(q.get(k_), (int, float)))
             vin.append(f"Química|: {len(qu)} análisis de esta unidad a ≤ 10 km; el mejor, {q.get('sitio', '—')} ({q.get('celda', '—')}, "
@@ -1420,22 +1784,35 @@ def _unidades_materia(p: dict) -> bytes:
                 usados |= _docs_quimica(q_)
         else:
             vin.append(f"Química|: sin análisis de {mtxt} de esta unidad a ≤ 10 km.")
-        e = ev.para_unidad_materia(cod, nom, mat)
+        e = None if propia else ev.para_unidad_materia(cod, nom, mat)
         if e:
             usados |= _docs_ev(e)
-            vin.append(f"Biblioteca|: {_texto_biblioteca(e, 260, mat)}")
-        else:
+            vin.append(f"Biblioteca|: {_texto_biblioteca(e, 260, mat, nom)}")
+        elif not propia:
             vin.append("Biblioteca|: " + ("ningún documento de la biblioteca que cubra el área nombra esta unidad." if disp
                                           else "sin lectura de los boletines en el servidor (la biblioteca completa está en la laptop)."))
         if u.get("libre") is not None:
             vin.append(f"Prioridad libre|: {_num(u.get('libre') or 0, 0)} ha libres y {_num(u.get('negociable') or 0, 0)} ha en concesión; "
-                       f"pasa el {_num(u.get('pasa') or 0)} % de su parte visible (NDVI, anomalía ferruginosa y arcilla con percentiles de la propia unidad).")
+                       f"pasa el {_num(u.get('pasa') or 0)} % de su parte visible ({_y([x[1] for x in _activos(p)])} con percentiles de la propia unidad).")
         secc.append({"titulo": f"{k + 1}. {nom} · clase {u.get('clase', '—')} · {_num(u.get('ha') or 0, 0)} ha", "vinetas": vin})
         niv = lec["nivel"] if lec else "no"
         resumen.append({"orden": (vidrio_desc.ORDEN_NIVEL[niv], -(lec["p"] if lec else 0), -(u.get("libre") or 0), nom),
                         "nombre": nom, "nivel": niv, "libre": u.get("libre") or 0, "q": qu[0] if qu else None,
-                        "cita": (e or {}).get("cita"), "lee": bool(lec)})
-    if resumen:
+                        "cita": _cita_valida(e, nom), "parrafos": _hay_parrafos(e), "lee": bool(lec),
+                        "clase_carta": cl_u[0] if cl_u else ""})
+    if resumen and propia:
+        ab = [_corto(r["nombre"]) for r in resumen if r["clase_carta"] in ("A", "B")]
+        cc = [_corto(r["nombre"]) for r in resumen if r["clase_carta"] == "C"]
+        no = [_corto(r["nombre"]) for r in resumen if not r["clase_carta"]]
+        partes = ([f"nombra {mtxt} como roca de interés (clase A o B) en {_y(ab)}"] if ab else []) \
+            + ([f"solo como mención secundaria (clase C, verificar) en {_y(cc)}"] if cc else []) \
+            + ([f"no la nombra en {_y(no)}"] if no else [])
+        par = [f"Unidades elegidas para la Prioridad libre: {len(uds)}. Con las palabras definidas por el usuario, la carta "
+               + "; ".join(partes) + ".",
+               f"La app no tiene para {mtxt} una lectura de aptitud, un ranking nacional, química ni criterios para los boletines: "
+               f"la decisión depende del muestreo de canal ({QUIMICA.get(mat, 'óxidos mayores')}), la mineralogía (DRX) y el campo."]
+        secc.append({"titulo": "Síntesis bibliográfica", "parrafos": par})
+    elif resumen:
         resumen.sort(key=lambda r: r["orden"])
         mejor = resumen[0]
         if mejor["lee"]:
@@ -1452,7 +1829,10 @@ def _unidades_materia(p: dict) -> bytes:
         else:
             par.append(f"Ninguna de las unidades elegidas tiene análisis químicos de {mtxt} a ≤ 10 km.")
         ci = mejor["cita"]
-        if ci and mejor["lee"]:
+        if not ci and mejor["parrafos"] and mejor["lee"]:
+            par.append(f"En la biblioteca ningún párrafo describe {_corto(mejor['nombre'])} por sí sola como apta o de aptitud media "
+                       f"para {mtxt}: confirmar en campo.")
+        elif ci and mejor["lee"]:
             par.append(f"En la biblioteca, el mejor párrafo de {_corto(mejor['nombre'])} es {_NIV[ci['nivel']]} para {mtxt} "
                        f"({_doc(ci['codigo'])}, p. {ci['pagina']})"
                        + (": coincide con la carta." if vidrio_desc.ORDEN_NIVEL[ci["nivel"]] <= mejor["orden"][0] else
@@ -1493,16 +1873,21 @@ def estratigrafia(p: dict) -> bytes:
     usados: set[str] = set()
     vin_u = []
     for nom in nombres[:6]:
-        e = ev.para_unidad_materia(cod, nom, mat)
+        # el espesor, los contactos y la edad son de la UNIDAD, no de la materia prima: las del usuario (sin lectura propia
+        # de los boletines) usan la evidencia general de la unidad
+        e = ev.para_unidad(cod, nom) if _propia(p) else ev.para_unidad_materia(cod, nom, mat)
         if not e:
             continue
         est = e.get("estratigrafia") or {}
         partes = []
         for tipo, rot in (("espesor", "Espesor"), ("contacto", "Contactos"), ("edad", "Edad")):
-            for x in [x for x in (est.get(tipo) or []) if not L.metalico(x["texto"])][:1]:
-                t = x["texto"] if len(x["texto"]) <= 240 else x["texto"][:240].rsplit(" ", 1)[0] + "…"
+            for x in (est.get(tipo) or []):
+                t = None if L.metalico(x["texto"]) else ev.extracto_estrat(x["texto"], nom, tipo)
+                if not t:                # de vetas, de OTRA unidad o sin el dato: la siguiente
+                    continue
                 partes.append(f"{rot}: «{t}» ({_doc(x['codigo'])}, p. {x['pagina']}{', OCR' if x.get('ocr') else ''})")
                 usados.add(x["codigo"])
+                break
         if partes:
             vin_u.append(f"{_corto(nom)}|: " + " ".join(partes))
     secc.append({"titulo": "Estratigrafía según los boletines",
@@ -1527,6 +1912,11 @@ def estratigrafia(p: dict) -> bytes:
             secc.append({"titulo": "Lo que dicen de esos lugares",
                          "vinetas": [f"{q['n']}. {q['nombre']}|: «{q['cita'][:300]}{'…' if len(q['cita']) > 300 else ''}» ({q['ref']})"
                                      for q in mejores]})
+    elif _propia(p):
+        secc.append({"titulo": "Canteras y lugares citados en la cuadrícula",
+                     "parrafos": [f"La app ubica los lugares citados en los boletines solo para las materias primas de la planta "
+                                  f"(arena silícea, dolomita, caliza y feldespatos); para {_mat_txt(p)}, buscar sus palabras "
+                                  f"({_palabras_txt(mat) or _mat_txt(p)}) en la Biblioteca."]})
     else:
         roca = "roca silícea" if mat == SILICE else _mat_txt(p)
         secc.append({"titulo": "Canteras y lugares citados en la cuadrícula",
@@ -1536,10 +1926,16 @@ def estratigrafia(p: dict) -> bytes:
     if cols:
         col = cols[0]
         usados.add(col["codigo"])
-        secc.append({"titulo": "Columna estratigráfica (boletín)", "alto_img": 1180,
+        regional = bool(col.get("regional"))
+        secc.append({"titulo": "Columna estratigráfica regional (boletín)" if regional else "Columna estratigráfica (boletín)",
+                     "alto_img": 1180,
+                     **({"parrafos": [f"Ningún boletín local de esta zona trae una columna con estas unidades; la del {_doc(col['codigo'])} "
+                                      "es REGIONAL: ubica las unidades en la secuencia de la región, no es una sección medida aquí."]}
+                        if regional else {}),
                      "imagenes": [{"archivo": str(ev.CARPETA_COLUMNAS / col["imagen"]),
-                                   "pie": f"{col['titulo']} — {_doc(col['codigo'])}, p. {col['pagina']}. Unidades analizadas en la "
-                                          f"figura: {', '.join(nom_de.get(x, x.capitalize()) for x in col['comunes'])}."}]})
+                                   "pie": f"{col['titulo']} — {_doc(col['codigo'])}, p. {col['pagina']}"
+                                          + (" (columna regional)" if regional else "")
+                                          + f". Unidades analizadas en la figura: {', '.join(nom_de.get(x, x.capitalize()) for x in col['comunes'])}."}]})
     elif nombres:
         secc.append({"titulo": "Columna estratigráfica (boletín)",
                      "parrafos": ["Ninguna de las columnas estratigráficas tomadas de los boletines que cubren el área incluye "
@@ -1618,20 +2014,30 @@ def analisis(p: dict) -> bytes:
         mas_cubierta = max(ab, key=lambda z: z["ndvi"])
         mas_fe = max(ab, key=lambda z: z["ferr"])
         menos_fe = min(ab, key=lambda z: z["ferr"])
-        vin = [f"NDVI y BSI|: entre las unidades de interés, {_corto(mas_desnuda['unidad'])} es la más desnuda (BSI {mas_desnuda['bsi']:.0f}) "
-               f"y {_corto(mas_cubierta['unidad'])} la más cubierta por vegetación (NDVI {mas_cubierta['ndvi']:.0f})."]
+        if len(ab) == 1:                 # una sola unidad: no hay «la más desnuda» ni «la más cubierta»
+            vin = [f"NDVI y BSI|: {_corto(ab[0]['unidad'])} tiene un NDVI medio de {ab[0]['ndvi']:.0f} (vegetación) y un BSI de "
+                   f"{ab[0]['bsi']:.0f} (suelo y roca desnuda), en percentil de la {area_}."]
+        else:
+            vin = [f"NDVI y BSI|: entre las unidades de interés, {_corto(mas_desnuda['unidad'])} es la más desnuda (BSI {mas_desnuda['bsi']:.0f}) "
+                   f"y {_corto(mas_cubierta['unidad'])} la más cubierta por vegetación (NDVI {mas_cubierta['ndvi']:.0f})."]
         if mas_fe is not menos_fe:
             vin.append(f"Anomalías ferruginosas|: más altas en {_corto(mas_fe['unidad'])} ({mas_fe['ferr']:.0f}) y más bajas en "
                        f"{_corto(menos_fe['unidad'])} ({menos_fe['ferr']:.0f}).")
-        arc = max(con, key=lambda z: z.get("arcilla") or 0)
-        vin.append(f"Arcillas|: la unidad con más arcilla sobre el corte es {_corto(arc['unidad'])} ({arc.get('arcilla') or 0:.0f} % de lo visible).")
+        sin_arc = _sin_arcilla(p)
+        if sin_arc:                      # dolomita y caliza: la arcilla no filtra (el carbonato también sube B11/B12)
+            vin.append(f"Arcillas|: {_nota_arcilla(p)}")
+        else:
+            arc = max(con, key=lambda z: z.get("arcilla") or 0)
+            vin.append(f"Arcillas|: la unidad con más arcilla sobre el corte es {_corto(arc['unidad'])} ({arc.get('arcilla') or 0:.0f} % de lo visible)."
+                       + (f" {_aviso_b12(p)}" if _aviso_b12(p) else ""))
         secc.append({"titulo": f"Índices espectrales (relativos a la {area_}, 0–100)", "vinetas": vin,
-                     "tabla": {"cab": ["Unidad", "Clase", "Área", "NDVI", "BSI", "Ferrug.", "Arcilla*"],
-                               "anchos": [0.30, 0.09, 0.15, 0.11, 0.11, 0.12, 0.12],
+                     "tabla": {"cab": ["Unidad", "Clase", "Área", "NDVI", "BSI", "Ferrug."] + ([] if sin_arc else ["Arcilla*"]),
+                               "anchos": [0.36, 0.10, 0.18, 0.12, 0.12, 0.12] if sin_arc else [0.30, 0.09, 0.15, 0.11, 0.11, 0.12, 0.12],
                                "filas": [[_corto(z["unidad"]), z.get("clase", ""), f"{_num(z['ha'], 0)} ha", f"{z['ndvi']:.0f}",
-                                          f"{z['bsi']:.0f}", f"{z['ferr']:.0f}", f"{z.get('arcilla') or 0:.0f} %"] for z in con[:10]],
-                               "nota": f"NDVI, BSI y ferruginosa = posición media de la unidad en la {area_} (percentil 0–100). "
-                                       "*Arcilla = % de lo visible sobre el corte."}})
+                                          f"{z['bsi']:.0f}", f"{z['ferr']:.0f}"] + ([] if sin_arc else [f"{z.get('arcilla') or 0:.0f} %"])
+                                         for z in con[:10]],
+                               "nota": f"NDVI, BSI y ferruginosa = posición media de la unidad en la {area_} (percentil 0–100)."
+                                       + ("" if sin_arc else " *Arcilla = % de lo visible sobre el corte.")}})
     # condición legal
     vin = []
     if restr:
@@ -1699,18 +2105,20 @@ def analisis(p: dict) -> bytes:
     # síntesis
     par = []
     if pl:
-        par.append(f"La Prioridad libre (zonas A/B que cumplen a la vez NDVI bajo, anomalía ferruginosa baja y arcilla baja, menos áreas protegidas) suma "
+        cond = _y([x[2] for x in _activos(p)])
+        par.append(f"La Prioridad libre (unidades elegidas{' que cumplen a la vez ' + cond if cond else ''}, menos áreas protegidas) suma "
                    f"{_num(pl.get('libre') or 0, 0)} ha libres y {_num(pl.get('negociable') or 0, 0)} ha en concesiones tituladas o en trámite.")
         mejor = pl.get("mejor")
         if mejor:
             par.append(f"La unidad con más superficie libre y limpia es {_corto(mejor['unidad'])} ({_num(mejor['ha'], 0)} ha libres).")
     pn = p.get("prioridad_ndvi") or {}
     if pn:
+        otros = [x[3] for x in _activos(p) if x[0] != "ndvi"] or ["el hierro"]
         par.append(f"Con solo la geología elegida y el NDVI (roca que aflora, NDVI < {pn.get('corte', '—')} dentro de cada unidad, sin "
-                   f"descontar hierro ni arcilla), la Prioridad geología + NDVI suma {_num(pn.get('libre') or 0, 0)} ha libres y "
+                   f"descontar {_y(otros, 'ni')}), la Prioridad geología + NDVI suma {_num(pn.get('libre') or 0, 0)} ha libres y "
                    f"{_num(pn.get('negociable') or 0, 0)} ha en concesiones tituladas o en trámite"
                    + (f". La diferencia frente a la Prioridad libre, {_num(max(0, (pn.get('libre') or 0) - (pl.get('libre') or 0)), 0)} ha "
-                      "libres, corresponde a lo que descartan el hierro y la arcilla." if pl else "."))
+                      f"libres, corresponde a lo que {'descartan' if len(otros) > 1 else 'descarta'} {_y(otros)}." if pl else "."))
     if not par:
         par.append("Sin Prioridad libre calculada: la evaluación se apoya en la geología, la condición legal y el relieve.")
     secc.append({"titulo": "Conclusiones", "recuadro": True, "parrafos": par})

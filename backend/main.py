@@ -788,12 +788,25 @@ def biblioteca_celda(codigo: str, unidades: str = "", materia: str = "arena_sili
     unidad («unidades» separadas por «|»), la estratigrafía (espesor, contactos, edad) y la mejor cita para vidrio.
     Sale de archivos precalculados: funciona también en Render (sin la biblioteca)."""
     import evidencia_bib as ev
+    import lectura_materias as L
     uds = [u for u in unidades.split("|") if u.strip()][:12]
     por_unidad = {}
     for u in uds:
-        e = ev.para_unidad(codigo, u)
+        # COHERENCIA (27/12/2026): leída con los criterios de la materia prima activa, y de la estratigrafía solo las
+        # oraciones de ESTA unidad (no las que la nombran como término de comparación o contacto de otra) y sin las de
+        # vetas o minas, recortadas alrededor del dato
+        e = ev.para_unidad_materia(codigo, u, materia)
         if e:
-            por_unidad[u] = {"n_paginas": e["n_paginas"], "cita": e.get("cita"), "estratigrafia": e.get("estratigrafia") or {},
+            est = {}
+            for tipo, xs in (e.get("estratigrafia") or {}).items():
+                ok = []
+                for x in xs:
+                    t = None if L.metalico(x.get("texto") or "") else ev.extracto_estrat(x.get("texto") or "", u, tipo)
+                    if t:
+                        ok.append({**x, "texto": t})
+                if ok:
+                    est[tipo] = ok
+            por_unidad[u] = {"n_paginas": e["n_paginas"], "cita": e.get("cita"), "estratigrafia": est,
                              "boletines": e.get("boletines", [])}
     return {"codigo": codigo, "puntos": ev.puntos(codigo, materia), "columnas": ev.columnas(codigo, uds), "unidades": por_unidad}
 
@@ -922,10 +935,26 @@ TIPOS_TEXTO = {"texto", "portada", "antecedentes", "unidades", "estratigrafia", 
                "metodos", "referencias", "coordenadas", "analisis", "social"}
 
 
+PROYECTO_SILICE = "Prospección de arena silícea para vidrio flotado"      # proyecto por defecto de la app (sílice)
+
+
+def _coherente(q: dict) -> dict:
+    """La app anterior al 27/12/2026 mandaba el proyecto por defecto de la sílice con CUALQUIER materia prima (portada y
+    cajetín decían «arena silícea» en un informe de dolomita): se cambia por el de la materia prima del informe."""
+    import informe
+    mat = q.get("material") or "arena_silicea"
+    if mat != "arena_silicea" and str(q.get("proyecto") or "").strip() == PROYECTO_SILICE:
+        # las de la planta (vidrio flotado) por su nombre; las que crea el usuario, sin suponer para qué son
+        nombre = informe.NOMBRE_MAT.get(mat) or str(q.get("materia") or mat).lower()
+        q = {**q, "proyecto": f"Prospección de {nombre}" + (" para vidrio flotado" if mat in informe.NOMBRE_MAT else "")}
+    return q
+
+
 def _lamina_png(q: dict) -> bytes:
     """PNG de una página del informe según su tipo (lámina, descripción geológica, portada, texto…)."""
     import informe
     import laminas
+    q = _coherente(q)
     armar = {"geologia_desc": laminas.descripcion_geologica, "texto": laminas.pagina_texto, "portada": informe.portada,
              "antecedentes": informe.antecedentes, "unidades": informe.unidades, "estratigrafia": informe.estratigrafia,
              "figuras": informe.figuras, "resumen": informe.resumen, "introduccion": informe.introduccion,
@@ -1137,7 +1166,7 @@ def informe_iniciar(p: PeticionInforme):
     job = {"estado": "trabajando", "total": len(p.paginas), "hechas": 0, "errores": [], "pdf": None,
            "titulo": p.titulo, "nombre": p.nombre, "formato": p.formato, "tipo": TIPO_ARCHIVO[p.formato]}
     _INFORMES[iid] = job
-    paginas = [x.model_dump() for x in p.paginas]
+    paginas = [_coherente(x.model_dump()) for x in p.paginas]          # también el encabezado del Word
 
     def generar(q) -> bytes | None:
         """PNG de una petición (con UN reintento) o, si falla, la página «no disponible» con su número."""

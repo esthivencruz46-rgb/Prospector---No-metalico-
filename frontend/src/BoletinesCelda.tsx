@@ -14,7 +14,8 @@ export interface PuntoBoletin {
 interface Frase { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean }
 interface DatosCelda {
   puntos: PuntoBoletin[];
-  columnas: { codigo: string; pagina: number; titulo: string; imagen: string; comunes: string[]; archivo: string }[];
+  /** regional = de un boletín de toda una región (no es una sección medida en esta zona); van después de las locales */
+  columnas: { codigo: string; pagina: number; titulo: string; imagen: string; comunes: string[]; archivo: string; regional?: boolean }[];
   unidades: Record<string, { n_paginas: number; estratigrafia: { espesor?: Frase[]; contacto?: Frase[]; edad?: Frase[] } }>;
 }
 /** figura o tabla recortada de un documento de la biblioteca (24/12/2026) */
@@ -104,7 +105,8 @@ export default function BoletinesCelda({ codigo, unidades, onPuntos, onIr, mater
             <img src={`${API_URL}/biblioteca/columna/${encodeURIComponent(col.imagen)}`} alt={col.titulo} loading="lazy" />
           </a>
           <figcaption>{col.titulo} — Bol. {col.codigo}, p. {col.pagina}
-            {col.comunes.length ? ` · nombra ${col.comunes.map((x) => x[0].toUpperCase() + x.slice(1)).join(", ")}` : " · columna general del boletín"}</figcaption>
+            {col.comunes.length ? ` · nombra ${col.comunes.map((x) => x[0].toUpperCase() + x.slice(1)).join(", ")}` : " · columna general del boletín"}
+            {col.regional ? " · columna regional (no es una sección medida en esta zona)" : ""}</figcaption>
         </figure>
       )}
       {!!figs.length && (

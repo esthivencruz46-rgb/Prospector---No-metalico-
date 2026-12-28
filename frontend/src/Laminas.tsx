@@ -110,7 +110,21 @@ interface Props {
 const CLAVE_AUTOR = "prospector-rmi:autor";
 const CLAVE_EMPRESA = "prospector-rmi:empresa";
 const CLAVE_PROYECTO = "prospector-rmi:proyecto";
-const PROYECTO_DEFECTO = "Prospección de arena silícea para vidrio flotado";
+/** materias primas del vidrio flotado (las de fábrica de la planta); las que cree el usuario van sin «para vidrio flotado» */
+const VIDRIO = new Set(["arena_silicea", "dolomita", "caliza", "feldespato_k", "feldespato_na"]);
+/** PROYECTO POR MATERIA PRIMA (27/12/2026): con la dolomita, la portada y el cajetín decían «arena silícea» */
+const claveProyecto = (id?: string) => (!id || id === "arena_silicea" ? CLAVE_PROYECTO : `${CLAVE_PROYECTO}:${id}`);
+const proyectoDefecto = (id: string | undefined, nombre: string) =>
+  `Prospección de ${nombre.toLowerCase()}${!id || VIDRIO.has(id) ? " para vidrio flotado" : ""}`;
+function proyectoGuardado(id: string | undefined, nombre: string): string {
+  try {
+    const x = localStorage.getItem(claveProyecto(id));
+    if (x) return x;
+    // otra materia prima sin proyecto propio: el general solo si no habla de la sílice (el de fábrica sí)
+    const g = id && id !== "arena_silicea" ? localStorage.getItem(CLAVE_PROYECTO) : null;
+    return g && !/s[ií]lic|cuarz/i.test(g) ? g : proyectoDefecto(id, nombre);
+  } catch { return proyectoDefecto(id, nombre); }
+}
 const EMPRESA_DEFECTO = "KEDA Perú Building Materials Company";
 const FABRICA_NOMBRE = "Planta KEDA Perú · San Vicente de Cañete";
 // ORDEN del informe (pedido del usuario, 24/11/2026)
@@ -150,7 +164,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
   const porUnidad = !!ambitoUnidades?.length;
   const listaUds = (ambitoUnidades ?? []).map((u) => u.replace(/^Grupo [^-]+ - /, "")).join(", ");
   const [autor, setAutor] = useState(() => { try { return localStorage.getItem(CLAVE_AUTOR) ?? ""; } catch { return ""; } });
-  const [proyecto, setProyecto] = useState(() => { try { return localStorage.getItem(CLAVE_PROYECTO) ?? PROYECTO_DEFECTO; } catch { return PROYECTO_DEFECTO; } });
+  const [proyecto, setProyecto] = useState(() => proyectoGuardado(materiaId, materia));
   const [empresa, setEmpresa] = useState(() => { try { return localStorage.getItem(CLAVE_EMPRESA) ?? EMPRESA_DEFECTO; } catch { return EMPRESA_DEFECTO; } });
   const [estado, setEstado] = useState<Partial<Record<Tipo | "pdf" | "portada", "generando" | "listo" | string>>>({});
   const cancelarRef = useRef<AbortController | null>(null);
@@ -274,7 +288,47 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
   const ct = s2 ? cortesDe(s2) : null;
   const P = (x?: number) => `P${Math.round((x ?? 0) * 100)}`;
   const c4 = ct ?? cortesGuardados();
-  const filtros = `NDVI < ${P(c4.p_ndvi)} · ferruginosa < ${P(c4.p_ferruginosa)} · arcilla < ${P(c4.arcilla)}`;
+  // FILTROS QUE SE USARON DE VERDAD (27/12/2026): un corte en P100 no filtra nada (la dolomita y la caliza van sin
+  // arcilla: el carbonato también sube B11/B12); los textos de las láminas y del informe nombran solo los activos
+  const activo = (x?: number) => (x ?? 0) < 0.995;
+  const filtrosS2 = [
+    { k: "ndvi", v: c4.p_ndvi, txt: "NDVI", bajo: "NDVI bajo" },
+    { k: "ferruginosa", v: c4.p_ferruginosa, txt: "ferruginosa", bajo: "ferruginosa baja" },
+    { k: "arcilla", v: c4.arcilla, txt: "arcilla", bajo: "arcilla baja" },
+  ].filter((f) => activo(f.v));
+  const filtros = filtrosS2.map((f) => `${f.txt} < ${P(f.v)}`).join(" · ");
+  const carbonato = materiaId === "dolomita" || materiaId === "caliza";
+  const feldespato = materiaId === "feldespato_k" || materiaId === "feldespato_na";
+  const sinArcilla = !activo(c4.arcilla);
+  const notaArcilla = carbonato
+    ? `No se usa como filtro en la ${materia.toLowerCase()}: el carbonato también absorbe cerca de 2,3 µm (borde de B12) y sube el cociente con la propia roca`
+    : "No se usó como filtro en este análisis (corte en P100)";
+  const pasaTxt = filtrosS2.length === 0 ? "LIBRE" : filtrosS2.length === 1 ? `que pasa el filtro de ${filtrosS2[0].txt} y está LIBRE`
+    : `que pasa los ${filtrosS2.length} filtros y está LIBRE`;
+  /** nombre de cada lámina en la lista, según la materia prima y los filtros usados */
+  const nombreTipo = (t: Tipo): string =>
+    t === "prioridad" ? `Prioridad libre de la geología elegida${filtrosS2.length ? ` (∩ ${filtrosS2.map((f) => f.txt).join(" · ")})` : ""}`
+      : t === "prioridad_ndvi" ? `Prioridad geología + NDVI (sin filtro de ${sinArcilla ? "hierro" : "hierro ni arcilla"})`
+      : t === "arcillas" && carbonato ? "Cociente B11/B12 (arcillas, micas y carbonatos) al 100 %: referencia, no filtra la Prioridad"
+      : t === "lugares" && materiaId && materiaId !== "arena_silicea" ? "Lugares citados en los boletines y muestras con química"
+      : NOMBRES[t];
+  const tituloLamina = (t: Tipo): string | undefined =>
+    t === "arcillas" && carbonato ? "Cociente B11/B12: arcillas y carbonatos" : TITULO_LAMINA[t];
+  /** qué se ve en la imagen SWIR 12-11-2 según la roca que se busca */
+  const filasSwir = (): [string, string][] => carbonato ? [
+    ["Caliza, dolomía, mármol", "Muy reflectantes; el carbonato absorbe cerca de 2,3 µm (borde de B12): B12 queda algo por debajo de B11"],
+    ["Arcillas, micas, yeso", "También absorben en B12 (2,2 µm): Sentinel-2 no los separa bien del carbonato; para eso, EMIT (calcita y dolomita por píxel)"],
+  ] : feldespato ? [
+    ["Granito, sienita, pegmatita, aplita", "Rocas claras: reflejan alto en B11 y B12 (el feldespato fresco no tiene absorción fuerte en el SWIR)"],
+    ["Feldespato alterado (caolín, sericita)", "Absorbe a 2,2 µm (B12): la alteración le quita álcalis y se ve como arcilla"],
+    ["Rocas con máficos (diorita, gabro, andesita)", "Más oscuras: los ferromagnesianos bajan la reflectancia"],
+  ] : !materiaId || materiaId === "arena_silicea" ? [
+    ["Arenisca, cuarcita, arena", "Reflejan alto y parejo en B11 y B12: tonos claros"],
+    ["Arcillas, micas, carbonatos", "Absorben a 2,2 µm (B12): cambian de tono frente a la roca cuarzosa"],
+  ] : [
+    ["Rocas claras sin alteración", "Reflejan alto y parejo en B11 y B12: tonos claros"],
+    ["Arcillas, micas, carbonatos", "Absorben a 2,2–2,3 µm (B12): cambian de tono"],
+  ];
 
   async function peticion(t: Tipo): Promise<Record<string, unknown>> {
     const q0: Record<string, unknown> = { ...(await peticionBase(t)), material: materiaId ?? "" };
@@ -338,13 +392,16 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
         // 10 clases fijas: en los análisis nuevos ya viene así; en los anteriores se redibuja en el navegador
         const img = (!porUnidad && recalculable(s2!) && !conNdviBsi(s2!) ? (await recalcular(s2!, c4)).capas.arcillas : undefined) ?? s2!.capas!.arcillas;
         const op = opacidades?.s2_arcillas ?? 0.8;
-        return { ...base, titulo: porUnidad ? "Arcillas, micas y sulfatos en las unidades elegidas (Sentinel-2 B11/B12)"
-            : "Arcillas, micas y sulfatos al 100 % (Sentinel-2 B11/B12)", capas: [capa(s2!.capas!.natural, 1), capa(img, op)],
-          leyenda: leyendaClases(0, "menos arcilla", "máxima absorción a 2,2 µm"),
-          datos: [...datosBase.slice(0, 2), ["Toma Sentinel-2", toma], ["Cociente", "B11 / B12 (absorción a 2,2 µm: arcillas, micas, sericita, sulfatos)"],
+        const queMide = carbonato ? "Arcillas, micas y carbonatos" : "Arcillas, micas y sulfatos";
+        return { ...base, titulo: porUnidad ? `${queMide} en las unidades elegidas (Sentinel-2 B11/B12)`
+            : `${queMide} al 100 % (Sentinel-2 B11/B12)`, capas: [capa(s2!.capas!.natural, 1), capa(img, op)],
+          leyenda: carbonato ? leyendaClases(0, "menor absorción", "máxima absorción a 2,2–2,3 µm") : leyendaClases(0, "menos arcilla", "máxima absorción a 2,2 µm"),
+          datos: [...datosBase.slice(0, 2), ["Toma Sentinel-2", toma], ["Cociente", carbonato
+            ? "B11 / B12 (absorción a 2,2–2,3 µm: arcillas, micas, sulfatos y también el carbonato de la propia roca)"
+            : "B11 / B12 (absorción a 2,2 µm: arcillas, micas, sericita, sulfatos)"],
             ["Escala", porUnidad ? "10 clases (deciles) dentro de cada unidad elegida, de su suelo visible" : "10 clases de igual número de píxeles (deciles), 100 % del suelo visible"],
             ...(porUnidad ? [["Unidades", listaUds] as [string, string]] : []),
-            ["Filtro de la Prioridad libre", `Pasan las clases bajo ${P(c4.arcilla)}`],
+            ["Filtro de la Prioridad libre", sinArcilla ? notaArcilla : `Pasan las clases bajo ${P(c4.arcilla)}`],
             ["Presentación", `Sobre la imagen real 4-3-2, opacidad ${Math.round(op * 100)} %`], ["Excluido", "Vegetación, nubes y agua (no se mide)"]],
           fuente: "Sentinel-2 L2A (ESA Copernicus) · INGEMMET" };
       }
@@ -416,8 +473,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
           datos: [...datosBase.slice(0, 2), ["Toma Sentinel-2", toma],
             ["Rojo = B12", "SWIR 2 · 2,19 µm (20 m)"], ["Verde = B11", "SWIR 1 · 1,61 µm (20 m)"], ["Azul = B2", "Azul · 0,49 µm (10 m)"],
             ["Motivo", "El infrarrojo de onda corta separa las rocas por su mineralogía mejor que el color visible"],
-            ["Arenisca, cuarcita, arena", "Reflejan alto y parejo en B11 y B12: tonos claros"],
-            ["Arcillas, micas, carbonatos", "Absorben a 2,2 µm (B12): cambian de tono frente a la roca cuarzosa"],
+            ...filasSwir(),
             ["Vegetación · agua", "Vegetación en verde (B11 > B12); agua y humedad oscuras"],
             ["Ventaja", "El SWIR atraviesa mejor la bruma que el visible"]],
           fuente: "Sentinel-2 L2A (ESA Copernicus) · INGEMMET" };
@@ -479,7 +535,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
           : [...new Set(res.afloramientos.map((a) => a.unidad))]).map((nombre) => ({ nombre })) };
       case "unidades":
         // análisis bibliográfico de las unidades elegidas para la Prioridad libre (informe.unidades en el servidor)
-        return { ...base, escala: res.escala_usada === "100K" ? "1:100 000" : "1:50 000",
+        return { ...base, escala: res.escala_usada === "100K" ? "1:100 000" : "1:50 000", extra: { filtros },
           unidades: (unidadesPrio ?? []).map((u) => {
             const zs = res.afloramientos.filter((a) => a.unidad === u.nombre);
             const porTexto = new Map<string, { texto: string; litologia: string; roca: string; ha: number }>();
@@ -507,7 +563,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
         // COSTO PUESTO EN PLANTA (27/12/2026): en soles, km de la ruta + montos del usuario (solo si los ingresó)
         const pcos = leerCostos(materiaId);
         const cos = r_ && hayCostos(pcos) ? costoPlanta({ pista: r_.resumen.pista, trocha: r_.resumen.trocha, a_pie: r_.resumen.a_pie }, pcos) : null;
-        return { ...base,
+        return { ...base, extra: { filtros },
           zonas_s2: res.afloramientos.filter((a) => st.get(a.id)?.ndvi_pct != null).map((a) => {
             const x = st.get(a.id)!;
             return { unidad: a.unidad, clase: a.clase, ha: a.area_ha, ndvi: x.ndvi_pct, bsi: x.bsi_pct, ferr: x.ferruginosa_pct, arcilla: x.anomalia_arcilla_pct ?? 0 };
@@ -576,7 +632,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
         const fha = (x: number) => `${Math.round(x).toLocaleString("es-PE")} ha`;
         return { ...base, titulo: "Mapa de prioridad libre",
           capas: [{ png: pl.url, crs: "4326", bbox: pl.bbox, opacidad: 0.95 }], zonas: zonasElegidas(0),
-          leyenda: [{ color: "#16c55e", texto: pl.sinSatelite ? "Unidad elegida LIBRE" : "Unidad elegida que pasa los 3 filtros y está LIBRE" },
+          leyenda: [{ color: "#16c55e", texto: pl.sinSatelite ? "Unidad elegida LIBRE" : `Unidad elegida ${pasaTxt}` },
             { color: "#2563eb", texto: "En concesión titulada o en trámite (negociable)" },
             { color: "#facc15", texto: "Libre, pero chacra, poblado, vía o río" },
             { color: "#7dd3fc", texto: "Sobre derecho extinguido" },
@@ -584,9 +640,10 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
             { color: "#a855f7", texto: "En concesión dentro de un área restringida (con permiso)" }, ...leyendaElegidas],
           datos: [...datosBase.slice(0, 2),
             ["Criterio", pl.sinSatelite ? "Unidades elegidas − áreas prohibidas (sin Sentinel-2: no descuenta hierro ni arcillas)"
-              : "Unidades elegidas ∩ NDVI bajo ∩ ferruginosa baja ∩ arcilla baja − áreas prohibidas (restringidas aparte: con permiso)"],
+              : `Unidades elegidas${filtrosS2.map((f) => ` ∩ ${f.bajo}`).join("")} − áreas prohibidas (restringidas aparte: con permiso)`],
             ...(pl.unidades?.length ? [["Unidades usadas", pl.unidades.map((u) => u.replace(/^Grupo [^-]+ - /, "")).join(", ")] as [string, string]] : []),
-            ...(!pl.sinSatelite ? [["Filtros (percentil dentro de cada unidad)", filtros] as [string, string]] : []),
+            ...(!pl.sinSatelite ? [["Filtros (percentil dentro de cada unidad)", filtros || "ninguno (cortes en P100)"] as [string, string]] : []),
+            ...(!pl.sinSatelite && sinArcilla ? [["Arcilla", notaArcilla] as [string, string]] : []),
             ["Libre (verde)", fha(pl.libre)], ["En concesión (azul)", fha(pl.negociable)],
             ["Chacra, poblado, vía (amarillo)", fha(pl.noApto)], ["Derecho extinguido (celeste)", fha(pl.extinguido)],
             ["Libre con permiso (turquesa)", fha(pl.libreRestr ?? 0)], ["Concesión con permiso (violeta)", fha(pl.negRestr ?? 0)],
@@ -607,7 +664,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
             { color: "#14b8a6", texto: "Libre en área restringida (se puede pedir; operar requiere permiso)" },
             { color: "#a855f7", texto: "En concesión dentro de un área restringida (con permiso)" }, ...leyendaElegidas],
           datos: [...datosBase.slice(0, 2),
-            ["Criterio", "Unidades elegidas ∩ NDVI bajo − áreas prohibidas (SIN descontar hierro ni arcilla; restringidas aparte: con permiso)"],
+            ["Criterio", `Unidades elegidas ∩ NDVI bajo − áreas prohibidas (SIN descontar ${sinArcilla ? "el hierro" : "hierro ni arcilla"}; restringidas aparte: con permiso)`],
             ...(pn.unidades?.length ? [["Unidades usadas", pn.unidades.map((u) => u.replace(/^Grupo [^-]+ - /, "")).join(", ")] as [string, string]] : []),
             ["Filtro (percentil dentro de cada unidad)", `NDVI < ${P(c4.p_ndvi)}`],
             ["Libre (verde)", fha(pn.libre)], ["En concesión (azul)", fha(pn.negociable)],
@@ -673,7 +730,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
   });
 
   async function generar() {
-    try { localStorage.setItem(CLAVE_AUTOR, autor); localStorage.setItem(CLAVE_EMPRESA, empresa); localStorage.setItem(CLAVE_PROYECTO, proyecto); localStorage.setItem("prospector-rmi:formato-lamina", formato); localStorage.setItem("prospector-rmi:formato-informe", formatoInf); localStorage.setItem("prospector-rmi:lamina-concesion", conBorde ? "si" : "no"); localStorage.setItem("prospector-rmi:lamina-petitorio", conPet ? "si" : "no"); } catch { /* sin almacenamiento */ }
+    try { localStorage.setItem(CLAVE_AUTOR, autor); localStorage.setItem(CLAVE_EMPRESA, empresa); localStorage.setItem(claveProyecto(materiaId), proyecto); localStorage.setItem("prospector-rmi:formato-lamina", formato); localStorage.setItem("prospector-rmi:formato-informe", formatoInf); localStorage.setItem("prospector-rmi:lamina-concesion", conBorde ? "si" : "no"); localStorage.setItem("prospector-rmi:lamina-petitorio", conPet ? "si" : "no"); } catch { /* sin almacenamiento */ }
     const paginas: string[] = [];
     const juego = (Object.keys(NOMBRES) as Tipo[]).filter((x) => elegidas.has(x) && !disponible[x]);
     const ctrl = new AbortController();
@@ -704,7 +761,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
               for (const q of await paginasDe(t)) {
                 const ob = q.objeto as { nombre?: string } | undefined;
                 ents.push({ t, q, lamina: !TEXTO.has(t),
-                  texto: t === "coordenadas" ? `Ficha de coordenadas · ${ob?.nombre ?? ""}` : TITULO_TEXTO[t] ?? NOMBRES[t] });
+                  texto: t === "coordenadas" ? `Ficha de coordenadas · ${ob?.nombre ?? ""}` : TITULO_TEXTO[t] ?? nombreTipo(t) });
               }
             }
             // con EMIT el subcapítulo de teledetección lo dice en el título
@@ -733,7 +790,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
               if (!conTitulos) k++;
               const sub = unaSola ? undefined : `${n}.${k}`;
               if (e.lamina) lam++;
-              const etiqueta = e.lamina ? `Lámina ${lam}. ${TITULO_LAMINA[e.t] ?? NOMBRES[e.t]}` : e.texto;
+              const etiqueta = e.lamina ? `Lámina ${lam}. ${tituloLamina(e.t) ?? nombreTipo(e.t)}` : e.texto;
               if (conTitulos) indice.push({ nivel: 2, texto: etiqueta, pagina: pag });
               else if (!unaSola) indice.push({ nivel: 1, texto: `${sub} ${etiqueta}`, pagina: pag });
               cuerpo.push({ ...e.q, pagina: pag, paginas: nPag,
@@ -858,7 +915,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
         <label>
           <input type="checkbox" disabled={!!no || ocupado} checked={!no && elegidas.has(t)}
             onChange={() => setElegidas((s) => { const x = new Set(s); if (x.has(t)) x.delete(t); else x.add(t); return x; })} />
-          <span><b>{NOMBRES[t]}</b>{no ? <small>{no}</small>
+          <span><b>{nombreTipo(t)}</b>{no ? <small>{no}</small>
             : n > 1 ? <small>{n} páginas: {objetosCoord.map((o) => String(o.nombre ?? "")).join(" · ")}</small> : null}</span>
         </label>
         <span className="estado-lam">
