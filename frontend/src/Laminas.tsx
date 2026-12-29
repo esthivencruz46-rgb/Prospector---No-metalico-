@@ -20,7 +20,7 @@ import { filtrarPng, leerSel } from "./emitFiltro";
 
 type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "emit_g2" | "emit_g1" | "protegidas" | "concesiones" | "libres"
   | "geologia_completa" | "geologia_desc" | "topografia" | "vista3d" | "carta_nacional" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "petitorio" | "petitorio_vertices" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "figuras" | "analisis" | "geologia"
-  | "introduccion" | "metodos" | "referencias" | "coordenadas" | "social";
+  | "introduccion" | "metodos" | "referencias" | "coordenadas" | "social" | "perfil";
 /** páginas de texto del informe (pie «Página N de T» y título de capítulo); las demás son LÁMINAS con cajetín */
 const TEXTO = new Set<Tipo>(["introduccion", "metodos", "coordenadas", "petitorio_vertices", "antecedentes", "unidades", "estratigrafia",
   "figuras", "analisis", "referencias", "social"]);
@@ -32,7 +32,7 @@ const CAPITULOS: { titulo: string; subs: { titulo?: string; tipos: Tipo[] }[] }[
   { titulo: "Introducción y área de estudio", subs: [{ tipos: ["introduccion", "carta_nacional", "coordenadas", "ruta"] }] },
   { titulo: "Materiales y métodos", subs: [{ tipos: ["metodos"] }] },
   { titulo: "Resultados", subs: [
-    { titulo: "Geología y relieve", tipos: ["geologia_completa", "geologia_desc", "topografia", "vista3d"] },
+    { titulo: "Geología y relieve", tipos: ["geologia_completa", "geologia_desc", "perfil", "topografia", "vista3d"] },
     { titulo: "Teledetección Sentinel-2", tipos: ["natural", "swir", "ndvi", "bsi", "ferruginosas", "arcillas", "emit_g2", "emit_g1"] },
     { titulo: "Condición legal y social del área", tipos: ["protegidas", "concesiones", "libres", "social"] },
     { titulo: "Áreas prioritarias y petitorio", tipos: ["geologia_libre", "prioridad", "prioridad_ndvi", "petitorio", "petitorio_vertices"] }] },
@@ -59,6 +59,7 @@ const TITULO_LAMINA: Partial<Record<Tipo, string>> = {
   protegidas: "Áreas protegidas y restringidas", concesiones: "Concesiones mineras", libres: "Zonas libres y aptas para cantera",
   geologia_libre: "Geología elegida en zonas libres", prioridad: "Prioridad libre", prioridad_ndvi: "Prioridad geología + NDVI",
   petitorio: "Cuadrículas de 100 ha y petitorio", lugares: "Lugares citados en los boletines",
+  perfil: "Perfil geológico A–A'",
 };
 const MAX_PAGINAS = 40;          // límite de POST /informe (PeticionInforme.paginas)
 interface Props {
@@ -81,6 +82,8 @@ interface Props {
                     sinSatelite: boolean; unidades?: string[] } | null;
   /** cuadrículas de 100 ha sobre lo libre y petitorios propuestos (láminas «petitorio» y «petitorio_vertices») */
   petitorio100?: ResultadoC100 | null;
+  /** PERFIL GEOLÓGICO A–A' trazado por el usuario (28/12/2026), solo si la línea pasa por el área analizada */
+  perfil?: { linea: number[][]; ev: number; profundidad: number | null; corredor: number } | null;
   ruta?: { ruta: Ruta; destino: { lat: number; lon: number; nombre: string } } | null;
   /** si no hay ruta trazada, la lámina de ruta la calcula sola (planta → zona con más ha libres o centro de la cuadrícula) */
   rutaAuto?: () => Promise<{ ruta: Ruta; destino: { lat: number; lon: number; nombre: string } }>;
@@ -126,6 +129,12 @@ function proyectoGuardado(id: string | undefined, nombre: string): string {
   } catch { return proyectoDefecto(id, nombre); }
 }
 const EMPRESA_DEFECTO = "KEDA Perú Building Materials Company";
+/** cajetín de una lámina suelta fuera de esta ventana (perfil geológico, 28/12/2026): los mismos datos guardados */
+export function datosCajetin(materiaId: string | undefined, materia: string): { autor: string; empresa: string; proyecto: string } {
+  let autor = "", empresa = EMPRESA_DEFECTO;
+  try { autor = localStorage.getItem(CLAVE_AUTOR) ?? ""; empresa = localStorage.getItem(CLAVE_EMPRESA) ?? EMPRESA_DEFECTO; } catch { /* sin almacenamiento */ }
+  return { autor, empresa, proyecto: proyectoGuardado(materiaId, materia) };
+}
 /** «UTM 404640 E · 8555560 N (zona 18S)» (sin separador de miles, como el formulario de INGEMMET) */
 const utmTexto = (lat: number, lon: number) => {
   const u = utm(lat, lon);
@@ -150,6 +159,7 @@ const NOMBRES: Record<Tipo, string> = {
   social: "Condición social: comunidades campesinas y nativas, pueblos indígenas y conflictos", geologia_completa: "Mapa geológico de la cuadrícula",
   geologia_desc: "Descripción de las unidades geológicas", topografia: "Mapa topográfico",
   vista3d: "Vista 3D de la concesión (relieve con la geología y las capas del visor)",
+  perfil: "Perfil geológico A–A' (corte con buzamiento aparente, fallas e intrusivos)",
   geologia_libre: "Geología elegida en zonas libres (sin filtros satelitales)",
   prioridad: "Prioridad libre de la geología elegida (∩ NDVI · ferruginosa · arcilla)",
   prioridad_ndvi: "Prioridad geología + NDVI (sin filtros de hierro ni arcilla)",
@@ -165,7 +175,7 @@ const NOMBRES: Record<Tipo, string> = {
   geologia: "Geología de interés (zonas A/B/C)",
 };
 
-export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, concesion, res, s2, materia, materiaId, prioridadLibre, prioridadNdvi, geologiaLibre, petitorio100, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, emit, onCerrar }: Props) {
+export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, concesion, res, s2, materia, materiaId, prioridadLibre, prioridadNdvi, geologiaLibre, petitorio100, perfil, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, emit, onCerrar }: Props) {
   const porUnidad = !!ambitoUnidades?.length;
   const listaUds = (ambitoUnidades ?? []).map((u) => u.replace(/^Grupo [^-]+ - /, "")).join(", ");
   const [autor, setAutor] = useState(() => { try { return localStorage.getItem(CLAVE_AUTOR) ?? ""; } catch { return ""; } });
@@ -230,6 +240,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
     geologia_completa: res.soloSatelite ? "necesita la geología" : null,
     geologia_desc: res.soloSatelite ? "necesita la geología" : null,
     topografia: null, carta_nacional: null,
+    perfil: perfil ? null : "traza el perfil A–A' (botón «Perfil geológico» de la concesión o en «Más»)",
     vista3d: concesion3d && analisis3d ? null : "elige una concesión (el 3D es de la concesión)",     // la Carta Nacional la baja el servidor de GEOCATMIN
     antecedentes: res.soloSatelite ? "necesita la geología" : null,
     unidades: res.soloSatelite ? "necesita la geología" : !unidadesPrio?.length ? "elige unidades para la Prioridad libre" : null,
@@ -377,6 +388,8 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
       extra: { filtros, km_fabrica: kmFab, fuente_s2: (s2?.fuente ?? "").replace(/ \(.*\)$/, ""), sin_satelite: !s2?.disponible,
         carta: escalas.size > 1 ? "1:50 000 y 1:100 000" : res.escala_usada === "100K" ? "1:100 000" : "1:50 000",
         unidades_elegidas: (unidadesPrio ?? []).map((u) => u.nombre),
+        // el perfil geológico en métodos y referencias, solo si su lámina va en el informe (28/12/2026)
+        perfil: perfil && elegidas.has("perfil") ? { linea: perfil.linea, corredor: perfil.corredor, ev: perfil.ev } : null,
         // EMIT (NASA) en métodos y referencias, solo si sus láminas van en el informe
         emit: emit && (elegidas.has("emit_g2") || elegidas.has("emit_g1"))
           ? { fecha: emit.fecha_utc.slice(0, 10).split("-").reverse().join("/"), nubes: emit.nubes_escena, area: emit.area } : null } };
@@ -545,6 +558,9 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
         return { ...base, titulo: `Vista 3D · concesión ${concesion3d!.nombre}`, subtitulo: "", vistas: r.vistas, leyenda: r.leyenda, datos: r.datos,
           fuente: "Copernicus DEM 30 m · INGEMMET (GEOCATMIN) · Esri · Sentinel-2" };
       }
+      case "perfil":
+        // PERFIL GEOLÓGICO A–A' (28/12/2026): el servidor arma el corte y la lámina completa (backend/perfil.py)
+        return { ...base, titulo: esConc ? celda.nombre ?? "" : `Cuadrícula ${celda.codigo}`, perfil: { ...perfil!, letra: "A" } };
       case "topografia":
         return { ...base, titulo: esConc ? "Mapa topográfico de la concesión" : "Mapa topográfico de la cuadrícula", fuente: "Copernicus DEM GLO-30 (ESA) · INGEMMET",
           datos: datosBase.slice(0, 2) };

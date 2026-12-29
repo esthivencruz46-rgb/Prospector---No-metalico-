@@ -635,6 +635,32 @@ def introduccion(p: dict) -> bytes:
 
 
 # ------------------------------------------------------------------ 2. MATERIALES Y MÉTODOS
+def _metodo_perfil(pf: dict) -> str:
+    """Cómo se construyó el perfil geológico A–A' (backend/perfil.py, método de PerfilGeo)."""
+    donde = ""
+    try:
+        import perfil as perfil_
+        lin = perfil_.Linea(pf["linea"])
+        donde = f" (azimut {perfil_.cuadrante(lin.az)}, {lin.L / 1000:.2f} km)".replace(".", ",")
+    except Exception:  # noqa: BLE001
+        pass
+    corr = f"{float(pf.get('corredor') or 1500) / 1000:g}".replace(".", ",")
+    ev = float(pf.get("ev") or 1)
+    evt = f"{ev:g}".replace(".", ",")
+    exag = (f" El corte se dibujó con exageración vertical ×{evt}: los buzamientos se ven más empinados que en la realidad."
+            if ev > 1 else " El corte se dibujó sin exageración vertical (escalas iguales).")
+    return (f"La sección se construyó a lo largo de la línea A–A' trazada por el usuario{donde}, sobre el relieve Copernicus "
+            "DEM 30 m y la carta geológica de INGEMMET (1:50 000; 1:100 000 donde no hay hoja 1:50 000). Las medidas de rumbo "
+            f"y buzamiento de la carta a ≤ {corr} km de la línea se proyectan a ella siguiendo su rumbo (en perpendicular si el "
+            "rumbo es casi paralelo al perfil) y se convierten en buzamiento aparente: tan δa = tan δ · |cos(α − β)|, con δ el "
+            "buzamiento real, α la dirección de buzamiento y β el azimut del perfil (Ragan, 2009). Las rocas sedimentarias y "
+            "metamórficas se prolongan en profundidad como pliegue similar, con el orden estratigráfico y los espesores de la "
+            "carta; las fallas, como planos con el buzamiento típico de su tipo y el sentido que indica la carta; los intrusivos, "
+            "como cuerpos de borde irregular que se ensanchan en profundidad, con apófisis y aureola de contacto. Lo que no "
+            "tiene datos se extrapola con la columna (tono claro). Es una construcción preliminar que se verifica en campo "
+            "(Groshong, 2006)." + exag)
+
+
 def metodos(p: dict) -> bytes:
     b = _base(p)
     ex = p.get("extra") or {}
@@ -657,6 +683,10 @@ def metodos(p: dict) -> bytes:
     if _material(p) != SILICE and not _propia(p):
         fuentes.append(["Química de muestras", "INGEMMET (estudios de rocas y minerales industriales) y tablas de boletines",
                         "puntual", "a ≤ 10 km"])
+    pf = ex.get("perfil") or {}
+    if pf.get("linea"):
+        fuentes.append(["Estructuras (perfil)", "INGEMMET · carta 1:50 000: rumbo y buzamiento, fallas y pliegues", "1:50 000",
+                        f"consulta {hoy}"])
     secc = [{"titulo": "Fuentes de información",
              "tabla": {"cab": ["Información", "Fuente", "Escala", "Fecha"], "anchos": [0.22, 0.42, 0.16, 0.20], "filas": fuentes}},
             {"titulo": "Clasificación geológica",
@@ -692,6 +722,8 @@ def metodos(p: dict) -> bytes:
                                   + "La NASA valida diez minerales (calcita, dolomita, clorita, vermiculita, goethita, hematita, yeso, "
                                     "caolinita, illita/moscovita y montmorillonita); el cuarzo no tiene absorciones en ese rango y la "
                                     "vegetación y las nubes tapan la señal."]})
+    if pf.get("linea"):
+        secc.append({"titulo": "Perfil geológico A–A'", "parrafos": [_metodo_perfil(pf)]})
     secc.append({"titulo": "Condición legal y uso del suelo", "nueva_columna": True,
                  "parrafos": ["El catastro minero (titulados, en trámite, extinguidos) y las áreas reservadas se consultan en vivo en "
                               "GEOCATMIN. Las áreas prohibidas (ANP de uso indirecto, zonas arqueológicas, defensa…) se excluyen; las "
@@ -842,6 +874,12 @@ def referencias(p: dict) -> bytes:
             "Clark, R. N., Swayze, G. A., Livo, K. E., Kokaly, R. F., Sutley, S. J., Dalton, J. B., McDougal, R. R. y Gent, C. A. "
             "(2003). Imaging spectroscopy: Earth and planetary remote sensing with the USGS Tetracorder and expert systems. "
             "Journal of Geophysical Research, 108(E12), 5131."])
+    if ((p.get("extra") or {}).get("perfil") or {}).get("linea"):
+        metodos_ = sorted(metodos_ + [
+            "Groshong, R. H. (2006). 3-D Structural Geology: A Practical Guide to Quantitative Surface and Subsurface Map "
+            "Interpretation (2.ª ed.). Berlín: Springer.",
+            "Ragan, D. M. (2009). Structural Geology: An Introduction to Geometrical Techniques (4.ª ed.). Cambridge: "
+            "Cambridge University Press."])
     norma = ["Decreto Supremo N.º 014-92-EM (1992). Texto Único Ordenado de la Ley General de Minería. Lima: Ministerio de Energía y Minas.",
              "Decreto Supremo N.º 020-2020-EM (2020). Reglamento de Procedimientos Mineros. Lima: Ministerio de Energía y Minas."]
     docs = [_ref_doc(k) for k in _docs_citados(p)]

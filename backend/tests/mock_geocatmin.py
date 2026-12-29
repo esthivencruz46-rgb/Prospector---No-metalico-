@@ -5,13 +5,15 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from shapely.geometry import Point, Polygon, box, shape
+from shapely.geometry import LineString, Point, Polygon, box, shape
 from shapely.geometry.polygon import orient
 
 
 def esri(g):
     if g.geom_type == "Point":
         return {"x": g.x, "y": g.y}
+    if g.geom_type in ("LineString", "MultiLineString"):
+        return {"paths": [list(map(list, ls.coords)) for ls in getattr(g, "geoms", [g])]}
     g = orient(g, sign=-1.0)
     return {"rings": [list(map(list, g.exterior.coords))] + [list(map(list, h.coords)) for h in g.interiors]}
 
@@ -105,6 +107,50 @@ CAPAS["SERV_OTRAS_FUENTES"] = {
     5: [({"TIPO": "Socioambiental", "CASO": "Caso de prueba por el agua", "UBICACION": "Distrito X",
           "ESTADO_ACTUAL": "No se registraron nuevos hechos durante el mes de julio del 2016."}, Point(-76.45, -12.95))],
 }
+# PERFIL GEOLÓGICO (28/12/2026): zona −75.66…−75.54 / −11.65…−11.55 con franjas N–S de la carta 1:50 000 (atributos
+# completos como GEOCATMIN), medidas de rumbo y buzamiento (capa 0), una falla normal (capa 2) y un sinclinal (capa 3)
+_G50 = {"TIPO_UNIDAD": "Sedimentaria", "CTG_UNIDAD": "Formación", "MODO_EMPLA": " "}
+CAPAS["SERV_GEOLOGIA_50K_INTEGRADA"][7] += [
+    ({**_G50, "ETIQUETA": "Ki-chi", "UNIDAD": "Grupo Goyllarisquizga - Formación Chimú", "LITOLOGIA": "Areniscas cuarzosas",
+      "LITO1": "Arenisca", "DESCRIP": "Areniscas cuarzosas blancas", "E_MIN_MA": 137, "E_MAX_MA": 145, "GROSOR_M": "600"},
+     box(-75.66, -11.65, -75.64, -11.55)),
+    ({**_G50, "ETIQUETA": "Ki-sa", "UNIDAD": "Grupo Goyllarisquizga - Formación Santa", "LITOLOGIA": "Calizas",
+      "LITO1": "Caliza", "DESCRIP": "Calizas grises", "E_MIN_MA": 130, "E_MAX_MA": 135, "GROSOR_M": "150"},
+     box(-75.64, -11.65, -75.62, -11.55)),
+    ({**_G50, "ETIQUETA": "Ki-ca", "UNIDAD": "Grupo Goyllarisquizga - Formación Carhuaz", "LITOLOGIA": "Lutitas",
+      "LITO1": "Lutita", "DESCRIP": "Lutitas y limolitas", "E_MIN_MA": 125, "E_MAX_MA": 130, "GROSOR_M": "400"},
+     box(-75.62, -11.65, -75.60, -11.55)),
+    ({**_G50, "ETIQUETA": "Ki-fa", "UNIDAD": "Grupo Goyllarisquizga - Formación Farrat", "LITOLOGIA": "Areniscas",
+      "LITO1": "Arenisca", "DESCRIP": "Areniscas blancas", "E_MIN_MA": 113, "E_MAX_MA": 120, "GROSOR_M": "300"},
+     box(-75.60, -11.65, -75.58, -11.55)),
+    ({**_G50, "ETIQUETA": "Ki-ca", "UNIDAD": "Grupo Goyllarisquizga - Formación Carhuaz", "LITOLOGIA": "Lutitas",
+      "LITO1": "Lutita", "DESCRIP": "Lutitas y limolitas", "E_MIN_MA": 125, "E_MAX_MA": 130, "GROSOR_M": "400"},
+     box(-75.58, -11.65, -75.57, -11.55)),
+    ({"TIPO_UNIDAD": "Sedimento", "CTG_UNIDAD": "Depósito", "ETIQUETA": "Qh-al", "UNIDAD": "Depósito aluvial",
+      "LITOLOGIA": "Gravas", "LITO1": "Grava", "DESCRIP": "Gravas y arenas", "E_MIN_MA": 0, "E_MAX_MA": 0.0117},
+     box(-75.57, -11.65, -75.56, -11.55)),
+    ({"TIPO_UNIDAD": "Plutónica", "CTG_UNIDAD": "Súper Unidad", "MODO_EMPLA": "1", "ETIQUETA": "KsP-to",
+      "UNIDAD": "Súper Unidad de Prueba", "LITOLOGIA": "Tonalita", "LITO1": "Tonalita", "DESCRIP": "Tonalitas",
+      "E_MIN_MA": 60, "E_MAX_MA": 80}, box(-75.56, -11.65, -75.54, -11.55)),
+]
+_P0 = lambda az, buz, d, u, x, y, codi=201: ({"CODI": codi, "TIPO_DATO_ESTRUCTURAL": "Estrato inclinado", "AZIMUT": az,  # noqa: E731
+                                             "BUZAMIENTO": buz, "DIRECCION_BUZAMIENTO": d, "UNIDAD": u}, Point(x, y))
+CAPAS["SERV_GEOLOGIA_50K_INTEGRADA"][0] = [
+    _P0(0, 40, "E", "Grupo Goyllarisquizga - Formación Chimú", -75.65, -11.600),
+    _P0(0, 30, "E", "Grupo Goyllarisquizga - Formación Carhuaz", -75.61, -11.601),
+    _P0(180, 35, "O", "Grupo Goyllarisquizga - Formación Carhuaz", -75.575, -11.600),
+    ({"CODI": 101, "TIPO_DATO_ESTRUCTURAL": "Punto litológico", "AZIMUT": None, "BUZAMIENTO": None,
+      "DIRECCION_BUZAMIENTO": " ", "UNIDAD": "Súper Unidad de Prueba"}, Point(-75.55, -11.60)),
+]
+CAPAS["SERV_GEOLOGIA_50K_INTEGRADA"][2] = [
+    ({"CODI": 1111, "TIPO": "1111", "CINEMATICA": "Nx", "VERGENCIA": "3", "NOMBRE": "<Null>", "SISTEMA": "Falla de prueba",
+      "RUMBO": "N-S"}, LineString([(-75.625, -11.65), (-75.625, -11.55)])),
+    ({"CODI": 1129, "TIPO": "1129", "CINEMATICA": " ", "VERGENCIA": " ", "NOMBRE": "<Null>", "SISTEMA": " ", "RUMBO": " "},
+     LineString([(-75.645, -11.65), (-75.645, -11.55)])),
+]
+CAPAS["SERV_GEOLOGIA_50K_INTEGRADA"][3] = [
+    ({"CODI": 1225, "TIPO": "1225", "NOMBRE": "Sinclinal de prueba"}, LineString([(-75.59, -11.65), (-75.59, -11.55)])),
+]
 NOMBRES = {9: "Arena Silícea", 43: "Sílice", 22: "Dolomia"}
 
 
@@ -190,8 +236,11 @@ class H(BaseHTTPRequestHandler):
         else:
             g = q.get("geometry")
             if g:
-                d = json.loads(g)
-                sg = Polygon(d["rings"][0])
+                if g.lstrip().startswith("{"):
+                    d = json.loads(g)
+                    sg = Polygon(d["rings"][0]) if "rings" in d else box(d["xmin"], d["ymin"], d["xmax"], d["ymax"])
+                else:                   # recuadro «x0,y0,x1,y1» (esriGeometryEnvelope)
+                    sg = box(*map(float, g.split(",")))
                 feats = [f for f in feats if sg.intersects(f["_g"])]
             elif svc == "SERV_CATASTRO_MINERO_WGS84":
                 feats = filtro_where(q.get("where"), feats)

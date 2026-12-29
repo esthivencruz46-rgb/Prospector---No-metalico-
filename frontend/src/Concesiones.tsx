@@ -3,7 +3,7 @@
 // dibuja (solo el borde, cian) en el mapa y, si el usuario marca la casilla al generar, en las láminas y el informe PDF.
 // Nada más cambia. Siempre en vivo: al abrir la app se vuelve a consultar si tiene más de 24 h.
 import { useEffect, useState } from "react";
-import { Download, Layers, MapPin, PenLine, Pickaxe, RefreshCw, Trash2, X, Box, Scan, FileText, Search } from "lucide-react";
+import { Download, Layers, MapPin, PenLine, Pickaxe, RefreshCw, Trash2, X, Box, Scan, FileText, Search, Spline } from "lucide-react";
 import { api, type ConcesionElegida, type GeologiaConcesion } from "./api";
 
 export const CLAVE_CONCESION = "prospector-rmi:concesion";
@@ -226,6 +226,8 @@ export default function PanelConcesion(p: {
   onManual: (d: { nombre: string; codigo: string; zona: number; datum: string; vertices: number[][]; estado?: string; origen?: string }) => Promise<void>;
   /** visor 3D de la concesión (19/12/2026) */
   onVer3D: () => void;
+  /** perfil geológico A–A' de la concesión (28/12/2026) */
+  onPerfil: () => void;
   /** analizar SOLO la concesión (su polígono), con o sin Sentinel-2 (19/12/2026) */
   onAnalizar: (conSentinel: boolean) => void;
   analizando: boolean;
@@ -291,6 +293,7 @@ export default function PanelConcesion(p: {
           <div className="fila-exp">
             <button onClick={p.onEncuadrar}><MapPin size={14} /> Ver en el mapa</button>
             <button className="btn-3d" onClick={p.onVer3D}><Box size={14} /> Ver en 3D</button>
+            <button className="btn-perfil" onClick={p.onPerfil}><Spline size={14} /> Perfil geológico</button>
           </div>
           <div className="analizar-conc">
             <button className="primario" disabled={p.analizando} onClick={() => p.onAnalizar(true)}><Scan size={14} /> Analizar la concesión <small>geología + Sentinel-2</small></button>

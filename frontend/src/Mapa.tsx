@@ -342,6 +342,9 @@ interface Props {
   /** canteras con química y lugares que citan los boletines en la cuadrícula (números de BoletinesCelda) */
   /** MEDIR (19/12/2026): punto elegido y la vía más cercana de cada fuente (la primera = la más cercana) */
   medicion?: { lat: number; lon: number; vias: { lat: number; lon: number; m: number; tipo: string; nombre: string }[] } | null;
+  /** PERFIL GEOLÓGICO (28/12/2026): línea A–A' ([lon, lat]; 1 punto mientras se traza), corredor de las medidas (m a
+   *  cada lado) y las medidas de rumbo y buzamiento que usó el corte, numeradas como en su tabla */
+  perfil?: { puntos: number[][]; corredor: number; medidas: { n: number; lat: number; lon: number; origen: string; texto: string }[] } | null;
   /** puntos de campo guardados por el usuario (20/12/2026) */
   puntosGuardados?: { lat: number; lon: number; fecha: string; nota: string; analizado?: string }[];
   puntosBoletin?: { n: number; clase: string; nombre: string; lat: number; lon: number; nivel: string | null; unidad: string;
@@ -871,6 +874,45 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     g.addTo(m);
     capaMedir.current = g;
   }, [p.medicion]);
+
+  // ---- PERFIL GEOLÓGICO A–A' (28/12/2026): la línea con A y A', el corredor de las medidas y las medidas usadas
+  const capaPerfil = useRef<L.LayerGroup | null>(null);
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    if (!m.getPane("perfil")) m.createPane("perfil").style.zIndex = "656";
+    capaPerfil.current?.remove();
+    const pf = p.perfil;
+    if (!pf || !pf.puntos.length) { capaPerfil.current = null; return; }
+    const g = L.layerGroup();
+    const ll = pf.puntos.map(([lon, lat]) => L.latLng(lat, lon));
+    if (ll.length === 2) {
+      // corredor: rectángulo a ±corredor m de la línea (donde se buscan las medidas que se proyectan)
+      const [a, b] = ll;
+      const latm = (a.lat + b.lat) / 2;
+      const mx = 111320 * Math.cos((latm * Math.PI) / 180), my = 110540;
+      const dx = (b.lng - a.lng) * mx, dy = (b.lat - a.lat) * my, L0 = Math.hypot(dx, dy) || 1;
+      const ox = (-dy / L0) * pf.corredor, oy = (dx / L0) * pf.corredor;
+      const lado = (q: L.LatLng, s: number) => L.latLng(q.lat + (s * oy) / my, q.lng + (s * ox) / mx);
+      const esq = [lado(a, 1), lado(b, 1), lado(b, -1), lado(a, -1)];
+      L.polygon(esq, { pane: "perfil", color: "#f8fafc", weight: 1, dashArray: "4 5", fill: true, fillColor: "#0b1118", fillOpacity: 0.08, interactive: false }).addTo(g);
+      L.polyline(ll, { pane: "perfil", color: "#0b1118", weight: 7, opacity: 0.85, interactive: false }).addTo(g);
+      L.polyline(ll, { pane: "perfil", color: "#ef4444", weight: 4, interactive: false }).addTo(g);
+    }
+    for (const md of pf.medidas) {
+      L.circleMarker([md.lat, md.lon], { pane: "perfil", radius: 5, color: "#0b1118", weight: 2,
+        fillColor: md.origen === "directa" ? "#f8fafc" : "#94a3b8", fillOpacity: 1 })
+        .bindTooltip(`${md.n} · ${md.texto}`, { direction: "top" }).addTo(g);
+      L.marker([md.lat, md.lon], { pane: "perfil", interactive: false, keyboard: false,
+        icon: L.divIcon({ className: "etq-med-perfil", html: `<span>${md.n}</span>`, iconSize: [0, 0] }) }).addTo(g);
+    }
+    ll.forEach((q, i) => {
+      L.marker(q, { pane: "perfil", interactive: false, keyboard: false,
+        icon: L.divIcon({ className: "etq-perfil", html: `<span>${i === 0 ? "A" : "A'"}</span>`, iconSize: [0, 0] }) }).addTo(g);
+    });
+    g.addTo(m);
+    capaPerfil.current = g;
+  }, [p.perfil]);
 
   // ---- puntos de campo guardados (20/12/2026): banderita cobre numerada
   const capaMisPuntos = useRef<L.LayerGroup | null>(null);

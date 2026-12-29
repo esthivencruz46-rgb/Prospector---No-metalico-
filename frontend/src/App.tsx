@@ -7,7 +7,7 @@ import {
   api, MATERIALES_RESPALDO,
   type Afloramiento, type Bibliografia, type Concesion, type Curvas, type FilaBarrido, type Formacion, type Ruta, type TipoTramo, type Tonelaje, type HojaFormacion, type Material,
   type ResultadoBusqueda, type ResultadoSentinel, type StatSentinel, API_URL, cambiarServidor,
-  type ConcesionBreve, type ConcesionCerca, type DistanciaCarretera, type ViaCercana, type ConcesionElegida, type GeologiaConcesion, type LugarBuscado, lecturasZonas, codigoAnalisisConcesion } from "./api";
+  type ConcesionBreve, type ConcesionCerca, type DistanciaCarretera, type ViaCercana, type ConcesionElegida, type GeologiaConcesion, type LugarBuscado, type DatosPerfil, lecturasZonas, codigoAnalisisConcesion } from "./api";
 import { AYUDA_CAPAS, GUIA_PASOS } from "./ayudaCapas";
 import EditorMaterias from "./EditorMaterias";
 import Laminas from "./Laminas";
@@ -32,9 +32,10 @@ import CostoPlanta from "./CostoPlanta";
 import PanelConcesion, { CLAVE_CONCESION, colorUnidad, concesionGuardada, csvGeologia, tocaCelda } from "./Concesiones";
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import Respaldo, { respaldoPendiente } from "./Respaldo";
+import PerfilGeologico, { AJUSTES_PERFIL, guardarPerfil, lineaEnArea, perfilGuardado, type AjustesPerfil } from "./PerfilGeologico";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
-  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera, BookmarkPlus, Info, DatabaseBackup, KeyRound } from "lucide-react";
+  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera, BookmarkPlus, Info, DatabaseBackup, KeyRound, Spline } from "lucide-react";
 import { componerPrioridadSilice, mascaraZonas, type PrioridadLibre } from "./prioridadLibre";
 import {
   borrarAdjunto, borrarAnalisis, borrarTodosLosAnalisis, codigosConAnalisis, elegirRaiz, escritorApp, escritorLaptop,
@@ -1613,6 +1614,56 @@ export default function App() {
   const medicionMapa = useMemo(() => (medida?.estado === "ok" ? { lat: medida.lat, lon: medida.lon, vias: medida.vias }
     : medida ? { lat: medida.lat, lon: medida.lon, vias: [] } : null), [medida]);
   const concesionesMapa = useMemo(() => (concesion ? [concesion] : undefined), [concesion]);
+  // PERFIL GEOLÓGICO A–A' (28/12/2026, pedido del usuario: «en la zona de petitorio o concesión… en base al perfil que yo
+  // desee»): una línea por área (la concesión elegida o «libre»), guardada en el dispositivo con sus ajustes
+  const [verPerfil, setVerPerfil] = useState(false);
+  const [trazandoPerfil, setTrazandoPerfil] = useState<"A" | "B" | null>(null);
+  const clavePerfil = concesion ? `c:${concesion.codigo}` : "libre";
+  const [perfilPuntos, setPerfilPuntos] = useState<number[][]>(() => perfilGuardado(clavePerfil)?.linea ?? []);
+  const [ajustesPerfil, setAjustesPerfil] = useState<AjustesPerfil>(() => perfilGuardado(clavePerfil)?.ajustes ?? AJUSTES_PERFIL);
+  const [perfilDatos, setPerfilDatos] = useState<DatosPerfil | null>(null);
+  const clavePerfilAntes = useRef(clavePerfil);
+  useEffect(() => {        // otra concesión: su línea guardada (o ninguna)
+    if (clavePerfilAntes.current === clavePerfil) return;
+    clavePerfilAntes.current = clavePerfil;
+    const g = perfilGuardado(clavePerfil);
+    setPerfilPuntos(g?.linea ?? []);
+    setAjustesPerfil(g?.ajustes ?? AJUSTES_PERFIL);
+    setPerfilDatos(null);
+    setTrazandoPerfil(null);
+  }, [clavePerfil]);
+  useEffect(() => {
+    if (perfilPuntos.length === 2) guardarPerfil(clavePerfilAntes.current, perfilPuntos, ajustesPerfil);
+  }, [perfilPuntos, ajustesPerfil]);
+  /** toque en el mapa mientras se traza: primero A, luego A' (y se arma el corte) */
+  function puntoPerfil(lat: number, lon: number) {
+    if (trazandoPerfil === "A") {
+      setPerfilPuntos([[lon, lat]]);
+      setPerfilDatos(null);
+      setTrazandoPerfil("B");
+      return;
+    }
+    setPerfilPuntos((ps) => (ps.length ? [ps[0], [lon, lat]] : [[lon, lat]]));
+    setTrazandoPerfil(null);
+    setVerPerfil(true);
+  }
+  function cancelarTrazoPerfil() {
+    setTrazandoPerfil(null);
+    setPerfilPuntos((ps) => (ps.length === 2 ? ps : perfilGuardado(clavePerfil)?.linea ?? []));
+  }
+  function abrirPerfil(forzar = false) {
+    if (verPerfil && !forzar) { setVerPerfil(false); setTrazandoPerfil(null); return; }
+    setVerPerfil(true);
+    setVerConc(false); setVerRanking(false); setVerSuper(false); setVerBiblio(false); setVerVig(false); setVerResp(false);
+    setVerBarrido(false); setVerPetitorio(false);
+    setModoMedir(false); setMedida(null); setModoPunto(false); setModoRuta(false);
+  }
+  // en el mapa solo con el panel abierto o mientras se traza (objeto FIJO mientras no cambie)
+  const perfilMapa = useMemo(() => ((verPerfil || trazandoPerfil) && perfilPuntos.length ? {
+    puntos: perfilPuntos, corredor: ajustesPerfil.corredor,
+    medidas: (perfilDatos?.medidas ?? []).map((m) => ({ n: m.n, lat: m.lat, lon: m.lon, origen: m.origen,
+      texto: `${String(Math.round(m.rumbo) % 360).padStart(3, "0")}°/${m.buz}° ${m.dir} · ${m.unidad || "—"}${m.origen === "misma" ? " (misma unidad, otro punto)" : ""}` })),
+  } : null), [verPerfil, trazandoPerfil, perfilPuntos, ajustesPerfil.corredor, perfilDatos]);
   function medirEn(lat: number, lon: number) {
     setMedida({ lat, lon, estado: "cargando", vias: [] });
     api.viaCercana(lat, lon)
@@ -2557,6 +2608,7 @@ export default function App() {
     if (eligiendoC100) { alternarMiC100(lat, lng); return; }
     if (modoPunto) { marcarPuntoMapa(lat, lng); return; }
     if (modoMedir) { medirEn(lat, lng); return; }
+    if (trazandoPerfil) { puntoPerfil(lat, lng); return; }
     if (modoRuta) {
       setModoRuta(false);
       calcularRuta(lat, lng);
@@ -2581,7 +2633,7 @@ export default function App() {
   /** 1 toque en el celular (26/12/2026, pedido del usuario: «un toque, ver la geología o el lugar que deseo; dos toques,
    *  analizar la cuadrícula 1:25 000»): la ficha del punto sola, abajo, sin la tarjeta que tapaba la geología. */
   function toqueMapa(lat: number, lng: number, sobreResultado: boolean) {
-    if ((verPetitorio && pet.eligiendo && pet.activo) || eligiendoC100 || modoPunto || modoMedir || modoRuta) {
+    if ((verPetitorio && pet.eligiendo && pet.activo) || eligiendoC100 || modoPunto || modoMedir || modoRuta || trazandoPerfil) {
       enfocarEn(lat, lng, sobreResultado);    // los modos (petitorio, punto, medir, ruta) siguen igual
       return;
     }
@@ -2605,6 +2657,7 @@ export default function App() {
     if (eligiendoC100) { if (tactil) alternarMiC100(lat, lng); return; }
     if (modoPunto) { if (tactil) marcarPuntoMapa(lat, lng); return; }
     if (modoMedir) { if (tactil) medirEn(lat, lng); return; }
+    if (trazandoPerfil) { if (tactil) puntoPerfil(lat, lng); return; }
     if (modoRuta) {   // en el celular el toque simple llega aquí
       setModoRuta(false);
       calcularRuta(lat, lng);
@@ -2697,9 +2750,10 @@ export default function App() {
         petitorio={petitorioMapa}
         cuadriculas100={c100Final}
         c100Eligiendo={eligiendoC100}
-        marcandoPunto={modoPunto || modoMedir}
+        marcandoPunto={modoPunto || modoMedir || !!trazandoPerfil}
         puntosGuardados={misPuntos.puntos}
         medicion={medicionMapa}
+        perfil={perfilMapa}
         c100Mios={misC100}
         area={area}
         afloramientos={afloramientosMapa}
@@ -2735,7 +2789,7 @@ export default function App() {
         onClickMapa={clicMapa}
         onEnfocar={enfocarEn}
         onToque={toqueMapa}
-        onVerTodo={() => { if (!modoRuta && !modoPunto && !modoMedir) setFocoCelda(null); }}
+        onVerTodo={() => { if (!modoRuta && !modoPunto && !modoMedir && !trazandoPerfil) setFocoCelda(null); }}
       />
 
       {foco && !celdaSel && !sugerir && (
@@ -3266,6 +3320,7 @@ export default function App() {
             return { nombre, libre: suma("haLibre"), negociable: suma("haNegociable"), pasa: prioUnidades[nombre]?.pctPasa ?? null };
           })}
           petitorio100={c100Final}
+          perfil={perfilPuntos.length === 2 && lineaEnArea(perfilPuntos, celdaArea) ? { linea: perfilPuntos, ...ajustesPerfil } : null}
           geologiaLibre={geoLibre ? { url: geoLibre.url, bbox: geoLibre.bbox, libre: geoLibre.haLibre, negociable: geoLibre.haNegociable,
             noApto: geoLibre.haNoApto, extinguido: geoLibre.haExtinguido, libreRestr: geoLibre.haLibreRestr, negRestr: geoLibre.haNegRestr, sinSatelite: true, unidades: [...unidadesPrio] } : null}
           prioridadNdvi={prioNdvi ? { url: prioNdvi.url, bbox: prioNdvi.bbox, libre: prioNdvi.haLibre, negociable: prioNdvi.haNegociable,
@@ -3352,6 +3407,15 @@ export default function App() {
             geologia={geoConcVigente?.estado === "ok" ? geoConcVigente.datos : undefined} />
         </Suspense>
       )}
+      {verPerfil && !(tactil && trazandoPerfil) && (
+        <PerfilGeologico linea={perfilPuntos} ajustes={ajustesPerfil} onAjustes={setAjustesPerfil} concesion={concesion}
+          trazando={trazandoPerfil} onCancelarTrazo={cancelarTrazoPerfil}
+          onTrazar={() => { setTrazandoPerfil("A"); setCeldaSel(null); setModoMedir(false); setMedida(null); setModoPunto(false); setModoRuta(false); }}
+          onLinea={(l) => { setPerfilPuntos(l); setPerfilDatos(null); }} onResultado={setPerfilDatos}
+          puntoRuta={destino ? { lat: destino.lat, lon: destino.lon, nombre: "Destino de la ruta" } : null}
+          materiaId={materiaSel.id} materiaNombre={materiaSel.nombre} guardar={guardarResultado}
+          onCerrar={() => { setVerPerfil(false); setTrazandoPerfil(null); }} />
+      )}
       {verPuntos && (
         <PanelPuntosGuardados puntos={misPuntos.puntos} enLinea={enLinea} guardando={leyendoGps}
           onGuardarAqui={() => void guardarPuntoAqui()} onIr={irAPuntoGuardado} onAnalizar={analizarPuntoGuardado}
@@ -3371,6 +3435,7 @@ export default function App() {
           onCsvGeologia={(d) => void guardarArchivo(new Blob([csvGeologia(d)], { type: "text/csv;charset=utf-8" }), `Geologia_${d.codigo}_${d.nombre.replace(/[^\w-]+/g, "_")}.csv`)}
           onQuitar={() => setConcesion(null)}
           onVer3D={() => { setVer3d(true); if (tactil) setVerConc(false); }}
+          onPerfil={() => abrirPerfil(true)}
           onAnalizar={(conS2) => void analizarConcesion(conS2)}
           analizando={fase === "buscando" || cargandoS2}
           onActualizar={() => actualizarConcesion(false)}
@@ -3594,13 +3659,15 @@ export default function App() {
           onClick={() => { setVerBiblio((v) => !v); setVerSuper(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><BookText size={20} /></button>
         <button aria-label="Barrido de región" data-desc="Puntúa muchas cuadrículas a la vez, sin créditos" className={verBarrido ? "oculto activo-barrido" : "oculto"}
           onClick={() => { setVerBarrido((v) => !v); setVerSuper(false); setVerCapas(false); }}><Radar size={20} /></button>
+        <button aria-label="Perfil geológico" data-desc="Corte A–A' con buzamiento aparente, fallas e intrusivos"
+          className={verPerfil || trazandoPerfil ? "oculto activo" : "oculto"} onClick={() => abrirPerfil()}><Spline size={20} /></button>
         <button aria-label="Copia de seguridad" data-desc="Guarda carpetas, análisis y adjuntos en un archivo (para Google Drive)"
           className={verResp ? "oculto activo" : "oculto"}
           onClick={() => { setVerResp((v) => !v); setVerVig(false); setVerCapas(false); setVerRanking(false); setVerSuper(false); setVerPetitorio(false); }}>
           <DatabaseBackup size={20} />{!verResp && respaldoPendiente() && <span className="insignia punto" />}</button>
         </div>
         <button className={masAbierto ? "solo-cel mas-btn activo" : "solo-cel mas-btn"} aria-label={masAbierto ? "Cerrar" : "Más herramientas"}
-          data-desc={masAbierto ? "Ocultar las herramientas de uso ocasional" : "Carpetas, vigilancia del catastro, biblioteca, barrido de región y copia de seguridad"}
+          data-desc={masAbierto ? "Ocultar las herramientas de uso ocasional" : "Carpetas, vigilancia del catastro, biblioteca, barrido de región, perfil geológico y copia de seguridad"}
           onClick={() => setMasAbierto((v) => !v)}>
           {masAbierto ? <X size={20} /> : <MoreHorizontal size={20} />}
           {!masAbierto && vig.noLeidas > 0 && <span className="insignia">{vig.noLeidas}</span>}
@@ -3705,6 +3772,13 @@ export default function App() {
           </div>
         );
       })()}
+      {trazandoPerfil && (tactil || !verPerfil) && (
+        <div className="banda-ruta banda-punto">
+          <Spline size={15} /> <b>{trazandoPerfil === "A" ? "Toca el punto A (inicio del perfil)" : "Ahora toca el punto A' (fin del perfil)"}</b>
+          <small>(conviene cortar las capas en ángulo recto)</small>
+          <button onClick={cancelarTrazoPerfil}>Cancelar</button>
+        </div>
+      )}
       {modoMedir && (
         <div className="banda-ruta banda-punto">
           <Ruler size={15} /> <b>Toca un punto</b> <small>(distancia a la carretera más cercana; cada toque mide de nuevo)</small>

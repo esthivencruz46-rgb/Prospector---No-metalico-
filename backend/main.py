@@ -732,6 +732,47 @@ def visor_3d(p: PeticionVisor3D):
         raise HTTPException(502, f"No se pudo armar el visor 3D: {type(e).__name__}") from e
 
 
+class PeticionPerfil(BaseModel):
+    linea: list[list[float]] = Field(..., min_length=2, max_length=2)   # [[lon, lat] de A, [lon, lat] de A']
+    ev: float = 1                      # exageración vertical (1–10)
+    profundidad: float | None = None   # m bajo la cota más baja (None = automática)
+    corredor: float = 1500             # m a cada lado: medidas de rumbo y buzamiento que se proyectan
+    letra: str = "A"
+    concesion: dict | None = None      # {codigo, nombre, geometria}: tramo de la línea dentro de la concesión/petitorio
+    punto_ruta: dict | None = None
+
+
+class PeticionSugerir(BaseModel):
+    geometria: dict
+
+
+@app.post("/perfil")
+def perfil_geologico(p: PeticionPerfil):
+    """PERFIL GEOLÓGICO A–A' (28/12/2026): sección con buzamientos aparentes, fallas, pliegues, intrusivos y
+    cobertura (ver perfil.py). Devuelve la imagen del corte y sus datos."""
+    import perfil
+    try:
+        return perfil.calcular(p.model_dump())
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    except perfil.SinRespuesta as e:
+        raise HTTPException(424, str(e)) from e
+    except Exception as e:  # noqa: BLE001  (424: la app no reintenta)
+        raise HTTPException(424, f"No se pudo armar el perfil: {type(e).__name__}") from e
+
+
+@app.post("/perfil/sugerir")
+def perfil_sugerir(p: PeticionSugerir):
+    """Línea A–A' sugerida para una concesión o petitorio: por su centro y perpendicular al rumbo medio de las capas."""
+    import perfil
+    try:
+        return perfil.sugerir(p.geometria)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(424, f"No se pudo sugerir la línea: {type(e).__name__}") from e
+
+
 @app.post("/concesiones/geologia")
 def concesion_geologia_poligono(p: PeticionGeoConc):
     """Geología de una concesión dada por su polígono (la ingresada por coordenadas): mismo cálculo que el GET."""
@@ -930,6 +971,7 @@ class PeticionLamina(BaseModel):
     objeto: dict = {}                  # página «coordenadas»: concesión o petitorio (vértices, geometría, ficha)
     geologia_resumen: list[dict] = []  # [{unidad, clase, ha, escala}] de la carta en el área
     extra: dict = {}                   # {filtros, carta, km_fabrica, fuente_s2, sin_satelite, unidades_elegidas}
+    perfil: dict | None = None         # lámina «perfil»: {linea, ev, profundidad, corredor, letra, concesion} (perfil.py)
 
 
 # Páginas de texto del informe (hojas A4 verticales, pueden ocupar varias hojas: ver laminas.pagina_texto)
@@ -963,6 +1005,9 @@ def _lamina_png(q: dict) -> bytes:
              "metodos": informe.metodos, "referencias": informe.referencias, "coordenadas": informe.coordenadas,
              "analisis": informe.analisis, "vista3d": laminas.vista3d_pagina,
              "social": informe.social}.get(q.get("tipo"), laminas.generar)
+    if q.get("tipo") == "perfil":
+        import perfil
+        armar = perfil.lamina
     return armar(q)
 
 
@@ -1134,6 +1179,15 @@ def lamina(p: PeticionLamina):
         png = _lamina_png(p.model_dump())
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        if p.tipo != "perfil":
+            raise
+        import perfil
+        if isinstance(e, ValueError):
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        if isinstance(e, perfil.SinRespuesta):
+            raise HTTPException(status_code=424, detail=str(e)) from e
+        raise HTTPException(status_code=424, detail=f"No se pudo armar el perfil: {type(e).__name__}") from e
     return Response(content=png, media_type="image/png")
 
 

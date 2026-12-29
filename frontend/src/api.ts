@@ -548,6 +548,11 @@ export const api = {
     pedir<{ puntos: PuntoEstructural[]; total: number; incompleto: boolean; fuente: string }>(
       `/estructuras?sur=${sur.toFixed(4)}&oeste=${oeste.toFixed(4)}&norte=${norte.toFixed(4)}&este=${este.toFixed(4)}`, undefined, 60000),
   visor3d: (geometria: unknown) => pedir<DatosVisor3D>("/visor3d", { geometria }, 180000),
+  /** PERFIL GEOLÓGICO A–A' (28/12/2026): sección con buzamiento aparente (backend/perfil.py, método de PerfilGeo);
+   *  la primera vez en un mosaico nuevo del relieve (1°×1°) el servidor lo descarga: puede pasar del minuto */
+  perfil: (q: PeticionPerfil) => pedir<ResultadoPerfil>("/perfil", q, 240000),
+  /** línea A–A' sugerida para la concesión: perpendicular al rumbo medio de las capas cercanas */
+  perfilSugerir: (geometria: unknown) => pedir<SugerenciaPerfil>("/perfil/sugerir", { geometria }, 90000),
   viaCercana: (lat: number, lon: number, km = 5) =>
     pedir<{ lat: number; lon: number; km_busqueda: number; vias: ViaCercana[]; nota: string }>(`/via_cercana?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&km=${km}`, undefined, 60000),
   distancia: (lat1: number, lon1: number, lat2: number, lon2: number) =>
@@ -708,6 +713,52 @@ export interface DatosVisor3D {
   texturas: { satelite?: string; geologia?: string; estructuras?: string; curvas?: string };
   avisos: string[]; fuente: string;
 }
+
+/** POST /perfil (28/12/2026): pedido de la sección A–A'. `linea` = [[lon, lat] de A, [lon, lat] de A']. */
+export interface PeticionPerfil {
+  linea: number[][];
+  /** exageración vertical (1 = sin exagerar) */
+  ev: number;
+  /** profundidad bajo la cota más baja (m); null = automática */
+  profundidad: number | null;
+  /** ancho a cada lado de la línea dentro del cual se proyectan las medidas de rumbo y buzamiento (m) */
+  corredor: number;
+  letra: string;
+  concesion?: { codigo: string; nombre: string; geometria: unknown } | null;
+  punto_ruta?: { lat: number; lon: number; nombre: string } | null;
+}
+export interface UnidadPerfil {
+  id: number; codigo: string; nombre: string; corto: string; tipo: string; tipo_txt: string; trama: string;
+  color: string; edad: string; espesor: number | null; escala: string; lito: string;
+}
+/** medida de rumbo y buzamiento usada en el corte: «directa» (proyectada desde el corredor) o de la «misma» unidad */
+export interface MedidaPerfil {
+  n: number; tipo: string; unidad: string; rumbo: number; buz: number; dir: string; aparente: number;
+  posicion_m: number; distancia_m: number; proyeccion: string; origen: "directa" | "misma"; invertido: boolean; lat: number; lon: number;
+}
+export interface FallaPerfil {
+  n: number; etiqueta: string; tipo: string; certeza: string; posicion_m: number; buz: number; dir: string;
+  aparente: number; criterio: string; sistema: string;
+}
+export interface ItemLeyendaPerfil {
+  forma: string; texto: string; sub?: string; trama?: string; rgb?: string; certeza?: string;
+  /** muestra de la trama de la unidad (PNG data URL, 54 × 24) */
+  muestra?: string;
+}
+export interface DatosPerfil {
+  letra: string; linea: number[][]; longitud_m: number; azimut: number; azimut_txt: string; cardinal_a: string; cardinal_b: string;
+  cota_min: number; cota_max: number; cota_base: number; ev: number; escala_h: number; escala_v: number; corredor_m: number;
+  zona: number; carta: string; unidades: UnidadPerfil[]; tramos: { desde: number; hasta: number; unidad: number }[];
+  medidas: MedidaPerfil[]; fallas: FallaPerfil[]; pliegues: { tipo: string; nombre: string; posicion_m: number }[];
+  n_medidas: { directas: number; misma_unidad: number; ejes: number }; fuentes: string[]; avisos: string[];
+  /** GEOCATMIN no respondió en algo (carta, medidas, fallas o pliegues): conviene volver a intentar */
+  fallo?: boolean;
+  concesion: { nombre: string; tramos: number[][] } | null; punto_ruta: { posicion_m: number; distancia_m: number } | null;
+  leyenda: ItemLeyendaPerfil[];
+}
+/** imagen del corte (data URL PNG) y sus datos */
+export interface ResultadoPerfil { imagen: string; datos: DatosPerfil }
+export interface SugerenciaPerfil { linea: number[][]; azimut: number; rumbo_medio: number | null; n_medidas: number; motivo: string; longitud_m: number }
 
 /** GET /via_cercana: tramo más cercano de cada red (MTC por clase y OpenStreetMap), con la distancia en línea recta. */
 export interface ViaCercana { fuente: string; tipo: string; nombre: string; superficie: string; estado: string; m: number; lat: number; lon: number }
