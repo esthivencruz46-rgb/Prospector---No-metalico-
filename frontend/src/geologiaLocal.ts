@@ -50,7 +50,27 @@ function decodificar(s: string): L.LatLngTuple[] {
   return out;
 }
 
-/** Copia local de una escala; `silicea` = solo polígonos con clase A/B/C (arena silícea). */
+const CAMPO_LOCAL: Record<string, number> = { UNIDAD: 0, NAME: 1, ETIQUETA: 1, LITOLOGIA: 2, LITO1: 2, DESCRIP: 3 };
+const escRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** El filtro de la materia prima que recibe GEOCATMIN (`UPPER(CAMPO) LIKE '…'` unidos con OR, materias_primas.py)
+ *  evaluado sobre la ficha guardada en la app (28/12/2026): sin internet, «rocas de interés» sigue a la materia prima
+ *  elegida (antes mostraba siempre la arena silícea). null si no hay filtro que entender. */
+export function predicadoSql(sql: string | null | undefined): ((u: Unidad) => boolean) | null {
+  if (!sql) return null;
+  const pruebas: [number, RegExp][] = [];
+  for (const m of sql.matchAll(/UPPER\((\w+)\)\s+LIKE\s+'((?:[^']|'')*)'/gi)) {
+    const i = CAMPO_LOCAL[m[1].toUpperCase()];
+    if (i === undefined) continue;
+    const patron = m[2].replace(/''/g, "'").split("%").map((t) => t.split("_").map(escRx).join(".")).join("[\\s\\S]*");
+    pruebas.push([i, new RegExp(`^${patron}$`)]);
+  }
+  if (!pruebas.length) return null;
+  return (u) => pruebas.some(([i, rx]) => rx.test((u[i] || "").toUpperCase()));
+}
+
+/** Copia local de una escala; `silicea` = solo rocas de interés: clase A/B/C guardada (arena silícea) o, con
+ *  `setFiltro`, el filtro de otra materia prima. */
 export class CapaGeoLocal extends L.Layer {
   private grupo = L.layerGroup();
   private porHoja = new Map<string, number[]>();
@@ -58,6 +78,8 @@ export class CapaGeoLocal extends L.Layer {
   private render: L.Canvas | null = null;
   private opacidad: number;
   private turno = 0;
+  private filtro: ((u: Unidad) => boolean) | null = null;
+  private claveFiltro = "";
 
   constructor(private escala: "50K" | "100K", private silicea: boolean, opacidad: number, private panel = "geologia") {
     super();
@@ -84,6 +106,17 @@ export class CapaGeoLocal extends L.Layer {
   setOpacity(o: number): this {
     this.opacidad = o;
     this.pols.forEach(({ capa }) => capa.setStyle({ fillOpacity: o, opacity: Math.min(1, o + 0.25) }));
+    return this;
+  }
+
+  /** null = clase A/B/C guardada (arena silícea); con SQL = la materia prima elegida (`predicadoSql`). */
+  setFiltro(sql: string | null): this {
+    const clave = this.silicea ? (sql ?? "") : "";
+    if (clave === this.claveFiltro) return this;
+    this.claveFiltro = clave;
+    this.filtro = this.silicea ? predicadoSql(sql) : null;
+    this.grupo.clearLayers(); this.porHoja.clear(); this.pols.clear();   // se vuelve a armar con el filtro nuevo
+    if ((this as any)._map) this.actualizar();
     return this;
   }
 
@@ -117,7 +150,7 @@ export class CapaGeoLocal extends L.Layer {
     const ids: number[] = [];
     for (const [oid, iu, anillos] of d.p) {
       const u = d.u[iu];
-      if (this.silicea && !u[5]) continue;
+      if (this.silicea && !(this.filtro ? this.filtro(u) : u[5])) continue;
       ids.push(oid);
       const ya = this.pols.get(oid);
       if (ya) { ya.usos++; continue; }
@@ -194,7 +227,18 @@ export async function unidadesEnPunto(lat: number, lon: number): Promise<{ fecha
 export class CapaGeoLocalHuecos extends L.Layer {
   private lienzo: HTMLCanvasElement | null = null;
   private turno = 0;
+  private filtro: ((u: Unidad) => boolean) | null = null;
+  private claveFiltro = "";
   constructor(private opacidad: number, private panel = "geologiaSi") { super(); }
+
+  /** null = clase A/B/C de la arena silícea; con SQL = la 1:100 000 de la materia prima elegida. */
+  setFiltro(sql: string | null): this {
+    if ((sql ?? "") === this.claveFiltro) return this;
+    this.claveFiltro = sql ?? "";
+    this.filtro = predicadoSql(sql);
+    if ((this as any)._map) this.dibujar();
+    return this;
+  }
 
   onAdd(m: L.Map): this {
     const c = L.DomUtil.create("canvas", "huecos-100k") as HTMLCanvasElement;
@@ -278,7 +322,7 @@ export class CapaGeoLocalHuecos extends L.Layer {
       if (!d) continue;
       for (const [, iu, anillos] of d.p) {
         const u = d.u[iu];
-        if (!u[5] || !dentro(anillos)) continue;
+        if (!(this.filtro ? this.filtro(u) : u[5]) || !dentro(anillos)) continue;
         trazar(anillos);
         ctx.fillStyle = u[4]; ctx.fill("evenodd"); ctx.stroke();
         hay++;
@@ -336,6 +380,12 @@ export class CapaGeoHibrida extends L.Layer {
 
   setLayerDefs(defs: unknown): this {
     (this.remota as any).setLayerDefs?.(defs);
+    return this;
+  }
+
+  /** filtro de la copia de la app (rocas de interés de otra materia prima); null = clase de la arena silícea */
+  setFiltroLocal(sql: string | null): this {
+    this.local.setFiltro(sql);
     return this;
   }
 }

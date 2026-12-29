@@ -8,6 +8,7 @@ sigue dibujando el navegador directo desde GEOCATMIN, encima. Misma regla que `g
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import threading
 import time
@@ -59,7 +60,9 @@ def _vacia(tam: tuple[int, int]) -> bytes:
 def complemento_100k(oeste: float, sur: float, este: float, norte: float, ancho: int, alto: int,
                      material: str | None = None) -> bytes:
     ancho, alto = max(8, min(ancho, 2048)), max(8, min(alto, 2048))
-    clave = f"{material}|{oeste:.4f},{sur:.4f},{este:.4f},{norte:.4f}|{ancho}x{alto}"
+    sql = _sql100(material)
+    # la clave lleva el FILTRO, no solo el nombre: al editar la materia prima la imagen se vuelve a armar (28/12/2026)
+    clave = f"{hashlib.sha1(sql.encode()).hexdigest()[:16]}|{oeste:.4f},{sur:.4f},{este:.4f},{norte:.4f}|{ancho}x{alto}"
     with _candado:
         ahora = time.time()
         for k in [k for k, v in _cache.items() if ahora - v[0] > _HORAS * 3600]:
@@ -70,7 +73,7 @@ def complemento_100k(oeste: float, sur: float, este: float, norte: float, ancho:
     x1, y1 = libres._merc(este, norte)
     bbox, tam = (x0, y0, x1, y1), (ancho, alto)
     cien = _export_rgba("SERV_GEOLOGIA_100K_INTEGRADA", bbox, tam, layers="show:6",
-                        layerDefs=json.dumps({"6": _sql100(material)}))
+                        layerDefs=json.dumps({"6": sql}))
     if cien is None:
         raise RuntimeError("GEOCATMIN (1:100 000) no respondió")
     if not cien[..., 3].any():

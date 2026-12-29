@@ -154,3 +154,27 @@ def test_mas_moderno_manda_en_la_quimica():
     assert [m["sitio"] for _, m, _ in vig] == ["Cantera X", "Cerro Y"] and vig[0][1]["anio"] == 2019
     assert sup[0][1]["anio"] == 2009 and "2019" in sup[0][1]["superada_por"]
     assert cm.anio_muestra({"proyecto": "GE34A3 (2016): Junín"}, None) == 2016
+
+
+def test_capa_interes_100k_se_redibuja_al_editar_la_materia(monkeypatch):
+    """«Edité una capa de interés y no se actualiza» (28/12/2026): la imagen del complemento 1:100 000 se guardaba
+    por el NOMBRE de la materia prima 6 h; ahora la clave lleva el filtro SQL: al cambiar las palabras se vuelve a pedir."""
+    import numpy as np
+    import geologia_mapa as gm
+    llamadas = []
+
+    def exportar(servicio, bbox, tam, **extra):
+        llamadas.append(extra.get("layerDefs"))
+        return np.zeros((tam[1], tam[0], 4), np.uint8)          # vacía: no hace falta la 1:50 000
+    monkeypatch.setattr(gm, "_export_rgba", exportar)
+    gm._cache.clear()
+    sql = {"v": "UPPER(LITOLOGIA) LIKE '%DOLOMIA%'"}
+    monkeypatch.setattr(gm, "_sql100", lambda material: sql["v"])
+    args = (-76.0, -12.0, -75.9, -11.9, 256, 256, "mi_materia")
+    gm.complemento_100k(*args)
+    gm.complemento_100k(*args)
+    assert len(llamadas) == 1                                    # mismo filtro: de la caché
+    sql["v"] = "UPPER(LITOLOGIA) LIKE '%DOLOMIA%' OR UPPER(LITOLOGIA) LIKE '%MARMOL%'"
+    gm.complemento_100k(*args)
+    assert len(llamadas) == 2 and "MARMOL" in llamadas[-1]       # filtro editado: imagen nueva
+

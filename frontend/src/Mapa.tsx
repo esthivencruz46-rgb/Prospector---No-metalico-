@@ -183,10 +183,14 @@ class CapaComplemento100 extends L.Layer {
   private imagen: L.ImageOverlay | null = null;
   private espera: number | undefined;
   private pedido = 0;
+  private version: string | undefined;
   constructor(private material: string | undefined, private opacidad: number, private panel = "geologiaSi") { super(); }
-  setMaterial(m: string | undefined) {
-    if (m === this.material) return;
+  /** `v` = firma del filtro: al EDITAR la materia prima (mismo nombre, otras palabras) cambia y la imagen se vuelve a
+   *  pedir (28/12/2026: antes salía la anterior hasta 6 h, en caché del navegador y del servidor). */
+  setMaterial(m: string | undefined, v?: string) {
+    if (m === this.material && v === this.version) return;
     this.material = m;
+    this.version = v;
     if (this._map) this.actualizar();
   }
   setOpacity(o: number) { this.opacidad = o; this.imagen?.setOpacity(o); return this; }
@@ -212,7 +216,7 @@ class CapaComplemento100 extends L.Layer {
     const ancho = Math.round(z.x - a.x), alto = Math.round(z.y - a.y);
     if (ancho < 8 || alto < 8) return;
     const url = api.urlComplemento100({ oeste: b.getWest(), sur: b.getSouth(), este: b.getEast(), norte: b.getNorth() },
-      Math.min(ancho, 2048), Math.min(alto, 2048), this.material);
+      Math.min(ancho, 2048), Math.min(alto, 2048), this.material, this.version);
     const n = ++this.pedido;
     const nueva = L.imageOverlay(url, b, { pane: this.panel, opacity: this.opacidad, interactive: false });
     const listo = (ok: boolean) => {
@@ -291,7 +295,20 @@ class CapaInteres extends L.Layer {
   }
   setOpacity(o: number) { this.cincuenta.setOpacity(o); this.huecos.setOpacity(o); this.huecosLocal.setOpacity(o); return this; }
   setLayerDefs(defs: unknown) { this.cincuenta.setLayerDefs(defs); return this; }
-  setMaterial(id: string | undefined) { this.huecos.setMaterial(id); }
+  setMaterial(id: string | undefined, v?: string) { this.huecos.setMaterial(id, v); }
+  /** copia de la app (sin internet): rocas de interés de la materia prima elegida; null = clase de la arena silícea */
+  setFiltroLocal(sql50: string | null, sql100: string | null) {
+    this.cincuenta.setFiltroLocal(sql50);
+    this.huecosLocal.setFiltro(sql100);
+  }
+}
+
+/** Firma corta de un texto (FNV-1a): cambia cuando cambia el filtro de la materia prima. */
+function firma(s: string | undefined): string | undefined {
+  if (!s) return undefined;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36);
 }
 
 interface Props {
@@ -355,6 +372,11 @@ interface Props {
   /** EMIT (NASA, 27/12/2026): mapa de minerales por píxel de 60 m de la cuadrícula (PNG en la grilla lat/lon de la NASA) */
   capaEmit?: { url: string; bbox: [number, number, number, number]; opacidad: number } | null;
   concesionesSel?: { codigo: string; nombre: string; estado: string; titular: string; ha_poligono: number; geometria: { type: string; coordinates: unknown } }[];
+  /** derechos mineros de UN titular (28/12/2026, «pones TWYFORD y te aparecen las concesiones de dicha empresa»): borde
+   *  fino (ámbar vigentes, gris punteado los demás), debajo de la concesión elegida; tocar uno = elegirlo */
+  titularConc?: { codigo: string; nombre: string; estado: string; vigente: boolean; ha_total: number | null;
+    geometria: { type: string; coordinates: unknown } | null }[] | null;
+  onTitularConc?: (codigo: string) => void;
   /** barrido de región: cuadrículas pintadas por puntaje (1 = la mejor) */
   barrido?: { codigo: string; sur: number; oeste: number; norte: number; este: number; puntaje: number | null; puesto: number | null }[];
   /** petitorio: grilla de cuadrículas de 100 ha (1 km UTM WGS84) y las elegidas */
@@ -983,6 +1005,33 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     capaConc.current = g;
   }, [p.concesionesSel]);
 
+  // ---- derechos de un titular (28/12/2026): bordes finos en el pane «titular» (z 643, debajo de la elegida)
+  const capaTit = useRef<L.LayerGroup | null>(null);
+  const alTitular = useRef(p.onTitularConc);
+  alTitular.current = p.onTitularConc;
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    if (!m.getPane("titular")) m.createPane("titular").style.zIndex = "643";
+    capaTit.current?.remove();
+    capaTit.current = null;
+    const cs = (p.titularConc ?? []).filter((c) => c.geometria);
+    if (!cs.length) return;
+    const g = L.layerGroup();
+    const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+    for (const c of cs) {
+      const col = c.vigente ? "#f59e0b" : "#94a3b8";
+      const gj = { type: "Feature", properties: {}, geometry: c.geometria } as unknown as GeoJSON.Feature;
+      L.geoJSON(gj, { pane: "titular", style: { color: col, weight: 1.8, opacity: 0.95, dashArray: c.vigente ? undefined : "5 4",
+        fillColor: col, fillOpacity: 0.1 } })
+        .bindTooltip(`<b>${esc(c.nombre)}</b> · ${esc(c.codigo)}<br/>${esc(c.estado)}${c.ha_total != null ? ` · ${c.ha_total.toLocaleString("es-PE")} ha` : ""}`, { sticky: true })
+        .on("click", () => { clicEnResultado.current = true; alTitular.current?.(c.codigo); })
+        .addTo(g);
+    }
+    g.addTo(m);
+    capaTit.current = g;
+  }, [p.titularConc]);
+
   // ---- geología de la concesión elegida (18/12/2026): un color por unidad, en el pane «geoConc» (z 644)
   const capaGeoConc = useRef<L.LayerGroup | null>(null);
   useEffect(() => {
@@ -1139,7 +1188,11 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     if (!c) return;
     c.geo50_si?.setLayerDefs?.({ 7: p.sqlInteres?.sql50 || sqlSilice(["LITOLOGIA", "DESCRIP"]) });
     c.geo100_si?.setLayerDefs?.({ 6: p.sqlInteres?.sql100 || sqlSilice(["DESCRIP"]) });
-    c.geo50_si?.setMaterial?.(p.sqlInteres?.id);
+    c.geo50_si?.setMaterial?.(p.sqlInteres?.id, firma(p.sqlInteres?.sql100));
+    // sin internet (copia de la app): la arena silícea usa su clase A/B/C guardada; las demás, su propio filtro
+    const silice = !p.sqlInteres?.id || p.sqlInteres.id === "arena_silicea";
+    c.geo50_si?.setFiltroLocal?.(silice ? null : p.sqlInteres?.sql50 ?? null, silice ? null : p.sqlInteres?.sql100 ?? null);
+    c.geo100_si?.setFiltroLocal?.(silice ? null : p.sqlInteres?.sql100 ?? null);
     c.fotos_doc?.setActiva?.(p.sqlInteres?.id);
   }, [p.sqlInteres?.sql50, p.sqlInteres?.sql100, p.sqlInteres?.id]);
 

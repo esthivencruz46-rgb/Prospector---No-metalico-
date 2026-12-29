@@ -7,7 +7,11 @@ import {
   api, MATERIALES_RESPALDO,
   type Afloramiento, type Bibliografia, type Concesion, type Curvas, type FilaBarrido, type Formacion, type Ruta, type TipoTramo, type Tonelaje, type HojaFormacion, type Material,
   type ResultadoBusqueda, type ResultadoSentinel, type StatSentinel, API_URL, cambiarServidor,
-  type ConcesionBreve, type ConcesionCerca, type DistanciaCarretera, type ViaCercana, type ConcesionElegida, type GeologiaConcesion, type LugarBuscado, type DatosPerfil, lecturasZonas, codigoAnalisisConcesion } from "./api";
+  type ConcesionBreve, type ConcesionCerca, type DistanciaCarretera, type ViaCercana, type ConcesionElegida, type GeologiaConcesion, type LugarBuscado, type DatosPerfil, type ConcesionesTitular, type TitularBreve, lecturasZonas, codigoAnalisisConcesion, alFaltarMateria } from "./api";
+import { reponerPropias } from "./materiasPropias";
+
+// materias primas propias: si el servidor de internet las perdió (se reinició), se vuelven a subir y la consulta se repite
+alFaltarMateria(() => reponerPropias());
 import { AYUDA_CAPAS, GUIA_PASOS } from "./ayudaCapas";
 import EditorMaterias from "./EditorMaterias";
 import Laminas from "./Laminas";
@@ -29,13 +33,13 @@ import Supermaduras, { SupermadurasCelda } from "./Supermaduras";
 import BoletinesCelda, { type PuntoBoletin } from "./BoletinesCelda";
 import SocialCelda from "./SocialCelda";
 import CostoPlanta from "./CostoPlanta";
-import PanelConcesion, { CLAVE_CONCESION, colorUnidad, concesionGuardada, csvGeologia, tocaCelda } from "./Concesiones";
+import PanelConcesion, { CLAVE_CONCESION, colorUnidad, concesionGuardada, csvGeologia, csvTitular, tocaCelda } from "./Concesiones";
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import Respaldo, { respaldoPendiente } from "./Respaldo";
 import PerfilGeologico, { AJUSTES_PERFIL, guardarPerfil, lineaEnArea, perfilGuardado, type AjustesPerfil } from "./PerfilGeologico";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
-  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera, BookmarkPlus, Info, DatabaseBackup, KeyRound, Spline } from "lucide-react";
+  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera, BookmarkPlus, Info, DatabaseBackup, KeyRound, Spline, Building2, Download, Pencil } from "lucide-react";
 import { componerPrioridadSilice, mascaraZonas, type PrioridadLibre } from "./prioridadLibre";
 import {
   borrarAdjunto, borrarAnalisis, borrarTodosLosAnalisis, codigosConAnalisis, elegirRaiz, escritorApp, escritorLaptop,
@@ -213,11 +217,24 @@ interface CeldaGuardada {
   biblio?: Bibliografia; // boletines y memorias de la zona (se recopila al guardar)
 }
 
+/** Concesión guardada en una carpeta (28/12/2026, pedido del usuario: «que las concesiones se puedan guardar en carpeta,
+ *  así como las cuadrículas»): su ficha y su polígono (se abre sin volver a consultar el catastro; sirve también para las
+ *  ingresadas por coordenadas y para «mi petitorio») y lo recopilado de su análisis (código «C-…», como sus láminas). */
+interface ConcesionGuardada {
+  clave: string;          // código del análisis de la concesión: C-<código> (C-<código>-<huella> si es ingresada)
+  agregada: string;       // ISO
+  nota: string;
+  conc: ConcesionElegida;
+  datos: DatosCelda | null; // null = aún sin analizar
+  adjuntos?: Adjunto[];
+}
+
 interface Carpeta {
   id: string;
   nombre: string;
   creada: string;
   celdas: CeldaGuardada[];
+  concesiones?: ConcesionGuardada[]; // derechos mineros guardados (28/12/2026)
   adjuntos?: Adjunto[]; // documentos generales de la carpeta
 }
 
@@ -236,8 +253,14 @@ function pesoLegible(b: number): string {
   return b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** Ruta del adjunto dentro de «Prospector RMI»: <carpeta>/<cuadrícula>/adjuntos o <carpeta>/adjuntos. */
-const rutaAdjuntos = (k: Carpeta, codigo: string | null) => (codigo ? [k.nombre, codigo, "adjuntos"] : [k.nombre, "adjuntos"]);
+/** carpeta de una concesión guardada en el dispositivo: <carpeta>/Concesiones/<código> <nombre> */
+const dirConcesion = (g: ConcesionGuardada) => ["Concesiones", `${g.conc.codigo} ${g.conc.nombre}`.slice(0, 80)];
+/** Ruta del adjunto dentro de «Prospector RMI»: <carpeta>/<cuadrícula>/adjuntos, <carpeta>/Concesiones/<concesión>/adjuntos
+ *  (código «C-…») o <carpeta>/adjuntos. */
+const rutaAdjuntos = (k: Carpeta, codigo: string | null) => {
+  const g = codigo?.startsWith("C-") ? k.concesiones?.find((x) => x.clave === codigo) : undefined;
+  return g ? [k.nombre, ...dirConcesion(g), "adjuntos"] : codigo ? [k.nombre, codigo, "adjuntos"] : [k.nombre, "adjuntos"];
+};
 
 function leerCarpetas(): Carpeta[] {
   try {
@@ -279,23 +302,57 @@ function datosDeAnalisis(r: ResultadoBusqueda, s: ResultadoSentinel | null): Dat
 function csvCarpeta(c: Carpeta, fabrica: [number, number]): string {
   const q = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const n = (v: number | null | undefined) => (v == null ? "" : String(v).replace(".", ","));
-  const filas = [["cuadricula", "nota", "tipo", "clase", "nombre_o_unidad", "litologia", "roca_dominante",
+  const filas = [["cuadricula_o_concesion", "nota", "tipo", "clase", "nombre_o_unidad", "litologia", "roca_dominante",
     "area_ha", "limpia_S2_pct", "hierro_S2", "arcillas_S2",
     "lat", "lon", "km_fabrica"].join(";")];
-  for (const g of c.celdas) {
-    const d = g.datos;
+  const agregar = (nombre: string, nota: string, d: DatosCelda | null) => {
     if (!d || !d.zonas.length) {
-      filas.push([q(g.codigo), q(g.nota), q(d ? "sin hallazgos" : "sin analizar"), ...Array(11).fill("")].join(";"));
-      continue;
+      filas.push([q(nombre), q(nota), q(d ? "sin hallazgos" : "sin analizar"), ...Array(11).fill("")].join(";"));
+      return;
     }
     for (const z of d.zonas) {
-      filas.push([q(g.codigo), q(g.nota), q("zona favorable"), q(z.clase), q(z.unidad), q(z.litologia), q(z.roca_dominante),
+      filas.push([q(nombre), q(nota), q("zona favorable"), q(z.clase), q(z.unidad), q(z.litologia), q(z.roca_dominante),
         n(z.area_ha), n(z.limpia), n(z.oxidos), n(z.arcillas),
         n(+z.lat.toFixed(6)), n(+z.lon.toFixed(6)),
         n(+distanciaKm(fabrica[0], fabrica[1], z.lat, z.lon).toFixed(1))].join(";"));
     }
-  }
+  };
+  for (const g of c.celdas) agregar(g.codigo, g.nota, g.datos);
+  for (const g of c.concesiones ?? []) agregar(`concesión ${g.conc.codigo} ${g.conc.nombre}`, g.nota, g.datos);
   return "﻿" + filas.join("\r\n"); // BOM: Excel abre las tildes bien
+}
+
+/** Líneas del análisis (zonas, áreas protegidas, libres) para «ficha.txt» de una cuadrícula o de una concesión. */
+function lineasAnalisis(d: DatosCelda, fabrica: [number, number], area: string): string[] {
+  const L: string[] = [];
+  L.push(`ANÁLISIS ${new Date(d.fecha).toLocaleString("es-PE")} · geología ${d.escala ?? "—"}`
+    + (d.sentinel ? ` · Sentinel-2 ${d.sentinel.periodo} (${d.sentinel.pct_area_valida}% útil)` : " · sin Sentinel-2"), "");
+  L.push(`ZONAS FAVORABLES (${d.zonas.length})`);
+  for (const z of [...d.zonas].sort((a, b) => a.clase.localeCompare(b.clase) || b.area_ha - a.area_ha)) {
+    L.push(`- [${z.clase}] ${z.unidad} · ${z.area_ha} ha · ${z.litologia}`
+      + (z.roca_dominante ? ` · dominante: ${z.roca_dominante}` : ""));
+    const m = [z.limpia != null && `${z.limpia} % limpia (S2)`, z.oxidos != null && `hierro ${z.oxidos}`,
+      z.arcillas != null && `arcillas ${z.arcillas}`].filter(Boolean).join(" · ");
+    L.push(`    ${m ? `${m} · ` : ""}${z.lat.toFixed(5)}, ${z.lon.toFixed(5)} · ${formatoKm(distanciaKm(fabrica[0], fabrica[1], z.lat, z.lon))} de la fábrica`);
+  }
+  L.push("", "ÁREAS PROTEGIDAS / RESTRINGIDAS PARA CONCESIONES (GEOCATMIN · referencial)");
+  if (!d.restricciones?.length) L.push(`Ninguna registrada dentro de la ${area}.`);
+  for (const r of d.restricciones ?? []) {
+    L.push(`- [${r.nivel === "prohibido" ? "NO CONCESIONABLE" : "RESTRINGIDO"}] ${r.tipo}: ${r.nombre}`
+      + `${r.categoria ? ` (${r.categoria.toLowerCase()})` : ""} · ${r.pct} % de la ${area}`);
+  }
+  if (d.libres) {
+    L.push("", `ÁREAS LIBRES PARA CONCESIÓN (consultado el ${new Date(d.libres.consultado).toLocaleDateString("es-PE")} · referencial)`);
+    L.push(`Libre: ${d.libres.pct} % (${d.libres.ha} ha) · con derecho minero: ${d.libres.concesiones_pct} % · protegida/restringida: ${d.libres.protegido_pct} %`);
+    if (d.libres.util_pct != null) {
+      L.push(`Libre y utilizable para cantera: ${d.libres.util_pct} % (${d.libres.util_ha} ha)`
+        + (d.libres.no_apto?.length ? ` · no apto aunque libre: ${d.libres.no_apto.map((x) => `${x.texto} ${x.ha} ha`).join(", ")}` : ""));
+    }
+    for (const k of d.libres.concesiones) {
+      L.push(`- ${k.nombre} (${k.codigo}) · ${k.titular || "—"} · ${k.estado} · ${k.sustancia || "—"} · ${k.ha} ha en la ${area}`);
+    }
+  }
+  return L;
 }
 
 /** «ficha.txt» de una cuadrícula guardada: todo lo recopilado, legible sin la app. */
@@ -313,33 +370,7 @@ function fichaCelda(k: Carpeta, g: CeldaGuardada, fabrica: [number, number]): st
     L.push("Aún sin analizar.");
     return L.join("\r\n");
   }
-  L.push(`ANÁLISIS ${new Date(d.fecha).toLocaleString("es-PE")} · geología ${d.escala ?? "—"}`
-    + (d.sentinel ? ` · Sentinel-2 ${d.sentinel.periodo} (${d.sentinel.pct_area_valida}% útil)` : " · sin Sentinel-2"), "");
-  L.push(`ZONAS FAVORABLES (${d.zonas.length})`);
-  for (const z of [...d.zonas].sort((a, b) => a.clase.localeCompare(b.clase) || b.area_ha - a.area_ha)) {
-    L.push(`- [${z.clase}] ${z.unidad} · ${z.area_ha} ha · ${z.litologia}`
-      + (z.roca_dominante ? ` · dominante: ${z.roca_dominante}` : ""));
-    const m = [z.limpia != null && `${z.limpia} % limpia (S2)`, z.oxidos != null && `hierro ${z.oxidos}`,
-      z.arcillas != null && `arcillas ${z.arcillas}`].filter(Boolean).join(" · ");
-    L.push(`    ${m ? `${m} · ` : ""}${z.lat.toFixed(5)}, ${z.lon.toFixed(5)} · ${formatoKm(distanciaKm(fabrica[0], fabrica[1], z.lat, z.lon))} de la fábrica`);
-  }
-  L.push("", "ÁREAS PROTEGIDAS / RESTRINGIDAS PARA CONCESIONES (GEOCATMIN · referencial)");
-  if (!d.restricciones?.length) L.push("Ninguna registrada dentro de la cuadrícula.");
-  for (const r of d.restricciones ?? []) {
-    L.push(`- [${r.nivel === "prohibido" ? "NO CONCESIONABLE" : "RESTRINGIDO"}] ${r.tipo}: ${r.nombre}`
-      + `${r.categoria ? ` (${r.categoria.toLowerCase()})` : ""} · ${r.pct} % de la cuadrícula`);
-  }
-  if (d.libres) {
-    L.push("", `ÁREAS LIBRES PARA CONCESIÓN (consultado el ${new Date(d.libres.consultado).toLocaleDateString("es-PE")} · referencial)`);
-    L.push(`Libre: ${d.libres.pct} % (${d.libres.ha} ha) · con derecho minero: ${d.libres.concesiones_pct} % · protegida/restringida: ${d.libres.protegido_pct} %`);
-    if (d.libres.util_pct != null) {
-      L.push(`Libre y utilizable para cantera: ${d.libres.util_pct} % (${d.libres.util_ha} ha)`
-        + (d.libres.no_apto?.length ? ` · no apto aunque libre: ${d.libres.no_apto.map((x) => `${x.texto} ${x.ha} ha`).join(", ")}` : ""));
-    }
-    for (const k of d.libres.concesiones) {
-      L.push(`- ${k.nombre} (${k.codigo}) · ${k.titular || "—"} · ${k.estado} · ${k.sustancia || "—"} · ${k.ha} ha en la cuadrícula`);
-    }
-  }
+  L.push(...lineasAnalisis(d, fabrica, "cuadrícula"));
   if (g.biblio) {
     L.push("", "BIBLIOGRAFÍA DE LA ZONA (INGEMMET)");
     for (const b of g.biblio.boletines) L.push(`- ${b.cita}: ${b.titulo}`, `    ${b.url}`);
@@ -355,6 +386,33 @@ function fichaCelda(k: Carpeta, g: CeldaGuardada, fabrica: [number, number]): st
   }
   L.push("", "Imágenes satelitales en esta carpeta: satelite_*.png / .jpg (si se analizó con Sentinel-2 en esta sesión).",
     "Fuente: GEOCATMIN · INGEMMET (referencial) · Copernicus Sentinel-2.");
+  return L.join("\r\n");
+}
+
+/** «ficha.txt» de una concesión guardada en una carpeta. */
+function fichaConcGuardada(k: Carpeta, g: ConcesionGuardada, fabrica: [number, number]): string {
+  const c = g.conc;
+  const L: string[] = [`PROSPECTOR RMI · CONCESIÓN ${c.nombre} (${c.codigo})`, `Carpeta: ${k.nombre}`, ""];
+  L.push(`Estado: ${c.estado} · ${c.sustancia || "—"} · ${c.ha_poligono} ha (polígono)${c.ha_total != null ? ` · ${c.ha_total} ha (título)` : ""}`);
+  L.push(`Titular: ${c.titular || "—"}`);
+  if (c.ubicacion) L.push(`Ubicación: ${c.ubicacion}`);
+  if (c.fecha_petitorio) L.push(`Petitorio: ${c.fecha_petitorio}`);
+  L.push(`Cuadrícula(s) 1:25 000: ${c.celdas.map((x) => `${x.codigo} (${x.pct} %)`).join(", ") || "—"}`);
+  const [o, s, e, n] = c.bbox;
+  L.push(`Centro a ${formatoKm(distanciaKm(fabrica[0], fabrica[1], (s + n) / 2, (o + e) / 2))} de la fábrica (línea recta)`);
+  if (c.manual && c.vertices?.length) {
+    L.push("", `VÉRTICES UTM ${c.datum ?? "WGS84"} · zona ${c.zona ?? "—"} S (Este · Norte)`);
+    c.vertices.forEach(([ve, vn], i) => L.push(`${i + 1}\t${Math.round(ve)}\t${Math.round(vn)}`));
+  }
+  L.push(`Fuente: ${c.fuente} · ${c.manual ? "ingresada" : "consultada"} ${c.consultado}`);
+  L.push(`Guardada: ${new Date(g.agregada).toLocaleString("es-PE")}`, "", "NOTAS", g.nota || "(sin notas)", "");
+  if (g.datos) L.push(...lineasAnalisis(g.datos, fabrica, "concesión"));
+  else L.push("Aún sin analizar (botón «Analizar la concesión» del panel de la concesión).");
+  if (g.adjuntos?.length) {
+    L.push("", `ADJUNTOS (${g.adjuntos.length}) · en la subcarpeta «adjuntos»`);
+    for (const a of g.adjuntos) L.push(`- ${a.nombre} · ${pesoLegible(a.tamano)} · ${new Date(a.fecha).toLocaleString("es-PE")}`);
+  }
+  L.push("", "Fuente: catastro minero de INGEMMET (GEOCATMIN) · referencial.");
   return L.join("\r\n");
 }
 
@@ -416,6 +474,7 @@ const ICONO_SUG: Record<string, [ReactNode, string]> = {
   "🔎": [<Search size={16} />, "t-gris"],
   "📌": [<MapPinned size={16} />, "t-verde"],
   "⛏": [<Pickaxe size={16} />, "t-cian"],
+  "🏢": [<Building2 size={16} />, "t-azul"],
 };
 
 /** Fuente del cursor del mapa: la barra de coordenadas se suscribe y guarda la última posición. */
@@ -482,6 +541,10 @@ export default function App() {
   const [actConc, setActConc] = useState(false);
   const [lugSug, setLugSug] = useState<{ q: string; lista: LugarBuscado[]; cargando: boolean }>({ q: "", lista: [], cargando: false });
   const [concSug, setConcSug] = useState<{ q: string; lista: ConcesionBreve[]; cargando: boolean; error?: string }>({ q: "", lista: [], cargando: false });   // biblioteca de boletines (lectura automática y búsqueda)
+  // TITULARES (28/12/2026, pedido del usuario: «pones TWYFORD y te aparecen las concesiones de dicha empresa»)
+  const [titSug, setTitSug] = useState<{ q: string; lista: TitularBreve[]; parcial: boolean; cargando: boolean }>({ q: "", lista: [], parcial: false, cargando: false });
+  const [titular, setTitular] = useState<{ nombre: string; estado: "cargando" | "ok" | "error"; datos?: ConcesionesTitular; error?: string } | null>(null);
+  const titularMapa = useMemo(() => (titular?.estado === "ok" ? titular.datos?.concesiones ?? null : null), [titular]);
   const [superMapa, setSuperMapa] = useState<CeldaCalor[]>([]);
   const [superUnidad, setSuperUnidad] = useState<string | null>(null);
   const petitorioMapa = useMemo(() => (verPetitorio && pet.activo ? { activo: pet.eligiendo, celdas: pet.activo.cuadriculas } : undefined),
@@ -711,6 +774,7 @@ export default function App() {
   // carpetas de cuadrículas de interés
   const [carpetas, setCarpetas] = useState<Carpeta[]>(leerCarpetas);
   const [guardando, setGuardando] = useState<Celda | null>(null); // selector «Guardar en carpeta»
+  const [guardandoConc, setGuardandoConc] = useState<ConcesionElegida | null>(null); // ídem, para una concesión
   const [carpetaAbierta, setCarpetaAbierta] = useState<string | null>(null);
   const [nombreNueva, setNombreNueva] = useState("");
 
@@ -727,19 +791,56 @@ export default function App() {
     return x ? datosDeAnalisis(x.res, x.s2) : null;
   }
 
-  function crearCarpeta(nombre: string, conCelda?: Celda) {
+  function crearCarpeta(nombre: string, conCelda?: Celda, conConc?: ConcesionElegida) {
     const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     const ahora = new Date().toISOString();
     guardarCarpetas((cs) => [...cs, {
       id, nombre: nombre.trim() || `Carpeta ${cs.length + 1}`, creada: ahora,
       celdas: conCelda ? [{ codigo: conCelda.codigo, agregada: ahora, nota: "", datos: datosActuales(conCelda.codigo) }] : [],
+      concesiones: conConc ? [nuevaConcGuardada(conConc)] : [],
     }]);
     setNombreNueva("");
     if (conCelda) {
       setAviso(`${conCelda.codigo} guardada en «${nombre.trim() || "carpeta nueva"}».`);
       alGuardarEnCarpeta(id, conCelda);
     }
+    if (conConc) setAviso(`Concesión ${conConc.nombre} guardada en «${nombre.trim() || "carpeta nueva"}».`);
     return id;
+  }
+
+  // ---- concesiones en las carpetas (28/12/2026): misma idea que las cuadrículas, con la clave de su análisis («C-…»)
+  function nuevaConcGuardada(conc: ConcesionElegida): ConcesionGuardada {
+    const clave = codigoAnalisisConcesion(conc);
+    return { clave, agregada: new Date().toISOString(), nota: "", conc, datos: datosActuales(clave) };
+  }
+
+  function alternarConcEnCarpeta(id: string, conc: ConcesionElegida) {
+    const clave = codigoAnalisisConcesion(conc);
+    guardarCarpetas((cs) => cs.map((k) => {
+      if (k.id !== id) return k;
+      const lista = k.concesiones ?? [];
+      return lista.some((g) => g.clave === clave) ? { ...k, concesiones: lista.filter((g) => g.clave !== clave) }
+        : { ...k, concesiones: [...lista, nuevaConcGuardada(conc)] };
+    }));
+  }
+
+  function quitarConcDeCarpeta(id: string, clave: string) {
+    guardarCarpetas((cs) => cs.map((k) => (k.id !== id ? k : { ...k, concesiones: (k.concesiones ?? []).filter((g) => g.clave !== clave) })));
+  }
+
+  function notaDeConc(id: string, clave: string, nota: string) {
+    guardarCarpetas((cs) => cs.map((k) => (k.id !== id ? k
+      : { ...k, concesiones: (k.concesiones ?? []).map((g) => (g.clave === clave ? { ...g, nota } : g)) })));
+  }
+
+  /** «Abrir» una concesión de la carpeta: su borde y su ficha; si se analizó, su análisis guardado (sin créditos). */
+  function abrirConcGuardada(g: ConcesionGuardada) {
+    setVerCatalogo(false);
+    setConcesion(g.conc);
+    encuadrarConcesion(g.conc);
+    const c = g.datos ? celdaDeConcesion(g.conc) : null;
+    if (c) void analizarCelda(c, !!g.datos?.sentinel);
+    else setVerConc(true);
   }
 
   function alternarEnCarpeta(id: string, c: Celda) {
@@ -880,7 +981,8 @@ export default function App() {
       // adjuntos que aún no están en este dispositivo (p. ej. se conectó la laptop después)
       const copiados = new Set<string>();
       for (const k of carpetasRef.current) {
-        const grupos: [string | null, Adjunto[]][] = [[null, k.adjuntos ?? []], ...k.celdas.map((g) => [g.codigo, g.adjuntos ?? []] as [string, Adjunto[]])];
+        const grupos: [string | null, Adjunto[]][] = [[null, k.adjuntos ?? []], ...k.celdas.map((g) => [g.codigo, g.adjuntos ?? []] as [string, Adjunto[]]),
+          ...(k.concesiones ?? []).map((g) => [g.clave, g.adjuntos ?? []] as [string, Adjunto[]])];
         for (const [codigo, lista] of grupos) {
           for (const a of lista.filter((x) => x.copiadoEn !== e.donde)) {
             const b = await leerAdjunto(a.id);
@@ -892,7 +994,8 @@ export default function App() {
       }
       if (copiados.size) {
         const marcar = (as?: Adjunto[]) => as?.map((a) => (copiados.has(a.id) ? { ...a, copiadoEn: e.donde } : a));
-        guardarCarpetas((cs) => cs.map((k) => ({ ...k, adjuntos: marcar(k.adjuntos), celdas: k.celdas.map((g) => ({ ...g, adjuntos: marcar(g.adjuntos) })) })));
+        guardarCarpetas((cs) => cs.map((k) => ({ ...k, adjuntos: marcar(k.adjuntos), celdas: k.celdas.map((g) => ({ ...g, adjuntos: marcar(g.adjuntos) })),
+          concesiones: k.concesiones?.map((g) => ({ ...g, adjuntos: marcar(g.adjuntos) })) })));
       }
       for (const k of carpetasRef.current) {
         const dir = [k.nombre];
@@ -906,6 +1009,18 @@ export default function App() {
             if (imagenesEscritas.current.has(marca)) continue;
             const ext = url.startsWith("data:image/jpeg") ? "jpg" : "png";
             await e.binario([...dir, g.codigo], `satelite_${clave}.${ext}`, url);
+            imagenesEscritas.current.add(marca);
+          }
+        }
+        for (const g of k.concesiones ?? []) {
+          const dc = [...dir, ...dirConcesion(g)];
+          await e.texto(dc, "ficha.txt", fichaConcGuardada(k, g, fabricaRef.current));
+          const s = cacheCeldas.current.get(g.clave)?.s2;
+          for (const [clave, url] of Object.entries(s?.capas ?? {})) {
+            const marca = `${k.nombre}/${g.clave}/${s?.periodo}/${clave}`;
+            if (imagenesEscritas.current.has(marca)) continue;
+            const ext = url.startsWith("data:image/jpeg") ? "jpg" : "png";
+            await e.binario(dc, `satelite_${clave}.${ext}`, url);
             imagenesEscritas.current.add(marca);
           }
         }
@@ -935,7 +1050,8 @@ export default function App() {
   function cambiarAdjuntos(id: string, codigo: string | null, f: (as: Adjunto[]) => Adjunto[]) {
     guardarCarpetas((cs) => cs.map((k) => (k.id !== id ? k
       : codigo == null ? { ...k, adjuntos: f(k.adjuntos ?? []) }
-        : { ...k, celdas: k.celdas.map((g) => (g.codigo === codigo ? { ...g, adjuntos: f(g.adjuntos ?? []) } : g)) })));
+        : codigo.startsWith("C-") ? { ...k, concesiones: (k.concesiones ?? []).map((g) => (g.clave === codigo ? { ...g, adjuntos: f(g.adjuntos ?? []) } : g)) }
+          : { ...k, celdas: k.celdas.map((g) => (g.codigo === codigo ? { ...g, adjuntos: f(g.adjuntos ?? []) } : g)) })));
   }
 
   function nombreUnico(nombre: string, existentes: Adjunto[]): string {
@@ -952,7 +1068,8 @@ export default function App() {
   async function adjuntar(k: Carpeta, codigo: string | null, archivos: FileList | File[] | null) {
     if (!archivos?.length) return;
     setSubiendo(`${k.id}/${codigo ?? ""}`);
-    const previos = (codigo == null ? k.adjuntos : k.celdas.find((g) => g.codigo === codigo)?.adjuntos) ?? [];
+    const previos = (codigo == null ? k.adjuntos : codigo.startsWith("C-") ? k.concesiones?.find((g) => g.clave === codigo)?.adjuntos
+      : k.celdas.find((g) => g.codigo === codigo)?.adjuntos) ?? [];
     const nuevos: Adjunto[] = [];
     try {
       for (const f of Array.from(archivos)) {
@@ -1031,7 +1148,8 @@ export default function App() {
     </div>
   );
 
-  const carpetasDe = (codigo: string) => carpetas.filter((k) => k.celdas.some((g) => g.codigo === codigo));
+  const carpetasDe = (codigo: string) => carpetas.filter((k) => k.celdas.some((g) => g.codigo === codigo)
+    || (k.concesiones ?? []).some((g) => g.clave === codigo));
   /** RESULTADOS EN LA CARPETA DE LA CUADRÍCULA (25/11/2026): informe PDF, láminas y KMZ/shapefile se guardan como
    *  ADJUNTOS de la cuadrícula en cada carpeta ★ que la contiene (en el celular quedan en Documentos › Prospector RMI ›
    *  <carpeta> › <cuadrícula> › adjuntos). Sin carpeta: descarga normal (en el celular, Documentos › … › Descargas). */
@@ -1041,7 +1159,7 @@ export default function App() {
       const f = new File([blob], nombre, { type: blob.type || "application/octet-stream" });
       for (const k of ks) await adjuntar(k, codigo, [f]);
       if (plat === "app") {
-        window.alert(`Guardado en la carpeta «${ks.map((k) => k.nombre).join("», «")}» › ${codigo}.\n\nEn el celular: Documentos › Prospector RMI › ${ks[0].nombre} › ${codigo} › adjuntos`);
+        window.alert(`Guardado en la carpeta «${ks.map((k) => k.nombre).join("», «")}».\n\nEn el celular: Documentos › Prospector RMI › ${rutaAdjuntos(ks[0], codigo).join(" › ")}`);
         return;
       }
     }
@@ -1083,6 +1201,14 @@ export default function App() {
     return `${plat === "app" ? "Documentos › Prospector RMI › Descargas" : "Descargas"}. Guarda la cuadrícula con ★ en una carpeta para tenerlo junto a ella.`;
   };
   const enCarpeta = useMemo(() => new Set(carpetas.flatMap((k) => k.celdas.map((g) => g.codigo))), [carpetas]);
+  const concEnCarpeta = useMemo(() => new Set(carpetas.flatMap((k) => (k.concesiones ?? []).map((g) => g.clave))), [carpetas]);
+  // la ficha guardada en las carpetas sigue a la concesión elegida cuando se vuelve a consultar («Actualizar», > 24 h)
+  useEffect(() => {
+    if (!concesion) return;
+    const clave = codigoAnalisisConcesion(concesion);
+    if (!carpetasRef.current.some((k) => (k.concesiones ?? []).some((g) => g.clave === clave && g.conc.consultado !== concesion.consultado))) return;
+    guardarCarpetas((cs) => cs.map((k) => ({ ...k, concesiones: k.concesiones?.map((g) => (g.clave === clave ? { ...g, conc: concesion } : g)) })));
+  }, [concesion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const km = (lat: number, lon: number) => distanciaKm(fabrica[0], fabrica[1], lat, lon);
 
@@ -1330,7 +1456,13 @@ export default function App() {
 
   function registrarCelda(c: Celda, r: ResultadoBusqueda, s: ResultadoSentinel | null) {
     recordar(c.codigo, r, s);
-    if (c.escala === "CONC") return;   // las concesiones no van a «Mis cuadrículas» ni a las carpetas
+    if (c.escala === "CONC") {   // las concesiones no van a «Mis cuadrículas»; si está en una carpeta, se actualiza lo recopilado
+      const datos = datosDeAnalisis(r, s);
+      guardarCarpetas((cs) => (cs.some((k) => (k.concesiones ?? []).some((g) => g.clave === c.codigo))
+        ? cs.map((k) => ({ ...k, concesiones: k.concesiones?.map((g) => (g.clave === c.codigo ? { ...g, datos } : g)) }))
+        : cs));
+      return;
+    }
     const resumen: ResumenCelda = {
       codigo: c.codigo, fecha: new Date().toISOString(),
       A: r.resumen.clase_A, B: r.resumen.clase_B, C: r.resumen.clase_C,
@@ -1432,9 +1564,21 @@ export default function App() {
 
 
   useEffect(() => {
-    api.materiales().then(setMateriales).catch(() => { /* respaldo local */ });
+    // las materias primas propias se guardan también en el dispositivo: el servidor de internet las pierde al reiniciarse
+    (async () => {
+      let lista = await api.materiales();
+      if (await reponerPropias(lista).catch(() => false)) lista = await api.materiales();
+      setMateriales(lista);
+      if (!lista.some((m) => m.id === materiaId)) {
+        setError("La materia prima que tenías elegida ya no está en el servidor (el servidor de internet borra sus archivos al reiniciarse): se volvió a la arena silícea. Vuelve a crearla con el editor de materias primas (botón del matraz, junto al buscador); desde ahora queda guardada también en este dispositivo y se repone sola.");
+        cambiarMateria(SILICE);
+      }
+    })().catch(() => { /* respaldo local */ });
+    const alVolver = () => { if (document.visibilityState === "visible") reponerPropias().catch(() => { /* sin conexión */ }); };
+    document.addEventListener("visibilitychange", alVolver);
     api.formaciones(materiaId).then(setFormaciones).catch(() => { /* se reintenta al abrir el catálogo */ });
     api.hojas100().then(setHojas100).catch(() => { /* el buscador igual acepta códigos */ });
+    return () => document.removeEventListener("visibilitychange", alVolver);
   }, []);
 
   useEffect(() => {
@@ -1539,6 +1683,31 @@ export default function App() {
     mapaRef.current?.encuadrar([[o, s_], [e, s_], [e, n], [o, n]]);
   }
 
+  /** todos los derechos de un titular: lista en el panel de la concesión y sus bordes en el mapa (28/12/2026) */
+  async function verTitular(nombre: string) {
+    setSugerir(false);
+    setTexto("");
+    setTitular({ nombre, estado: "cargando" });
+    setVerConc(true);
+    try {
+      const d = await api.concesionesTitular(nombre);
+      setTitular((t) => (t?.nombre === nombre ? { nombre: d.titular || nombre, estado: "ok", datos: d } : t));
+      if (d.bbox) {
+        const [o, s_, e, n] = d.bbox;
+        mapaRef.current?.encuadrar([[o, s_], [e, s_], [e, n], [o, n]]);
+      }
+      setAviso(d.total ? `${d.titular}: ${d.total} derecho${d.total === 1 ? "" : "s"} minero${d.total === 1 ? "" : "s"}, ${d.resumen.vigentes} vigente${d.resumen.vigentes === 1 ? "" : "s"}.`
+        : `No se hallaron derechos mineros a nombre de ${nombre}.`);
+    } catch (e) {
+      setTitular((t) => (t?.nombre === nombre ? { nombre, estado: "error", error: (e as Error).message } : t));
+    }
+  }
+  /** tocar en el mapa un derecho del titular = elegirlo (salvo en los modos que usan el toque) */
+  function elegirDeTitular(codigo: string) {
+    if (modoPunto || modoMedir || modoRuta || trazandoPerfil || eligiendoC100) return;
+    void elegirConcesion(codigo);
+  }
+
   useEffect(() => {
     const q = texto.trim();
     if (!sugerir || q.length < 3 || parsearUbicacion(q) || parsearCoordenadas(q)) { setConcSug({ q: "", lista: [], cargando: false }); return; }
@@ -1547,6 +1716,19 @@ export default function App() {
       api.concesionesBuscar(q)
         .then((r) => setConcSug((v) => (v.q === q ? { q, lista: r.resultados, cargando: false } : v)))
         .catch((e) => setConcSug((v) => (v.q === q ? { q, lista: [], cargando: false, error: (e as Error).message } : v)));
+    }, 450);
+    return () => clearTimeout(t);
+  }, [texto, sugerir]);
+
+  // TITULARES (28/12/2026): mismas reglas que las concesiones (un código no se busca como titular)
+  useEffect(() => {
+    const q = texto.trim();
+    if (!sugerir || q.length < 3 || parsearUbicacion(q) || parsearCoordenadas(q) || /^[\d\s-]+$/.test(q)) { setTitSug({ q: "", lista: [], parcial: false, cargando: false }); return; }
+    setTitSug((v) => ({ ...v, q, cargando: true }));
+    const t = setTimeout(() => {
+      api.titularesBuscar(q)
+        .then((r) => setTitSug((v) => (v.q === q ? { q, lista: r.titulares, parcial: r.parcial, cargando: false } : v)))
+        .catch(() => setTitSug((v) => (v.q === q ? { q, lista: [], parcial: false, cargando: false } : v)));
     }, 450);
     return () => clearTimeout(t);
   }, [texto, sugerir]);
@@ -1788,18 +1970,23 @@ export default function App() {
         sub: `Concesión ${c.estado} · ${c.sustancia || "—"} · ${c.ha_total ?? "—"} ha${c.ubicacion ? ` · ${c.ubicacion}` : ""}`,
         accion: () => elegirConcesion(c.codigo) });
     }
-    if (concSug.q === q && concSug.cargando && q.length >= 3) {
-      out.push({ clave: "c:cargando", icono: "⛏", titulo: "Buscando concesiones en el catastro de INGEMMET…", sub: "por código o nombre", accion: () => undefined });
+    for (const t of (titSug.q === q ? titSug.lista : []).slice(0, 4)) {
+      out.push({ clave: `ti:${t.titular}`, icono: "🏢", titulo: `Titular: ${t.titular}`,
+        sub: `${t.derechos}${titSug.parcial ? " o más" : ""} derecho${t.derechos === 1 ? "" : "s"} minero${t.derechos === 1 ? "" : "s"} · ${t.vigentes} vigente${t.vigentes === 1 ? "" : "s"} · ver todos en el mapa`,
+        accion: () => void verTitular(t.titular) });
+    }
+    if (q.length >= 3 && ((concSug.q === q && concSug.cargando) || (titSug.q === q && titSug.cargando))) {
+      out.push({ clave: "c:cargando", icono: "⛏", titulo: "Buscando concesiones en el catastro de INGEMMET…", sub: "por código, nombre o titular", accion: () => undefined });
     }
     // el filtro de texto libre al final: con un código o nombre de concesión, Enter elige la concesión
     const i = out.findIndex((x) => x.clave === "t");
-    if (i >= 0 && out.some((x) => (x.clave.startsWith("c:") && x.clave !== "c:cargando") || (x.clave.startsWith("l:") && x.clave !== "l:cargando")))
+    if (i >= 0 && out.some((x) => (x.clave.startsWith("c:") && x.clave !== "c:cargando") || x.clave.startsWith("ti:") || (x.clave.startsWith("l:") && x.clave !== "l:cargando")))
       out.push(...out.splice(i, 1));
     // con un lugar hallado, Enter va al lugar (las formaciones del catálogo siguen arriba solo si coinciden)
     const il = out.findIndex((x) => x.clave.startsWith("l:") && x.clave !== "l:cargando");
     if (il > 0 && !out.slice(0, il).some((x) => x.clave.startsWith("u:") || x.clave.startsWith("f:"))) out.unshift(...out.splice(il, 1));
     return out;
-  }, [texto, hojas100, formaciones, concSug, concesion, lugSug]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [texto, hojas100, formaciones, concSug, titSug, concesion, lugSug]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- PRIORIDAD LIBRE (definición del usuario, 24/11/2026): geología silícea de interés (zonas A y B; la C es
   // «verificar») ∩ NDVI bajo ∩ ferruginosa baja ∩ arcilla baja (con SUS cortes, cortes.ts) − áreas
@@ -2351,7 +2538,7 @@ export default function App() {
   async function analizarCelda(c: Celda, conSentinel: boolean) {
     const pol = celdaComoPoligono(c);
     setModoS2(conSentinel); setVerCortes(false);
-    setCeldaSel(null); setError(null); setDestino(null);
+    setCeldaSel(null); setError(null); setDestino(null); setHojaOculta(false);
     setArea(pol); setCeldaArea(c);
     setFocoCelda((f) => (f ? c : f));   // con el enfoque puesto, las flechas lo pasan a la vecina
     mapaRef.current?.encuadrar(pol);
@@ -2446,7 +2633,7 @@ export default function App() {
    *  la geología. Útil para mirar rápido una cuadrícula o donde GEOCATMIN está lento. */
   async function analizarSoloSatelite(c: Celda) {
     const pol = celdaComoPoligono(c);
-    setCeldaSel(null); setError(null); setDestino(null);
+    setCeldaSel(null); setError(null); setDestino(null); setHojaOculta(false);
     setArea(pol); setCeldaArea(c);
     mapaRef.current?.encuadrar(pol);
     const previo = await obtenerAnalisis(c.codigo);
@@ -2782,6 +2969,8 @@ export default function App() {
         ruta={rutaDestino}
         puntosBoletin={puntosBol}
         concesionesSel={concesionesMapa}
+        titularConc={titularMapa}
+        onTitularConc={elegirDeTitular}
         geoConcesion={geoConcMapa}
         capaEmit={capaEmit}
         barrido={verRanking ? rankingMapa : verSuper ? superMapa : verBarrido ? barridoMapa : undefined}
@@ -2979,6 +3168,38 @@ export default function App() {
         </div>
       )}
 
+      {/* ---------- selector «Guardar en carpeta» para una concesión (28/12/2026) ---------- */}
+      {guardandoConc && (() => {
+        const clave = codigoAnalisisConcesion(guardandoConc);
+        return (
+          <div className="fondo-modal" onClick={() => setGuardandoConc(null)}>
+            <div className="modal" onClick={(e) => e.stopPropagation()}>
+              <div className="titulo">★ Guardar la concesión {guardandoConc.nombre} en… <button onClick={() => setGuardandoConc(null)}>×</button></div>
+              {!carpetas.length && <p className="nota">Aún no tienes carpetas. Crea la primera:</p>}
+              {carpetas.map((k) => {
+                const dentro = (k.concesiones ?? []).some((g) => g.clave === clave);
+                return (
+                  <label key={k.id} className="opcion-carpeta">
+                    <input type="checkbox" checked={dentro} onChange={() => alternarConcEnCarpeta(k.id, guardandoConc)} />
+                    <span><b>{k.nombre}</b> <small>{k.celdas.length} cuadrícula(s) · {(k.concesiones ?? []).length} concesión(es)</small></span>
+                  </label>
+                );
+              })}
+              <form className="nueva-carpeta" onSubmit={(e) => { e.preventDefault(); crearCarpeta(nombreNueva, undefined, guardandoConc); }}>
+                <input value={nombreNueva} onChange={(e) => setNombreNueva(e.target.value)}
+                  placeholder="Nueva carpeta (ej. Concesiones de Cañete)" maxLength={60} />
+                <button className="primario" type="submit">Crear y guardar</button>
+              </form>
+              <p className="nota">
+                Se guardan su ficha y su borde{datosActuales(clave) ? " y lo que ya analizaste" : "; cuando la analices («Analizar la concesión»), lo recopilado se agrega solo"}.
+                El informe, las láminas y el SIG de su análisis quedan como adjuntos de la concesión en la carpeta.
+              </p>
+              <button className="ancho" onClick={() => setGuardandoConc(null)}>Listo</button>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* ---------- formación elegida en el catálogo ---------- */}
       {formacionSel && !celdaSel && (
         <div className="franja-formacion">
@@ -2992,7 +3213,7 @@ export default function App() {
       {verCatalogo && (
         <div className="panel-catalogo">
           <div className="titulo">
-            Explorar arena silícea <button onClick={() => setVerCatalogo(false)}>×</button>
+            Explorar {materiaSel.nombre.toLowerCase()} <button onClick={() => setVerCatalogo(false)}>×</button>
           </div>
           <div className="pestanas">
             <button className={pestanaCat === "carpetas" ? "on" : ""} onClick={() => setPestanaCat("carpetas")}>
@@ -3009,8 +3230,8 @@ export default function App() {
             {pestanaCat === "carpetas" && (
               <>
                 <p className="nota">
-                  Guarda aquí tus cuadrículas de interés: cada una recopila sus zonas favorables, derechos mineros, imágenes
-                  satelitales y tus notas de campo.
+                  Guarda aquí tus cuadrículas y concesiones de interés: cada una recopila sus zonas favorables, derechos mineros,
+                  imágenes satelitales, adjuntos y tus notas de campo.
                 </p>
                 <div className={`dispositivo ${disp.estado}`}>
                   {plat === "ninguna" ? (
@@ -3074,7 +3295,7 @@ export default function App() {
                 )}
                 {carpetas.map((k) => {
                   const abierta = carpetaAbierta === k.id;
-                  const zonas = k.celdas.flatMap((g) => g.datos?.zonas ?? []);
+                  const zonas = [...k.celdas, ...(k.concesiones ?? [])].flatMap((g) => g.datos?.zonas ?? []);
                   return (
                     <div key={k.id} className={`carpeta ${abierta ? "abierta" : ""}`}>
                       <div className="cab" onClick={() => setCarpetaAbierta(abierta ? null : k.id)}>
@@ -3082,9 +3303,10 @@ export default function App() {
                         <div className="cuerpo">
                           <b>{k.nombre}</b>
                           <div className="meta">
-                            {k.celdas.length} cuadrícula(s) · {zonas.filter((z) => z.clase === "A").length} zonas A · {zonas.filter((z) => z.clase === "B").length} zonas B
+                            {k.celdas.length} cuadrícula(s){k.concesiones?.length ? ` · ${k.concesiones.length} concesión(es)` : ""} · {zonas.filter((z) => z.clase === "A").length} zonas A · {zonas.filter((z) => z.clase === "B").length} zonas B
                             {(() => {
-                              const n = (k.adjuntos?.length ?? 0) + k.celdas.reduce((s, g) => s + (g.adjuntos?.length ?? 0), 0);
+                              const n = (k.adjuntos?.length ?? 0) + k.celdas.reduce((s, g) => s + (g.adjuntos?.length ?? 0), 0)
+                                + (k.concesiones ?? []).reduce((s, g) => s + (g.adjuntos?.length ?? 0), 0);
                               return n ? ` · ${n} adjunto${n === 1 ? "" : "s"}` : "";
                             })()}
                           </div>
@@ -3093,17 +3315,19 @@ export default function App() {
                       {abierta && (
                         <div className="interior">
                           <div className="acciones-carpeta">
-                            <button disabled={!k.celdas.length} onClick={() => descargar(`${k.nombre.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim() || "carpeta"}.csv`, csvCarpeta(k, fabrica))}>
-                              ⬇ Descargar Excel
+                            <button disabled={!k.celdas.length && !k.concesiones?.length} onClick={() => descargar(`${k.nombre.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim() || "carpeta"}.csv`, csvCarpeta(k, fabrica))}>
+                              <Download size={13} /> Descargar Excel
                             </button>
-                            <button onClick={() => { const n = prompt("Nuevo nombre de la carpeta:", k.nombre); if (n) renombrarCarpeta(k.id, n); }}>✎ Renombrar</button>
-                            <button onClick={() => { if (confirm(`¿Borrar la carpeta «${k.nombre}»? (las cuadrículas no se borran del mapa)`)) borrarCarpeta(k.id); }}><Trash2 size={13} /> Borrar</button>
+                            <button onClick={() => { const n = prompt("Nuevo nombre de la carpeta:", k.nombre); if (n) renombrarCarpeta(k.id, n); }}><Pencil size={13} /> Renombrar</button>
+                            <button onClick={() => { if (confirm(`¿Borrar la carpeta «${k.nombre}»? (las cuadrículas y concesiones no se borran del mapa)`)) borrarCarpeta(k.id); }}><Trash2 size={13} /> Borrar</button>
                           </div>
                           <div className="generales">
                             <small><FolderOpen size={13} /> Documentos generales de la carpeta (boletines, informes, contratos…)</small>
                             {listaAdjuntos(k, null, k.adjuntos)}
                           </div>
-                          {!k.celdas.length && <p className="vacio">Vacía. Toca una cuadrícula del mapa → «★ Guardar en carpeta».</p>}
+                          {!k.celdas.length && !k.concesiones?.length && (
+                            <p className="vacio">Vacía. Toca una cuadrícula del mapa → «★ Guardar en carpeta», o elige una concesión → «Guardar en carpeta».</p>
+                          )}
                           {k.celdas.map((g) => {
                             const c = celda25(g.codigo);
                             const d = g.datos;
@@ -3153,6 +3377,51 @@ export default function App() {
                                   </button>
                                   <button disabled={!c} onClick={() => c && setOfertaMapa({ carpetaId: k.id, celda: c })}><IconoMapa size={13} /> Mapa geológico</button>
                                   <button onClick={() => quitarDeCarpeta(k.id, g.codigo)}>Quitar</button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                          {(k.concesiones?.length ?? 0) > 0 && <div className="sub-carpeta"><Pickaxe size={13} /> Concesiones ({k.concesiones!.length})</div>}
+                          {(k.concesiones ?? []).map((g) => {
+                            const d = g.datos;
+                            const cuenta = (cl: string) => d?.zonas.filter((z) => z.clase === cl).length ?? 0;
+                            const [o, s0, e0, n0] = g.conc.bbox;
+                            return (
+                              <div key={g.clave} className="celda-guardada conc-guardada">
+                                <div className="fila">
+                                  <b><Pickaxe size={13} /> {g.conc.nombre}</b>
+                                  <span className="km">{formatoKm(km((s0 + n0) / 2, (o + e0) / 2))}</span>
+                                </div>
+                                <div className="meta">
+                                  <span className="mono">{g.conc.codigo}</span> · {g.conc.estado} · {g.conc.ha_poligono.toLocaleString("es-PE")} ha
+                                  {g.conc.titular ? ` · ${g.conc.titular}` : ""}{g.conc.celdas.length ? ` · ${g.conc.celdas.map((x) => x.codigo).join(", ")}` : ""}
+                                </div>
+                                <div className="meta">
+                                  {!d ? "Sin analizar todavía" : `A${cuenta("A")} B${cuenta("B")} C${cuenta("C")}` + (d.sentinel ? "" : " · sin Sentinel-2")}
+                                </div>
+                                {d && d.zonas.filter((z) => z.clase !== "C").slice(0, 4).map((z, i) => (
+                                  <div key={i} className="meta">
+                                    <span className="btn-libres" style={{ background: COLOR_CLASE[z.clase as "A" | "B" | "C"] }}>{z.clase}</span>
+                                    {z.unidad} · {z.area_ha} ha{z.limpia != null ? ` · ${z.limpia} % limpia` : ""}
+                                  </div>
+                                ))}
+                                <textarea
+                                  defaultValue={g.nota}
+                                  placeholder="Notas: titular, negociación, visita de campo, muestras tomadas…"
+                                  onBlur={(e) => { if (e.target.value !== g.nota) notaDeConc(k.id, g.clave, e.target.value); }}
+                                />
+                                {d?.restricciones && d.restricciones.length > 0 && (
+                                  <div className={`restr-zona ${d.restricciones.some((r) => r.nivel === "prohibido" && r.pct >= 0.5) ? "prohibido" : "restringido"}`}>
+                                    {d.restricciones.slice(0, 2).map((r) => `${r.nivel === "prohibido" ? "⛔" : "⚠"} ${r.nombre} ${r.pct} %`).join(" · ")}
+                                    {d.restricciones.length > 2 ? ` · +${d.restricciones.length - 2}` : ""}
+                                  </div>
+                                )}
+                                {listaAdjuntos(k, g.clave, g.adjuntos)}
+                                <div className="botones-celda">
+                                  <button className="primario" disabled={fase === "buscando" || cargandoS2} onClick={() => abrirConcGuardada(g)}>
+                                    {d ? "Abrir" : "Ver en el mapa"}
+                                  </button>
+                                  <button onClick={() => quitarConcDeCarpeta(k.id, g.clave)}>Quitar</button>
                                 </div>
                               </div>
                             );
@@ -3448,7 +3717,18 @@ export default function App() {
             setCeldaSel(c);
             if (tactil) setVerConc(false);
           }}
-          onCerrar={() => setVerConc(false)} />
+          onCerrar={() => setVerConc(false)}
+          enCarpetas={concesion ? carpetas.filter((k) => (k.concesiones ?? []).some((g) => g.clave === codigoAnalisisConcesion(concesion))).map((k) => k.nombre) : []}
+          onGuardarCarpeta={() => { if (concesion) setGuardandoConc(concesion); }}
+          titular={titular}
+          onElegirDeTitular={(cod) => void elegirConcesion(cod)}
+          onQuitarTitular={() => setTitular(null)}
+          onEncuadrarTitular={() => {
+            const b = titular?.datos?.bbox;
+            if (b) mapaRef.current?.encuadrar([[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]]);
+            if (tactil) setVerConc(false);
+          }}
+          onCsvTitular={(d) => void guardarArchivo(new Blob([csvTitular(d)], { type: "text/csv;charset=utf-8" }), `Concesiones_${d.titular.replace(/[^\w-]+/g, "_")}.csv`)} />
       )}
       {verSuper && (
         <Supermaduras onCerrar={() => setVerSuper(false)} onMapa={setSuperMapa} unidadInicial={superUnidad}
@@ -3474,7 +3754,11 @@ export default function App() {
       {verMaterias && (
         <EditorMaterias materiales={materiales} materiaId={materiaId}
           onElegir={(id) => { cambiarMateria(id); }}
-          onCambio={(lista, elegir) => { setMateriales(lista); if (elegir) cambiarMateria(elegir); }}
+          onCambio={(lista, elegir) => {
+            setMateriales(lista);
+            if (elegir && elegir !== materiaId) cambiarMateria(elegir);
+            else api.formaciones(materiaId).then(setFormaciones).catch(() => { /* se reintenta al abrir el catálogo */ });
+          }}
           onCerrar={() => setVerMaterias(false)} />
       )}
 
@@ -3648,7 +3932,7 @@ export default function App() {
             una columna al lado, para no alargar la barra); se ven solas mientras su panel está abierto */}
         <div className="grupo-oculto">
         <span className="sep oculto" />
-        <button aria-label="Carpetas y formaciones" data-desc="Cuadrículas guardadas ★ y catálogo de formaciones" className={verCatalogo ? "oculto activo" : "oculto"}
+        <button aria-label="Carpetas y formaciones" data-desc="Cuadrículas y concesiones guardadas ★ y catálogo de formaciones" className={verCatalogo ? "oculto activo" : "oculto"}
           onClick={() => { setVerCatalogo((v) => !v); setVerCapas(false); }}><Library size={20} /></button>
         <button aria-label="Vigilancia del catastro" data-desc="Avisos de petitorios nuevos y cambios de estado" className={verVig ? "oculto activo campana" : "oculto campana"}
           onClick={() => { setVerVig((v) => !v); setVerCapas(false); setVerRanking(false); setVerSuper(false); setVerPetitorio(false); setVerBarrido(false); }}>
@@ -4265,7 +4549,13 @@ export default function App() {
                       disabled={fase === "buscando" || cargandoS2 || !vecina(celdaArea, r)} onClick={() => irAVecina(r)}>{f}</button>
                   ))}
                 </div>}
-                {celdaArea.escala === "CONC" ? <small className="tenue">análisis solo dentro de la concesión</small>
+                {celdaArea.escala === "CONC" ? <>
+                  <small className="tenue">análisis solo dentro de la concesión</small>
+                  {concesion && codigoAnalisisConcesion(concesion) === celdaArea.codigo && (
+                    <button title="Guardar la concesión en carpeta" className={concEnCarpeta.has(celdaArea.codigo) ? "estrella on" : "estrella"}
+                      onClick={() => setGuardandoConc(concesion)}><Star size={15} /></button>
+                  )}
+                </>
                   : <button title="Guardar en carpeta" className={enCarpeta.has(celdaArea.codigo) ? "estrella on" : "estrella"}
                   onClick={() => setGuardando(celdaArea)}><Star size={15} /></button>}
               </div>

@@ -78,8 +78,15 @@ CAPAS["SERV_CATASTRO_MINERO_WGS84"] = {
         ({"CODIGOU": "010000999", "CONCESION": "EXTINTA DE PRUEBA", "TIT_CONCES": "EX TITULAR",
           "LEYENDA": "EXTINGUIDO", "D_ESTADO": "D.M. Exting. a publicar de L.D.", "SUSTANCIA": "N", "HECTAGIS": 800.0,
           "RESOL_EXTI": "000001-2026-INGEMMET/PE", "FECHA_RESOL_EXTI": 1780000000000},
-         box(-76.44, -12.92, -76.42, -12.88))],
-    1: [],
+         box(-76.44, -12.92, -76.42, -12.88)),
+        # búsqueda por titular (28/12/2026): otro derecho del mismo titular, escrito sin puntos, lejos de las áreas de prueba
+        ({"CODIGOU": "010000456", "CONCESION": "SEGUNDA DE PRUEBA", "TIT_CONCES": "Minera Prueba SAC",
+          "LEYENDA": "EXTINGUIDO", "SUSTANCIA": "M", "HECTAGIS": 300.0, "DEPA": "AREQUIPA", "PROVI": "CARAVELI"},
+         box(-74.52, -16.52, -74.50, -16.50))],
+    # un titular parecido («… DEL SUR»), en la capa 1: no debe mezclarse con «MINERA PRUEBA S.A.C.»
+    1: [({"CODIGOU": "010000789", "CONCESION": "OTRA DEL SUR", "TIT_CONCES": "MINERA PRUEBA DEL SUR S.A.C.",
+          "LEYENDA": "TRAMITE", "SUSTANCIA": "N", "HECTAGIS": 100.0, "DEPA": "AREQUIPA"},
+         box(-74.42, -16.42, -74.41, -16.41))],
 }
 # Libre denunciabilidad: el derecho extinguido de prueba ya figura como publicado
 CAPAS["SERV_LIBREDENUNCIABILIDAD"] = {0: [({"CODIGOU": "010000999", "CONCESION": "EXTINTA DE PRUEBA"}, box(-76.44, -12.92, -76.42, -12.88))]}

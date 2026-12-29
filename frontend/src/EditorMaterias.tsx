@@ -4,6 +4,7 @@ import { Eye, FlaskConical, Pencil, Satellite, Search, Trash2 } from "lucide-rea
 // El backend (materias_primas.py) las convierte en las mismas reglas que usa la arena silícea.
 import { useState } from "react";
 import { api, type DefMateria, type Material } from "./api";
+import { olvidarPropia, recordarPropia } from "./materiasPropias";
 
 const VACIA: DefMateria = { nombre: "", sinonimos: [], clases: { A: [], B: [], C: [] }, formaciones: [], descartar: [], rmi: [], nota: "" };
 const COLOR = { A: "#dc2626", B: "#f59e0b", C: "#facc15" } as const;
@@ -58,6 +59,7 @@ export default function EditorMaterias({ materiales, materiaId, onElegir, onCamb
     setOcupado(true); setError(null);
     try {
       const g = await api.materiaGuardar(d);
+      recordarPropia(g);        // también en el dispositivo: el servidor de internet la pierde al reiniciarse
       onCambio(await api.materiales(), g.id);
       setDef(null);
     } catch (e) { setError((e as Error).message); } finally { setOcupado(false); }
@@ -66,6 +68,7 @@ export default function EditorMaterias({ materiales, materiaId, onElegir, onCamb
     if (!confirm(`¿Borrar la materia prima «${m.nombre}»? Sus análisis guardados quedan, pero ya no podrás abrirlos.`)) return;
     try {
       await api.materiaBorrar(m.id);
+      olvidarPropia(m.id);
       onCambio(await api.materiales(), m.id === materiaId ? "arena_silicea" : undefined);
     } catch (e) { setError((e as Error).message); }
   }

@@ -859,3 +859,40 @@ details.emit-celda summary b svg { color: #a78bfa; vertical-align: -2px; }
   padding: 1px 7px; border-radius: 6px; border: 1.5px solid #0b1118; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .45); }
 .etq-med-perfil span { display: inline-block; transform: translate(6px, -50%); color: #f8fafc; font: 700 11px var(--mono, monospace);
   text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; white-space: nowrap; pointer-events: none; }
+
+/* ---- derechos de un titular (28/12/2026): lista en el panel de la concesión */
+.tit-conc { border: 1px solid var(--linea, #243041); border-left: 3px solid #f59e0b; border-radius: 10px; background: var(--sup-1, #0f1620);
+  padding: 6px 10px 8px; display: flex; flex-direction: column; gap: 6px; }
+.tit-conc[open] { gap: 6px; }
+.tit-conc > summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: 13px; color: #fcd34d; padding: 2px 0; }
+.tit-conc > summary::-webkit-details-marker { display: none; }
+.tit-conc > summary b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fde68a; }
+.tit-conc > summary .mono { color: var(--suave); font-size: 12px; white-space: nowrap; }
+.tit-conc .cerrar-tit { margin-left: auto; padding: 2px 6px; background: transparent; border: none; box-shadow: none; color: var(--suave); }
+.tit-conc small { color: var(--suave); font-size: 12px; }
+.tit-conc small.tenue { opacity: .8; font-size: 11px; }
+.filtros-tit { display: flex; flex-wrap: wrap; gap: 4px; }
+.filtros-tit button { font-size: 12px; padding: 3px 9px; display: inline-flex; align-items: center; gap: 4px; }
+.filtros-tit button.activo { border-color: #f59e0b; color: #fde68a; }
+.filtro-tit { width: 100%; box-sizing: border-box; font-size: 12.5px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--linea, #243041);
+  background: #0b1118; color: inherit; }
+.lista-tit { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+  -webkit-overflow-scrolling: touch; }
+.lista-tit li button { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 8px;
+  background: rgba(148, 178, 214, .05); border: 1px solid rgba(148, 178, 214, .14); box-shadow: none; }
+.lista-tit li button .fila-exp { display: flex; justify-content: space-between; gap: 8px; }
+.lista-tit li button b { font-size: 12.5px; font-weight: 600; }
+.lista-tit li button .mono { font-size: 11.5px; color: var(--suave); }
+.lista-tit li.sel button { border-color: #00e5ff; background: rgba(0, 229, 255, .09); }
+.lista-tit li.vacio { padding: 4px 8px; }
+.item-conc small a { color: #67e8f9; }
+/* concesiones guardadas en carpetas (28/12/2026) */
+.sub-carpeta { display: flex; align-items: center; gap: 6px; margin: 10px 0 2px; font-size: 12px; font-weight: 600; color: #67e8f9;
+  letter-spacing: .02em; }
+.celda-guardada.conc-guardada { border-left: 3px solid #00e5ff; }
+.celda-guardada.conc-guardada .fila b { display: inline-flex; align-items: center; gap: 5px; }
+/* la distancia de las cuadrículas y concesiones guardadas va al final de su fila (la regla general de .km
+   la pone en la esquina del primer contenedor posicionado: quedaba sobre la × del panel) */
+.celda-guardada .fila .km { position: static; flex: none; margin-left: 8px; }
+.btn-carpeta.on { border-color: #fbbf24; color: #fde68a; }
+.btn-carpeta.on svg { fill: #fbbf24; color: #fbbf24; }

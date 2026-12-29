@@ -602,6 +602,29 @@ def concesiones_buscar(q: str = ""):
         raise HTTPException(502, f"El catastro de INGEMMET no respondió: {type(e).__name__}") from e
 
 
+@app.get("/concesiones/titulares")
+def concesiones_titulares(q: str = ""):
+    """Titulares de derechos mineros cuyo nombre contiene el texto, con cuántos derechos tiene cada uno (en vivo).
+    28/12/2026, pedido del usuario: «pones TWYFORD y te aparecen las concesiones de dicha empresa»."""
+    import concesion
+    try:
+        return concesion.titulares(q)
+    except Exception as e:  # noqa: BLE001   (424, no 502: la app no reintenta un catastro caído)
+        raise HTTPException(424, f"El catastro de INGEMMET no respondió: {type(e).__name__}") from e
+
+
+@app.get("/concesiones/titular")
+def concesiones_de_titular(nombre: str = ""):
+    """Todos los derechos mineros de un titular (razón social completa), de cualquier estado, con su polígono."""
+    import concesion
+    try:
+        return concesion.de_titular(nombre)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(424, f"El catastro de INGEMMET no respondió: {type(e).__name__}") from e
+
+
 @app.get("/concesiones/cerca")
 def concesiones_cerca(lat: float, lon: float, km: float = 2.0):
     """Derechos mineros donde cae un punto o a ≤ km de él (en vivo del catastro de INGEMMET), los más cercanos primero."""

@@ -1122,6 +1122,27 @@ def test_concesion_elegida(tmp_path, monkeypatch):
 
 
 
+def test_concesiones_de_un_titular():
+    """Búsqueda por titular (28/12/2026, «pones TWYFORD y te aparecen las concesiones de dicha empresa»): sugerencias con
+    cuántos derechos tiene cada titular y la lista completa de uno, con la razón social comparada sin tildes ni puntos."""
+    import concesion
+    concesion._cache_tit.clear()
+    c = TestClient(app)
+    t = c.get("/concesiones/titulares", params={"q": "minera prueba"}).json()
+    por = {x["titular"]: x for x in t["titulares"]}
+    assert set(por) == {"MINERA PRUEBA S.A.C.", "MINERA PRUEBA DEL SUR S.A.C."}
+    assert por["MINERA PRUEBA S.A.C."]["derechos"] == 2 and por["MINERA PRUEBA S.A.C."]["vigentes"] == 1
+    assert t["titulares"][0]["titular"] == "MINERA PRUEBA S.A.C."          # el que tiene más derechos primero
+    assert c.get("/concesiones/titulares", params={"q": "010000123"}).json()["titulares"] == []   # un código no es titular
+    d = c.get("/concesiones/titular", params={"nombre": "Minera Prueba S.A.C."}).json()
+    assert [x["codigo"] for x in d["concesiones"]] == ["010000123", "010000456"]   # vigentes primero; sin el «… DEL SUR»
+    assert d["resumen"]["derechos"] == 2 and d["resumen"]["vigentes"] == 1 and d["resumen"]["ha_total"] == 2300
+    x = d["concesiones"][0]
+    assert x["geometria"]["type"] == "Polygon" and x["celda"] and len(x["bbox"]) == 4 and len(x["centro"]) == 2
+    assert d["bbox"][0] < -76 and d["bbox"][2] > -74.6 and d["resumen"]["departamentos"]["AREQUIPA"] == 1
+    assert c.get("/concesiones/titular", params={"nombre": "SA"}).status_code == 422
+
+
 def test_100k_en_los_huecos_sin_50k():
     """Regla de la carta (corrección del usuario, 19/12/2026): la 50K cuenta por área cubierta; donde no hay 50K se usa
     la 100K recortada a ese hueco (nunca encima de la 50K)."""

@@ -407,6 +407,20 @@ export interface ConcesionCerca {
   codigo: string; nombre: string; titular: string; estado: string; vigente: boolean; sustancia: string;
   ha_total: number | null; fecha_petitorio: string | null; dentro: boolean; km: number;
 }
+/** titular de derechos mineros con cuántos tiene (GET /concesiones/titulares, 28/12/2026) */
+export interface TitularBreve { titular: string; derechos: number; vigentes: number }
+/** un derecho de la lista de un titular: ficha breve + centro, recuadro, cuadrícula 1:25 000 y borde generalizado */
+export interface ConcesionDeTitular extends ConcesionBreve {
+  centro: [number, number] | null; bbox: number[] | null; celda: string | null;
+  geometria: { type: string; coordinates: unknown } | null;
+}
+/** todos los derechos de un titular (GET /concesiones/titular), vigentes primero */
+export interface ConcesionesTitular {
+  titular: string; total: number; parcial: boolean;
+  resumen: { derechos: number; vigentes: number; ha_total: number; ha_vigentes: number;
+    por_estado: Record<string, number>; departamentos: Record<string, number> };
+  bbox: number[] | null; concesiones: ConcesionDeTitular[]; consultado: string; fuente: string;
+}
 export interface ConcesionElegida extends ConcesionBreve {
   ha_poligono: number;
   geometria: { type: string; coordinates: unknown };
@@ -473,7 +487,13 @@ export async function despertarServidor(ms = 120000, cancelar?: AbortSignal): Pr
   if (!r.ok) throw new Error(`El servidor respondió ${r.status} al despertar. Vuelve a intentar en un minuto.`);
 }
 
-async function pedir<T>(ruta: string, cuerpo?: unknown, ms = 120000): Promise<T> {
+/** Las materias primas propias viven en el servidor, que en internet (Render) pierde sus archivos al reiniciarse:
+ *  App registra aquí cómo volver a subirlas (materiasPropias.ts) y `pedir` reintenta UNA vez (28/12/2026). */
+let reponerMaterias: (() => Promise<boolean>) | null = null;
+export function alFaltarMateria(f: () => Promise<boolean>) { reponerMaterias = f; }
+const SIN_MATERIA = /Material desconocido|No existe esa materia prima/i;
+
+async function pedir<T>(ruta: string, cuerpo?: unknown, ms = 120000, sinReponer = false): Promise<T> {
   try {
     const r = await pedirCrudo(`${API_URL}${ruta}`, {
       method: cuerpo ? "POST" : "GET",
@@ -483,7 +503,10 @@ async function pedir<T>(ruta: string, cuerpo?: unknown, ms = 120000): Promise<T>
     const datos = await r.json().catch(() => ({}));
     if (!r.ok) {
       const det = (datos as { detail?: unknown }).detail;
-      throw new Error(textoDetalle(det, r.status));
+      const msg = textoDetalle(det, r.status);
+      if (!sinReponer && reponerMaterias && SIN_MATERIA.test(msg) && await reponerMaterias().catch(() => false))
+        return await pedir<T>(ruta, cuerpo, ms, true);
+      throw new Error(msg);
     }
     return datos as T;
   } catch (e) {
@@ -529,6 +552,8 @@ export const api = {
       afloramientos: afloramientos.map((a) => ({ id: a.id, clase: a.clase, geometria: a.geometria })),
     }, 180000),
   materiaVer: (id: string) => pedir<DefMateria>(`/materias_primas/${encodeURIComponent(id)}`),
+  /** sin volver a subir las materias propias (lo usa materiasPropias.ts, que es quien las sube) */
+  materiaVerDirecto: (id: string) => pedir<DefMateria>(`/materias_primas/${encodeURIComponent(id)}`, undefined, 60000, true),
   materiaGuardar: (d: DefMateria) => pedir<DefMateria>("/materias_primas", d),
   materiaBorrar: (id: string) => fetch(`${API_URL}/materias_primas/${encodeURIComponent(id)}`, { method: "DELETE" })
     .then(async (r) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `Error ${r.status}`); }),
@@ -544,6 +569,12 @@ export const api = {
     pedir<HojaFormacion[]>(`/geologia/hojas?texto=${encodeURIComponent(texto)}`),
   concesionesBuscar: (q: string) =>
     pedir<{ resultados: ConcesionBreve[] }>(`/concesiones/buscar?q=${encodeURIComponent(q)}`, undefined, 40000),
+  /** titulares cuyo nombre contiene el texto, con cuántos derechos tiene cada uno (28/12/2026) */
+  titularesBuscar: (q: string) =>
+    pedir<{ titulares: TitularBreve[]; total: number; parcial: boolean }>(`/concesiones/titulares?q=${encodeURIComponent(q)}`, undefined, 40000),
+  /** todos los derechos mineros de un titular (razón social completa), con su borde */
+  concesionesTitular: (nombre: string) =>
+    pedir<ConcesionesTitular>(`/concesiones/titular?nombre=${encodeURIComponent(nombre)}`, undefined, 120000),
   estructuras: (sur: number, oeste: number, norte: number, este: number) =>
     pedir<{ puntos: PuntoEstructural[]; total: number; incompleto: boolean; fuente: string }>(
       `/estructuras?sur=${sur.toFixed(4)}&oeste=${oeste.toFixed(4)}&norte=${norte.toFixed(4)}&este=${este.toFixed(4)}`, undefined, 60000),
@@ -618,8 +649,8 @@ export const api = {
   urlLibres: (b: { oeste: number; sur: number; este: number; norte: number }, ancho: number, alto: number, modo: "mapa" | "prioridad" = "mapa") =>
     `${API_URL}/libres/imagen?oeste=${b.oeste.toFixed(4)}&sur=${b.sur.toFixed(4)}&este=${b.este.toFixed(4)}&norte=${b.norte.toFixed(4)}&ancho=${ancho}&alto=${alto}${modo === "prioridad" ? "&modo=prioridad" : ""}`,
   /** Rocas de interés de la 1:100 000 solo donde la 1:50 000 no tiene geología (complemento de la capa del mapa). */
-  urlComplemento100: (b: { oeste: number; sur: number; este: number; norte: number }, ancho: number, alto: number, material?: string) =>
-    `${API_URL}/geologia/complemento100?oeste=${b.oeste.toFixed(4)}&sur=${b.sur.toFixed(4)}&este=${b.este.toFixed(4)}&norte=${b.norte.toFixed(4)}&ancho=${ancho}&alto=${alto}${material ? `&material=${encodeURIComponent(material)}` : ""}`,
+  urlComplemento100: (b: { oeste: number; sur: number; este: number; norte: number }, ancho: number, alto: number, material?: string, v?: string) =>
+    `${API_URL}/geologia/complemento100?oeste=${b.oeste.toFixed(4)}&sur=${b.sur.toFixed(4)}&este=${b.este.toFixed(4)}&norte=${b.norte.toFixed(4)}&ancho=${ancho}&alto=${alto}${material ? `&material=${encodeURIComponent(material)}` : ""}${v ? `&v=${v}` : ""}`,
   bibliografia: (b: { sur: number; oeste: number; norte: number; este: number }) =>
     pedir<Bibliografia>(`/bibliografia?sur=${b.sur}&oeste=${b.oeste}&norte=${b.norte}&este=${b.este}`, undefined, 90000),
   /** Lámina PNG del mapa geológico de la cuadrícula (con leyenda). */

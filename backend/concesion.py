@@ -126,6 +126,189 @@ def buscar(texto: str, maximo: int = 15) -> list[dict]:
                                                   str(c["nombre"])))[:maximo]
 
 
+# ---------------------------------------------------------------- BÚSQUEDA POR TITULAR (28/12/2026)
+# Pedido del usuario: «si coloco el nombre del titular de la concesión deben aparecer varias a nombre de él; por
+# ejemplo pones TWYFORD y te aparecen las concesiones de dicha empresa». EN VIVO de las capas 0/1 del catastro, como todo
+# este módulo. La razón social se compara sin tildes ni puntuación («S.A.C.» = «SAC»).
+_SIN_TILDE = str.maketrans("ÁÉÍÓÚÜÀÈÌÒÙ", "AEIOUUAEIOU")
+_SUFIJOS = {"SAC", "SA", "SAA", "SRL", "EIRL", "SCRL", "SCR", "SL", "SPA", "LTDA", "LTD", "INC", "CORP", "CIA"}
+_VACIAS_TIT = {"DE", "DEL", "LA", "LAS", "LOS", "EL", "Y", "E", "EN", "AND", "THE", "OF"}
+MAX_TITULAR = 500          # derechos de un titular que se devuelven con su polígono (si tiene más, se avisa)
+MAX_CONTEO = 1500          # registros que se leen por capa para contar los derechos de cada titular en las sugerencias
+_cache_tit: dict[str, tuple[float, dict]] = {}
+
+
+def compacto(s) -> str:
+    """Razón social sin tildes, espacios ni puntuación: «Twyford Resources S.A.C.» → «TWYFORDRESOURCESSAC»."""
+    return re.sub(r"[^A-Z0-9Ñ]", "", str(s or "").upper().translate(_SIN_TILDE))
+
+
+def _palabras_tit(s) -> list[str]:
+    """Palabras del titular para el LIKE: sin tildes, ≥ 2 letras, sin «S.A.C.», «E.I.R.L.» ni artículos (máx. 5)."""
+    toks = re.sub(r"[^A-Z0-9Ñ]+", " ", str(s or "").upper().translate(_SIN_TILDE)).split()
+    return [t for t in toks if len(t) >= 2 and t not in _SUFIJOS and t not in _VACIAS_TIT][:5]
+
+
+def _where_titular(palabras: list[str]) -> str:
+    """TODAS las palabras en TIT_CONCES, cada una sin tilde o con UNA tilde (el catastro escribe «MINERÍA» o «MINERIA»)."""
+    from materiales import variantes_tilde
+    partes = []
+    for w in palabras:
+        ors = [f"UPPER(TIT_CONCES) LIKE '%{v}%'" for v in variantes_tilde(w)]
+        partes.append(ors[0] if len(ors) == 1 else "(" + " OR ".join(ors) + ")")
+    return " AND ".join(partes)
+
+
+def _contiene(titular, palabras: list[str]) -> bool:
+    t = " ".join(re.sub(r"[^A-Z0-9Ñ]+", " ", str(titular or "").upper().translate(_SIN_TILDE)).split())
+    return all(w in t for w in palabras)
+
+
+def _atributos(lid: int, ids: list[int], campos: str, lote: int = 500, timeout: int = 40) -> list[dict]:
+    url = f"{g.BASE}/{CATASTRO}/MapServer/{lid}/query"
+    out: list[dict] = []
+    for i in range(0, len(ids), lote):
+        j = g._post(url, {"objectIds": ",".join(map(str, ids[i:i + lote])), "outFields": campos,
+                          "returnGeometry": "false", "f": "json"}, timeout)
+        out += [f.get("attributes") or {} for f in j.get("features") or []]
+    return out
+
+
+def titulares(texto: str, maximo: int = 6) -> dict:
+    """Titulares cuyo nombre contiene todas las palabras del texto, con cuántos derechos tiene cada uno (capas 0 y 1).
+    Con palabras muy comunes («MINERA») se cuentan solo los primeros MAX_CONTEO registros de cada capa (`parcial`)."""
+    palabras = _palabras_tit(texto)
+    if not palabras or len("".join(palabras)) < 3 or _es_codigo(_limpia(texto)):
+        return {"titulares": [], "total": 0, "parcial": False}
+    where = _where_titular(palabras)
+    grupos: dict[str, dict] = {}
+    vistos: set[str] = set()
+    parcial = False
+    for lid in CAPAS:
+        try:
+            ids = sorted(_ids(lid, where))
+            if len(ids) > MAX_CONTEO:
+                parcial, ids = True, ids[:MAX_CONTEO]
+            filas = _atributos(lid, ids, "CODIGOU,TIT_CONCES,LEYENDA")
+        except Exception:  # noqa: BLE001  (la capa 1 a veces no tiene los mismos campos)
+            if lid == 0:
+                raise
+            continue
+        for a in filas:
+            tit = " ".join(str(a.get("TIT_CONCES") or "").split())
+            cod = str(a.get("CODIGOU") or "").strip()
+            if not tit or not cod or cod in vistos or not _contiene(tit, palabras):
+                continue
+            vistos.add(cod)
+            gr = grupos.setdefault(compacto(tit), {"titular": tit, "derechos": 0, "vigentes": 0})
+            gr["derechos"] += 1
+            gr["vigentes"] += str(a.get("LEYENDA") or "").upper() in ("TITULADO", "TRAMITE")
+    q = compacto(texto)
+    lista = sorted(grupos.values(), key=lambda x: (not compacto(x["titular"]).startswith(q), -x["derechos"], x["titular"]))
+    return {"titulares": lista[:maximo], "total": len(lista), "parcial": parcial}
+
+
+def _features_simples(lid: int, ids: list[int], timeout: int = 60) -> list[dict]:
+    """Atributos + polígono generalizado (~20 m) de los derechos, de a 200."""
+    url = f"{g.BASE}/{CATASTRO}/MapServer/{lid}/query"
+    out: list[dict] = []
+    for i in range(0, len(ids), 200):
+        j = g._post(url, {"objectIds": ",".join(map(str, ids[i:i + 200])), "outFields": "*", "returnGeometry": "true",
+                          "outSR": 4326, "maxAllowableOffset": 0.0002, "geometryPrecision": 6, "f": "json"}, timeout)
+        out += j.get("features") or []
+    return out
+
+
+def de_titular(nombre: str, maximo: int = MAX_TITULAR) -> dict:
+    """Todos los derechos mineros de UN titular (la razón social completa, comparada sin tildes ni puntuación), de
+    cualquier estado y sustancia: ficha breve, centro, recuadro, cuadrícula 1:25 000 y polígono generalizado.
+    Vigentes primero, luego por ubicación y nombre. Caché en memoria de 10 min."""
+    from shapely.ops import unary_union
+    objetivo = compacto(nombre)
+    palabras = _palabras_tit(nombre)
+    if len(objetivo) < 3 or not palabras:
+        raise ValueError("Escribe el nombre del titular (al menos 3 letras).")
+    ahora = time.time()
+    en_cache = _cache_tit.get(objetivo)
+    if en_cache and ahora - en_cache[0] < 600:
+        return en_cache[1]
+    where = _where_titular(palabras)
+    por_codigo: dict[str, dict] = {}
+    for lid in CAPAS:
+        try:
+            ids = sorted(_ids(lid, where))
+            if len(ids) > 400:   # nombre parecido al de otros titulares: primero los códigos, luego solo sus polígonos
+                cods = sorted({str(a.get("CODIGOU") or "").strip() for a in _atributos(lid, ids, "CODIGOU,TIT_CONCES")
+                               if compacto(a.get("TIT_CONCES")) == objetivo} - {""})
+                ids = []
+                for i in range(0, len(cods), 100):
+                    ids += _ids(lid, " OR ".join(f"CODIGOU = '{c}'" for c in cods[i:i + 100]))
+                ids = sorted(set(ids))
+            feats = _features_simples(lid, ids)
+        except Exception:  # noqa: BLE001
+            if lid == 0:
+                raise
+            continue
+        for f in feats:
+            a = f.get("attributes") or {}
+            if compacto(a.get("TIT_CONCES")) != objetivo:
+                continue
+            gm = g.esri_a_shapely(f.get("geometry"))
+            fi = ci.ficha(a)
+            cod = fi.get("codigo")
+            if not cod:
+                continue
+            if cod in por_codigo:        # el mismo derecho en varias piezas o en las dos capas
+                if gm is not None and not gm.is_empty:
+                    previo = por_codigo[cod]["_g"]
+                    por_codigo[cod]["_g"] = gm if previo is None else unary_union([previo, gm])
+                continue
+            por_codigo[cod] = {**{k: fi.get(k) for k in ("codigo", "nombre", "titular", "estado", "vigente", "sustancia",
+                                                        "ha_total", "fecha_petitorio", "ubicacion")},
+                               "_g": gm if gm is not None and not gm.is_empty else None}
+    lista = []
+    for c in por_codigo.values():
+        gm = c.pop("_g")
+        if gm is not None:
+            pt = gm.representative_point()
+            c.update(centro=[round(pt.y, 6), round(pt.x, 6)], bbox=[round(x, 6) for x in gm.bounds],
+                     celda=celda(pt.y, pt.x), geometria=g._geojson(gm, 5))
+        else:
+            c.update(centro=None, bbox=None, celda=None, geometria=None)
+        lista.append(c)
+    lista.sort(key=lambda c: (not c["vigente"], (c["ubicacion"] or "~").split(" · ")[-1], c["nombre"] or ""))
+    caja = [c["bbox"] for c in lista if c["bbox"]]
+    deps: dict[str, int] = {}
+    estados: dict[str, int] = {}
+    for c in lista:
+        dep = (c["ubicacion"] or "").split(" · ")[-1]
+        if dep:
+            deps[dep] = deps.get(dep, 0) + 1
+        estados[c["estado"] or "—"] = estados.get(c["estado"] or "—", 0) + 1
+    res = {
+        "titular": lista[0]["titular"] if lista else " ".join(str(nombre).split()),
+        "total": len(lista),
+        "parcial": len(lista) > maximo,
+        "resumen": {
+            "derechos": len(lista),
+            "vigentes": sum(1 for c in lista if c["vigente"]),
+            "ha_total": round(sum(c["ha_total"] or 0 for c in lista), 1),
+            "ha_vigentes": round(sum(c["ha_total"] or 0 for c in lista if c["vigente"]), 1),
+            "por_estado": dict(sorted(estados.items(), key=lambda x: -x[1])),
+            "departamentos": dict(sorted(deps.items(), key=lambda x: -x[1])),
+        },
+        "bbox": [min(b[0] for b in caja), min(b[1] for b in caja), max(b[2] for b in caja), max(b[3] for b in caja)] if caja else None,
+        "concesiones": lista[:maximo],
+        "consultado": time.strftime("%Y-%m-%d %H:%M"),
+        "fuente": "GEOCATMIN (en vivo)",
+    }
+    _cache_tit[objetivo] = (ahora, res)
+    if len(_cache_tit) > 30:
+        for k in sorted(_cache_tit, key=lambda k: _cache_tit[k][0])[:10]:
+            _cache_tit.pop(k, None)
+    return res
+
+
 def _leer_cache() -> dict:
     try:
         return json.loads(CACHE.read_text(encoding="utf-8"))
