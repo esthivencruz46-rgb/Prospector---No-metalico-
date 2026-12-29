@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, lazy, Suspense } from "react";
 import Mapa, {
-  CAPAS, CAPAS_SATELITE, COLOR_CLASE, GEO_OPACIDAD, urlSatelite, type IdCapa, type MapaHandle, type MarcaCelda,
+  CAPAS, CAPAS_SATELITE, COLOR_CLASE, GEO_OPACIDAD, urlSatelite, type IdCapa, type MapaHandle, type MarcaCelda, type FuenteEnMapa,
 } from "./Mapa";
 import { COLOR_MATERIA, MATERIA as MATERIA_FOTO, ORDEN_MAT } from "./fotosMapa";
 import {
@@ -29,6 +29,7 @@ import Ranking, { type CeldaCalor } from "./Ranking";
 import RankingMateria, { MATERIAS_CON_RANKING, MateriaCelda } from "./RankingMateria";
 import EmitCelda, { type CapaEmit, type MineralesEmit } from "./EmitCelda";
 import Biblioteca from "./Biblioteca";
+import Fuentes from "./Fuentes";
 import Supermaduras, { SupermadurasCelda } from "./Supermaduras";
 import BoletinesCelda, { type PuntoBoletin } from "./BoletinesCelda";
 import SocialCelda from "./SocialCelda";
@@ -39,7 +40,7 @@ import Respaldo, { respaldoPendiente } from "./Respaldo";
 import PerfilGeologico, { AJUSTES_PERFIL, guardarPerfil, lineaEnArea, perfilGuardado, type AjustesPerfil } from "./PerfilGeologico";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
-  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera, BookmarkPlus, Info, DatabaseBackup, KeyRound, Spline, Building2, Download, Pencil } from "lucide-react";
+  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera, BookmarkPlus, Info, DatabaseBackup, KeyRound, Spline, Building2, Download, Pencil, LibraryBig } from "lucide-react";
 import { componerPrioridadSilice, mascaraZonas, type PrioridadLibre } from "./prioridadLibre";
 import {
   borrarAdjunto, borrarAnalisis, borrarTodosLosAnalisis, codigosConAnalisis, elegirRaiz, escritorApp, escritorLaptop,
@@ -531,6 +532,11 @@ export default function App() {
   // unidades supermaduras (informe de boletines): mismo mecanismo que el ranking (mapa de calor = capa del barrido)
   const [verSuper, setVerSuper] = useState(false);
   const [verBiblio, setVerBiblio] = useState(false);
+  // FUENTES DE INFORMACIÓN (28/12/2026): panel, áreas de los documentos en el mapa, el elegido y el punto tocado
+  const [verFuentes, setVerFuentes] = useState(false);
+  const [fuentesMapa, setFuentesMapa] = useState<FuenteEnMapa[] | null>(null);
+  const [fuenteSel, setFuenteSel] = useState<FuenteEnMapa | null>(null);
+  const [fuentePunto, setFuentePunto] = useState<{ lat: number; lon: number; clave: string | null; n: number } | null>(null);
   const [verResp, setVerResp] = useState(false);   // copia de seguridad (26/12/2026)
   const [capaEmit, setCapaEmit] = useState<CapaEmit | null>(null);   // EMIT: minerales por píxel (27/12/2026)
   // último mapa de minerales EMIT de la cuadrícula / concesión (para las láminas del informe)
@@ -1836,7 +1842,7 @@ export default function App() {
   function abrirPerfil(forzar = false) {
     if (verPerfil && !forzar) { setVerPerfil(false); setTrazandoPerfil(null); return; }
     setVerPerfil(true);
-    setVerConc(false); setVerRanking(false); setVerSuper(false); setVerBiblio(false); setVerVig(false); setVerResp(false);
+    setVerConc(false); setVerRanking(false); setVerSuper(false); setVerBiblio(false); setVerFuentes(false); setVerVig(false); setVerResp(false);
     setVerBarrido(false); setVerPetitorio(false);
     setModoMedir(false); setMedida(null); setModoPunto(false); setModoRuta(false);
   }
@@ -2971,6 +2977,9 @@ export default function App() {
         concesionesSel={concesionesMapa}
         titularConc={titularMapa}
         onTitularConc={elegirDeTitular}
+        fuentes={fuentesMapa}
+        fuenteSel={fuenteSel}
+        onFuenteClic={(lat, lon, clave) => setFuentePunto({ lat, lon, clave, n: Date.now() })}
         geoConcesion={geoConcMapa}
         capaEmit={capaEmit}
         barrido={verRanking ? rankingMapa : verSuper ? superMapa : verBarrido ? barridoMapa : undefined}
@@ -3669,6 +3678,12 @@ export default function App() {
           // 14/12/2026: lugar citado por un boletín → marca, vuela al punto y elige su cuadrícula
           irALugar({ nombre: l.nombre, tipo: `Bol. ${l.codigo}, p. ${l.pagina}`, lat: l.lat, lon: l.lon });
           if (window.matchMedia("(max-width: 899px)").matches) setVerBiblio(false);
+        }} onFuentes={() => { setVerBiblio(false); setFuentePunto(null); setVerFuentes(true); }} />}
+      {verFuentes && <Fuentes onCerrar={() => { setVerFuentes(false); setFuentePunto(null); }} celda={celdaSel ?? celdaArea} punto={fuentePunto}
+        vista={() => mapaRef.current?.vistaComoPoligono() ?? null} onMapa={setFuentesMapa} onSel={setFuenteSel}
+        onVer={(d) => {
+          if (d.punto) mapaRef.current?.irAPunto(d.punto[0], d.punto[1], 12);
+          else if (d.bbox) { const [o, s_, e, n] = d.bbox; mapaRef.current?.encuadrar([[o, s_], [e, s_], [e, n], [o, n]]); }
         }} />}
       {ver3d && concesion && (
         <Suspense fallback={<div className="visor3d"><div className="visor3d-msg">Cargando el visor 3D…</div></div>}>
@@ -3889,14 +3904,14 @@ export default function App() {
         <button aria-label="Capas" data-desc="Geología, catastro, áreas protegidas y satélite" className={verCapas ? "activo" : ""} onClick={() => setVerCapas((v) => !v)}><Layers size={20} /></button>
         <button aria-label="Ranking nacional" data-desc="Las mejores cuadrículas del Perú para la materia prima"
           className={verRanking ? "activo" : ""}
-          onClick={() => { setVerRanking((v) => !v); setVerSuper(false); setVerBiblio(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><Trophy size={20} /></button>
+          onClick={() => { setVerRanking((v) => !v); setVerSuper(false); setVerBiblio(false); setVerFuentes(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><Trophy size={20} /></button>
         {esSilice && (
           <button aria-label="Unidades supermaduras" data-desc="Arenas y areniscas casi solo de cuarzo · 51 boletines"
             className={verSuper ? "activo" : ""}
-            onClick={() => { setVerSuper((v) => !v); setSuperUnidad(null); setVerBiblio(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><Gem size={20} /></button>)}
+            onClick={() => { setVerSuper((v) => !v); setSuperUnidad(null); setVerBiblio(false); setVerFuentes(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><Gem size={20} /></button>)}
         <button aria-label="Concesión" data-desc="Un derecho minero por código, nombre o coordenadas UTM"
           className={verConc ? "secundario activo campana" : "secundario campana"}
-          onClick={() => { setVerConc((v) => !v); setVerBiblio(false); setVerSuper(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}>
+          onClick={() => { setVerConc((v) => !v); setVerBiblio(false); setVerFuentes(false); setVerSuper(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}>
           <Pickaxe size={20} />{concesion && <span className="insignia">1</span>}
         </button>
         <button aria-label="Marcar punto" data-desc="Toca el mapa: enlaces de Google Maps y coordenadas"
@@ -3940,7 +3955,10 @@ export default function App() {
         </button>
         <button aria-label="Biblioteca de boletines" data-desc="Busca palabras en todos los boletines de INGEMMET"
           className={verBiblio ? "oculto activo" : "oculto"}
-          onClick={() => { setVerBiblio((v) => !v); setVerSuper(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><BookText size={20} /></button>
+          onClick={() => { setVerBiblio((v) => !v); setVerFuentes(false); setFuentePunto(null); setVerSuper(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); }}><BookText size={20} /></button>
+        <button aria-label="Fuentes de información" data-desc="Documentos de donde sale la información y el área del Perú que estudia cada uno"
+          className={verFuentes ? "oculto activo" : "oculto"}
+          onClick={() => { setVerFuentes((v) => !v); setFuentePunto(null); setVerBiblio(false); setVerSuper(false); setVerRanking(false); setVerCapas(false); setVerBarrido(false); setVerPetitorio(false); setVerVig(false); }}><LibraryBig size={20} /></button>
         <button aria-label="Barrido de región" data-desc="Puntúa muchas cuadrículas a la vez, sin créditos" className={verBarrido ? "oculto activo-barrido" : "oculto"}
           onClick={() => { setVerBarrido((v) => !v); setVerSuper(false); setVerCapas(false); }}><Radar size={20} /></button>
         <button aria-label="Perfil geológico" data-desc="Corte A–A' con buzamiento aparente, fallas e intrusivos"
@@ -3951,7 +3969,7 @@ export default function App() {
           <DatabaseBackup size={20} />{!verResp && respaldoPendiente() && <span className="insignia punto" />}</button>
         </div>
         <button className={masAbierto ? "solo-cel mas-btn activo" : "solo-cel mas-btn"} aria-label={masAbierto ? "Cerrar" : "Más herramientas"}
-          data-desc={masAbierto ? "Ocultar las herramientas de uso ocasional" : "Carpetas, vigilancia del catastro, biblioteca, barrido de región, perfil geológico y copia de seguridad"}
+          data-desc={masAbierto ? "Ocultar las herramientas de uso ocasional" : "Carpetas, vigilancia del catastro, biblioteca, fuentes de información, barrido de región, perfil geológico y copia de seguridad"}
           onClick={() => setMasAbierto((v) => !v)}>
           {masAbierto ? <X size={20} /> : <MoreHorizontal size={20} />}
           {!masAbierto && vig.noLeidas > 0 && <span className="insignia">{vig.noLeidas}</span>}

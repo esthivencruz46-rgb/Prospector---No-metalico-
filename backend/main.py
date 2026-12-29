@@ -571,6 +571,18 @@ def biblioteca_buscar(q: str, todas: bool = False, boletin: str | None = None, l
         raise HTTPException(422, str(e)) from e
 
 
+@app.get("/fuentes")
+def fuentes_info():
+    """FUENTES DE INFORMACIÓN (28/12/2026): documentos de INGEMMET (índice SERV_BOLETINES: cartas, geología económica,
+    peligros geológicos e informes técnicos, geología regional…) y los de la biblioteca, con el área del Perú que estudia
+    cada uno y lo que alimenta en la app (citas del ranking, lugares, figuras, columnas, química)."""
+    import fuentes
+    try:
+        return fuentes.documentos()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(500, f"No se pudo armar la lista de fuentes ({type(e).__name__}: {e}).") from e
+
+
 @app.get("/biblioteca/catalogo")
 def biblioteca_catalogo(refrescar: bool = False):
     """Todos los boletines de GEOCATMIN: los descargados y los que faltan, priorizados."""
@@ -578,7 +590,8 @@ def biblioteca_catalogo(refrescar: bool = False):
     try:
         return biblioteca.catalogo(refrescar=refrescar)
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, f"No se pudo armar el catálogo ({type(e).__name__}).") from e
+        # 500 y no 502: el catálogo sale de datos/fuentes_catalogo.json (la app reintentaría un 502 en vano)
+        raise HTTPException(500, f"No se pudo armar el catálogo ({type(e).__name__}).") from e
 
 
 @app.get("/biblioteca/pdf/{archivo}")

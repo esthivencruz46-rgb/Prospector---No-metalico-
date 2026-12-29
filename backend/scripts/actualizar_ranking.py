@@ -15,6 +15,8 @@ Este script NO recalcula todo: averigua QUÉ cambió y recalcula solo las cuadr�
    guardan su geometría para recalcular solo donde cambió el borde, no todo el país.
 3. GEOLOGÍA (con --geologia o cada DIAS_GEOLOGIA días): OBJECTID de GEOCATMIN contra datos/geologia.sqlite
    (geologia_local.sincronizar: baja lo nuevo y borra lo quitado); si cambió algo se rehace censo_silice.
+   ÍNDICE DE DOCUMENTOS de INGEMMET (cada DIAS_FUENTES días, scripts/fuentes_catalogo.py → fuentes_catalogo.json):
+   «Fuentes de información», «Por descargar» (boletines de peligros e informes técnicos nuevos) y el área de las citas.
 4. Cuadrículas afectadas = las que tocan algo que cambió + MARGEN (~1 km) + las PENDIENTES de la vez anterior → se
    borran de censo_libres, censo_tipos y libres_materias y se recalculan SOLO esas (los scripts son reanudables);
    bosque solo para las nuevas; descripción, evidencia de boletines, rutas (solo las nuevas) y censo por materia prima
@@ -67,6 +69,7 @@ FILAS = DATOS / "actualizacion_ranking_filas.json"   # filas antes de recalcular
 MARGEN = 0.01            # grados (~1 km) alrededor de lo que cambió: «esa área y un poquito más»
 GRANDE = 1.0             # grados²: polígonos más grandes guardan su geometría (se recalcula solo donde cambió)
 DIAS_GEOLOGIA = 30
+DIAS_FUENTES = 30        # índice de documentos de INGEMMET (INGEMMET publica informes técnicos de peligros cada semana)
 DIAS_PENDIENTES = 1      # con cuadrículas pendientes (GEOCATMIN no respondió) se reintenta al día siguiente
 # Calendario (--programado): fechas PROGRAMA_DESDE + k·PROGRAMA_CADA días. Si se cambia, cambiar también el
 # desencadenador de la tarea «Prospector RMI - ranking» del Programador de tareas de Windows.
@@ -75,7 +78,8 @@ PROGRAMA_CADA = 5        # días
 PASO = 0.125             # cuadrícula 1:25 000
 ARCHIVOS_RANKING = ["censo_silice.json", "censo_libres.json", "censo_tipos.json", "censo_bosque.json",
                     "censo_descripcion.json", "evidencia_biblioteca.json", "rutas_ranking.json", "censo_materias.json",
-                    "libres_materias.json", "actualizacion_ranking.json"]
+                    "libres_materias.json", "actualizacion_ranking.json", "fuentes_biblioteca.json",
+                    "fuentes_catalogo.json"]
 
 
 def log(msg: str) -> None:
@@ -445,6 +449,7 @@ def recalcular(afectadas: set[str], geologia_cambio: bool) -> dict:
     correr("censo_descripcion.py")
     if (DATOS / "biblioteca.sqlite").exists():
         correr("evidencia_biblioteca.py")
+        correr("fuentes_catalogo.py", "--solo-biblioteca")   # «Fuentes de información» del servidor de internet
     r["materias"], pend_m = materias(afectadas)
     pend |= pend_m
     r["pendientes"] = sorted(pend)
@@ -562,6 +567,15 @@ def main() -> int:
         elif ult:
             geo["fecha"] = ult
         geo_cambio = bool(geo.get("nuevos") or geo.get("quitados"))
+        # 3b. índice de documentos (antes de recalcular: la evidencia de los boletines usa sus áreas). Si una capa no
+        # responde en ningún servidor, conserva sus documentos anteriores (fuentes.bajar_catalogo)
+        try:
+            gen = (leer("fuentes_catalogo.json", {}) or {}).get("generado") or ""
+            toca_fuentes = not gen or datetime.now() - datetime.strptime(gen[:10], "%Y-%m-%d") >= timedelta(days=DIAS_FUENTES)
+        except ValueError:
+            toca_fuentes = True
+        if toca_fuentes and not a.solo_revisar:
+            correr("fuentes_catalogo.py")
         # 4. cuadrículas afectadas (solo las que están en algún censo, o las nuevas A/B si cambió la geología)
         afect = celdas_afectadas(cajas, grandes)
         universo = set((leer("censo_libres.json", {}) or {}).get("celdas", {})) | set((leer("censo_tipos.json", {}) or {}).get("celdas", {}))

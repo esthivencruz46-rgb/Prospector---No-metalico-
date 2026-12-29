@@ -5,8 +5,10 @@
 //  · Mis boletines: los PDF de la carpeta «boletines», leídos solos al llegar (índice por página).
 //  · Por descargar: todos los boletines de GEOCATMIN que faltan, priorizados; la descarga la hace el usuario en su
 //    navegador (el repositorio de INGEMMET tiene protección anti-bots) y el PDF se lee solo al guardarlo en la carpeta.
+//    28/12/2026: también los de PELIGROS geológicos (Serie C e informes técnicos: zonas más locales, con más detalle;
+//    pedido del usuario) y las demás series; «Fuentes de información» muestra el área que estudia cada uno.
 import { useEffect, useMemo, useState } from "react";
-import { BookText, Download, ExternalLink, RefreshCw, Search, X } from "lucide-react";
+import { BookText, Download, ExternalLink, LibraryBig, RefreshCw, Search, X } from "lucide-react";
 import { API_URL, pedirCrudo } from "./api";
 import Paginador, { usePaginas } from "./Paginador";
 import LugaresBoletines, { type LugarCitado } from "./LugaresBoletines";
@@ -23,10 +25,13 @@ interface Busqueda {
   boletines: { archivo: string; codigo: string | null; titulo: string; paginas: number }[];
   unidades: { nombre: string; paginas: number }[]; relacionadas: { palabra: string; veces: number; paginas: number }[];
 }
-interface BoletinCat { codigo: string | null; tipo: string; titulo: string; link: string | null; km_fabrica: number | null; silicea_ab_km2: number; descargado: boolean; grupo: number }
+interface BoletinCat {
+  codigo: string | null; tipo: string; titulo: string; link: string | null; km_fabrica: number | null; silicea_ab_km2: number; descargado: boolean; grupo: number;
+  serie?: string; anio?: number | null; lugar?: string | null;
+}
 
 const EJEMPLOS = ["arena cuarzosa, blanca, grano grueso", "SiO2, Fe2O3", "cuarcita, Hualhuani", "caliza, CaO", "diatomita", "eólico, dunas"];
-const GRUPO_TXT: Record<number, string> = { 1: "Rocas y minerales industriales", 2: "Carta geológica", 3: "Regional (geoquímica, prospección)" };
+const GRUPO_TXT: Record<number, string> = { 1: "Rocas y minerales industriales", 2: "Carta geológica", 3: "Regional y otras series", 4: "Peligros geológicos" };
 
 async function pedir<T>(ruta: string, init?: RequestInit): Promise<T> {
   const r = await pedirCrudo(`${API_URL}${ruta}`, init, 120000);
@@ -45,8 +50,10 @@ function Fragmento({ t }: { t: string }) {
   return <>{partes.map((p, i) => (p.startsWith("«") && p.endsWith("»") ? <mark key={i}>{p.slice(1, -1)}</mark> : <span key={i}>{p}</span>))}</>;
 }
 
-export default function Biblioteca({ onCerrar, materia, nombreMateria, onIrLugar, inicial = "buscar" }: {
+export default function Biblioteca({ onCerrar, materia, nombreMateria, onIrLugar, onFuentes, inicial = "buscar" }: {
   onCerrar: () => void; materia: string; nombreMateria: string; onIrLugar: (l: LugarCitado) => void;
+  /** abre «Fuentes de información» (el área que estudia cada documento) */
+  onFuentes?: () => void;
   inicial?: "buscar" | "lugares" | "mios" | "faltan";
 }) {
   const [pestana, setPestana] = useState<"buscar" | "lugares" | "mios" | "faltan">(inicial);
@@ -60,7 +67,7 @@ export default function Biblioteca({ onCerrar, materia, nombreMateria, onIrLugar
   const [filtroBol, setFiltroBol] = useState<string | null>(null);
   const [cat, setCat] = useState<{ total: number; descargados: number; boletines: BoletinCat[]; nota: string } | null>(null);
   const [errCat, setErrCat] = useState<string | null>(null);
-  const [grupoCat, setGrupoCat] = useState<0 | 1 | 2 | 3>(0);
+  const [grupoCat, setGrupoCat] = useState<0 | 1 | 2 | 3 | 4>(0);
   const [ordenCat, setOrdenCat] = useState<"prioridad" | "distancia">("prioridad");
 
   // estado de la biblioteca: al abrir, cada 4 s mientras indexa y cada 30 s para ver si llegaron PDF nuevos
@@ -239,11 +246,13 @@ export default function Biblioteca({ onCerrar, materia, nombreMateria, onIrLugar
           {cat && (
             <>
               <small className="explica">
-                {cat.descargados} de {cat.total} boletines del índice de GEOCATMIN ya están en tu carpeta. {cat.nota}
-                {" "}Prioridad: rocas industriales, luego cartas geológicas con más geología silícea A/B en su área.
+                {cat.descargados} de {cat.total} documentos del índice de GEOCATMIN ya están en tu carpeta. {cat.nota}
+                {" "}Prioridad: rocas industriales, luego cartas geológicas con más geología silícea A/B en su área. Los de
+                peligros geológicos (Serie C e informes técnicos) describen zonas más locales, con más detalle del lugar.
               </small>
+              {onFuentes && <button className="enlace" onClick={onFuentes}><LibraryBig size={13} /> Ver en el mapa el área que estudia cada documento</button>}
               <div className="filtros-rk">
-                <label>Tipo</label>{seg(grupoCat, setGrupoCat, [[0, "Todos"], [1, "Rocas ind."], [2, "Cartas"], [3, "Regionales"]])}
+                <label>Tipo</label>{seg(grupoCat, setGrupoCat, [[0, "Todos"], [1, "Rocas ind."], [2, "Cartas"], [4, "Peligros"], [3, "Regionales"]])}
                 <label>Orden</label>{seg(ordenCat, setOrdenCat, [["prioridad", "Prioridad"], ["distancia", "Cerca de la fábrica"]])}
               </div>
               <Paginador p={pagCat} />
@@ -254,8 +263,8 @@ export default function Biblioteca({ onCerrar, materia, nombreMateria, onIrLugar
                       <b>{b.codigo ?? "—"}</b>
                       {b.link && <a href={b.link} target="_blank" rel="noreferrer" title="Abre la página del repositorio de INGEMMET en tu navegador"><Download size={13} /> Descargar</a>}
                     </div>
-                    <small className="tit-bib">{b.titulo}</small>
-                    <small>{GRUPO_TXT[b.grupo]} · {b.silicea_ab_km2 ? `${Math.round(b.silicea_ab_km2).toLocaleString("es-PE")} km² silíceos A/B · ` : ""}{b.km_fabrica != null ? `${b.km_fabrica} km de la fábrica` : ""}</small>
+                    <small className="tit-bib">{b.titulo}{b.anio ? ` (${b.anio})` : ""}</small>
+                    <small>{GRUPO_TXT[b.grupo] ?? b.tipo}{b.lugar ? ` · ${b.lugar}` : ""} · {b.silicea_ab_km2 ? `${Math.round(b.silicea_ab_km2).toLocaleString("es-PE")} km² silíceos A/B · ` : ""}{b.km_fabrica != null ? `${b.km_fabrica} km de la fábrica` : ""}</small>
                   </li>
                 ))}
               </ol>

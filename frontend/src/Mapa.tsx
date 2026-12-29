@@ -21,6 +21,11 @@ export const COLOR_CLASE = { A: "#dc2626", B: "#f59e0b", C: "#facc15" } as const
 /** Opacidad por defecto de la geología de INGEMMET (24/11/2026: más transparente; el usuario la cambia con su deslizador). */
 export const GEO_OPACIDAD: Partial<Record<IdCapa, number>> = { geo50: 0.3, geo100: 0.3, geo50_si: 0.5, geo100_si: 0.5 };
 export type NivelVidrio = "alta" | "media" | "baja" | "no";
+/** Área que estudia un documento (panel «Fuentes de información», 28/12/2026). */
+export interface FuenteEnMapa {
+  clave: string; codigo: string | null; titulo: string; color: string; descargado: boolean; km2: number | null;
+  geom: { type: string; coordinates: unknown } | null; punto: [number, number] | null;
+}
 /** Estilo de una zona A/B/C: resaltada si es apta para vidrio, tenue si no; la elegida en celeste. */
 function estiloZona(a: Afloramiento, nv: NivelVidrio | undefined, sel: string | null, soloBorde = false): L.PathOptions {
   const o = estiloZonaBase(a, nv, sel);
@@ -377,6 +382,11 @@ interface Props {
   titularConc?: { codigo: string; nombre: string; estado: string; vigente: boolean; ha_total: number | null;
     geometria: { type: string; coordinates: unknown } | null }[] | null;
   onTitularConc?: (codigo: string) => void;
+  /** FUENTES DE INFORMACIÓN (28/12/2026): áreas del Perú que estudia cada documento (color de su serie; punteado = aún
+   *  no está en la biblioteca) y el documento elegido resaltado; tocar un área = qué documentos estudian ese punto */
+  fuentes?: FuenteEnMapa[] | null;
+  fuenteSel?: FuenteEnMapa | null;
+  onFuenteClic?: (lat: number, lon: number, clave: string | null) => void;
   /** barrido de región: cuadrículas pintadas por puntaje (1 = la mejor) */
   barrido?: { codigo: string; sur: number; oeste: number; norte: number; este: number; puntaje: number | null; puesto: number | null }[];
   /** petitorio: grilla de cuadrículas de 100 ha (1 km UTM WGS84) y las elegidas */
@@ -1031,6 +1041,64 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     g.addTo(m);
     capaTit.current = g;
   }, [p.titularConc]);
+
+  // ---- FUENTES DE INFORMACIÓN (28/12/2026): áreas de los documentos en el pane «fuentes» (z 388, canvas: son ~1 400);
+  //      las grandes debajo y las chicas y los puntos encima, para que se puedan tocar
+  const capaFuentes = useRef<L.LayerGroup | null>(null);
+  const rendFuentes = useRef<L.Canvas | null>(null);     // UN lienzo (si no, quedaba uno vacío por cada redibujo)
+  const alFuente = useRef(p.onFuenteClic);
+  alFuente.current = p.onFuenteClic;
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    if (!m.getPane("fuentes")) m.createPane("fuentes").style.zIndex = "388";
+    capaFuentes.current?.remove();
+    capaFuentes.current = null;
+    if (rendFuentes.current) m.removeLayer(rendFuentes.current);
+    const xs = p.fuentes ?? [];
+    if (!xs.length) return;
+    const r = (rendFuentes.current ??= L.canvas({ pane: "fuentes", tolerance: 5 }));
+    const g = L.layerGroup();
+    const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+    const orden = [...xs].sort((a, b) => (b.punto ? -1 : b.km2 ?? 0) - (a.punto ? -1 : a.km2 ?? 0));
+    for (const f of orden) {
+      const clic = (e: L.LeafletMouseEvent) => { clicEnResultado.current = true; alFuente.current?.(e.latlng.lat, e.latlng.lng, f.punto ? f.clave : null); };
+      const rot = `<b>${esc(f.codigo ?? "sin código")}</b> · ${esc(f.titulo.length > 90 ? f.titulo.slice(0, 88) + "…" : f.titulo)}`;
+      if (f.geom) {
+        const gj = { type: "Feature", properties: {}, geometry: f.geom } as unknown as GeoJSON.Feature;
+        L.geoJSON(gj, { pane: "fuentes", renderer: r, style: { color: f.color, weight: 1.3, opacity: 0.85, dashArray: f.descargado ? undefined : "5 4",
+          fillColor: f.color, fillOpacity: f.descargado ? 0.07 : 0.025 } } as L.GeoJSONOptions)
+          .bindTooltip(rot, { sticky: true }).on("click", clic).addTo(g);
+      } else if (f.punto) {
+        L.circleMarker(f.punto, { pane: "fuentes", renderer: r, radius: 4.5, color: "#0b1118", weight: 1, fillColor: f.color,
+          fillOpacity: f.descargado ? 1 : 0.7 }).bindTooltip(rot).on("click", clic).addTo(g);
+      }
+    }
+    g.addTo(m);
+    capaFuentes.current = g;
+  }, [p.fuentes]);
+
+  // ---- documento elegido en el panel de fuentes: borde grueso (pane «fuenteSel», z 389)
+  const capaFuenteSel = useRef<L.LayerGroup | null>(null);
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    if (!m.getPane("fuenteSel")) m.createPane("fuenteSel").style.zIndex = "389";
+    capaFuenteSel.current?.remove();
+    capaFuenteSel.current = null;
+    const f = p.fuenteSel;
+    if (!f) return;
+    const g = L.layerGroup();
+    if (f.geom) {
+      const gj = { type: "Feature", properties: {}, geometry: f.geom } as unknown as GeoJSON.Feature;
+      L.geoJSON(gj, { pane: "fuenteSel", interactive: false, style: { color: "#0b1118", weight: 6, opacity: 0.55, fill: false } }).addTo(g);
+      L.geoJSON(gj, { pane: "fuenteSel", interactive: false, style: { color: f.color, weight: 3, opacity: 1, fillColor: f.color, fillOpacity: 0.16 } }).addTo(g);
+    } else if (f.punto) {
+      L.circleMarker(f.punto, { pane: "fuenteSel", interactive: false, radius: 9, color: "#ffffff", weight: 3, fillColor: f.color, fillOpacity: 1 }).addTo(g);
+    }
+    g.addTo(m);
+    capaFuenteSel.current = g;
+  }, [p.fuenteSel]);
 
   // ---- geología de la concesión elegida (18/12/2026): un color por unidad, en el pane «geoConc» (z 644)
   const capaGeoConc = useRef<L.LayerGroup | null>(null);

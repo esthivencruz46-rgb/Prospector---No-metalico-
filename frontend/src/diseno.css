@@ -896,3 +896,46 @@ details.emit-celda summary b svg { color: #a78bfa; vertical-align: -2px; }
 .celda-guardada .fila .km { position: static; flex: none; margin-left: 8px; }
 .btn-carpeta.on { border-color: #fbbf24; color: #fde68a; }
 .btn-carpeta.on svg { fill: #fbbf24; color: #fbbf24; }
+
+/* FUENTES DE INFORMACIÓN (28/12/2026): de dónde sale la información y el área del Perú que estudia cada documento */
+.flotantes button[aria-label="Fuentes de información"] { --tono: #7dd3fc; }
+.panel-fuentes { border-color: rgba(125, 211, 252, .5); }
+.panel-fuentes .cab-pet b { color: #bae6fd; }
+.panel-fuentes .seg-sm button.on { background: rgba(125, 211, 252, .16); border-color: rgba(125, 211, 252, .55); color: #e0f2fe; }
+.series-fuentes { display: flex; flex-wrap: wrap; gap: 4px; }
+.series-fuentes button { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px;
+  border: 1px solid var(--linea, #2a3542); background: transparent; color: inherit; cursor: pointer; box-shadow: none; }
+.series-fuentes button i { width: 9px; height: 9px; border-radius: 3px; background: var(--c); flex: none; }
+.series-fuentes button em { font-style: normal; font-family: var(--mono, monospace); font-size: 10.5px; opacity: .7; }
+.series-fuentes button.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
+.casilla-fuentes { display: flex; align-items: center; gap: 6px; font-size: 12px; flex-wrap: wrap; }
+.casilla-fuentes small { color: var(--suave); font-size: 11px; }
+.resumen-fuentes b { font-family: var(--mono, monospace); }
+.resumen-fuentes .enlace { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; padding: 0; }
+.lista-fuentes li { cursor: pointer; }
+.lista-fuentes li.sel { border-color: rgba(125, 211, 252, .6); box-shadow: inset 3px 0 0 #7dd3fc; background: rgba(125, 211, 252, .05); }
+.cod-fuente { display: inline-flex; align-items: center; gap: 6px; }
+.cod-fuente::before { content: ""; width: 9px; height: 9px; border-radius: 3px; background: var(--c); flex: none; }
+.estado-fuente { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--linea, #2a3542); color: var(--suave); white-space: nowrap; }
+.estado-fuente.tengo { border-color: rgba(52, 211, 153, .55); color: #a7f3d0; }
+.tit-fuente { font-size: 12.5px; line-height: 1.35; }
+.tipo-fuente, .area-fuente { color: var(--suave); font-size: 11.5px; }
+.area-fuente svg { vertical-align: -1px; }
+.uso-fuente { font-size: 11.5px; color: #bbf7d0; }
+.uso-fuente.nada { color: var(--suave); font-style: italic; }
+.acciones-fuente { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; }
+.acciones-fuente .enlace, .acciones-fuente a { font-size: 12px; display: inline-flex; align-items: center; gap: 4px; padding: 0; }
+.otras-fuentes ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.otras-fuentes li { display: flex; flex-direction: column; font-size: 11.5px; }
+.otras-fuentes li span { color: var(--suave); }
+.pie-fuentes { opacity: .8; }
+.acciones-fuente a { color: var(--acento, #5aa9e6); text-decoration: none; }
+.acciones-fuente a:hover { text-decoration: underline; }
+.panel-fuentes.plegado { gap: 5px; }
+.panel-fuentes.plegado .tit-fuente { display: flex; gap: 6px; align-items: baseline; }
+.panel-fuentes.plegado .enlace { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; }
+@media (max-width: 760px) {
+  .series-fuentes { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 3px; scrollbar-width: none; }
+  .series-fuentes::-webkit-scrollbar { display: none; }
+  .series-fuentes button { flex: none; }
+}

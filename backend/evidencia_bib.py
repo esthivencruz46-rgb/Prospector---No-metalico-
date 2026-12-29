@@ -17,7 +17,7 @@ from pathlib import Path
 
 import biblioteca as b
 import vidrio_desc
-from shapely.geometry import box, shape
+from shapely.geometry import Point, box, shape
 
 AQUI = Path(__file__).resolve().parent
 SALIDA = AQUI / "datos" / "evidencia_biblioteca.json"
@@ -63,21 +63,58 @@ def coberturas() -> dict[str, list]:
                     out.setdefault(cod, []).append(shape({"type": "Polygon", "coordinates": g["rings"]}).buffer(0))
                 except Exception:  # noqa: BLE001
                     pass
-    # boletines regionales de rocas industriales que SERV_BOLETINES no trae: su departamento; el compendio, todo el Perú
+    # 28/12/2026: el ÍNDICE COMPLETO de SERV_BOLETINES (fuentes.py → datos/fuentes_catalogo.json) agrega la Serie C
+    # (peligros geológicos), la D, la L 1:50 000 de INGEMMET, H, I, N, E, geoquímica… y los INFORMES TÉCNICOS de peligros,
+    # que son puntos: se toma un círculo de RADIO_INFORME alrededor (estudian un sector: un pueblo, una ladera)
+    del_indice: set[str] = set()
+    try:
+        import fuentes
+        for d in fuentes.catalogo().get("documentos") or []:
+            cod = d.get("codigo")
+            if not cod or cod in out:
+                continue
+            if d.get("geom"):
+                out[cod] = [shape(d["geom"]).buffer(0)]
+            elif d.get("punto"):
+                out[cod] = [Point(d["punto"][1], d["punto"][0]).buffer(RADIO_INFORME)]
+            else:
+                continue
+            del_indice.add(cod)
+    except Exception:  # noqa: BLE001
+        pass
+    # boletines regionales de rocas industriales que SERV_BOLETINES no trae: su departamento; el compendio, todo el Perú.
+    # Si el índice ya trae su polígono oficial (31-D, 35-D, 38-D…) se UNEN los dos: el documento también describe sitios
+    # en el borde de su área (38-D: Crucero, a 1,4 km) y la cita de un regional igual exige una localidad a ≤ 15 km
     try:
         deps = json.loads((AQUI / "datos" / "limites" / "PER_ADM1.geojson").read_text(encoding="utf-8"))["features"]
         for cod, nombres in COBERTURA_DEPARTAMENTO.items():
-            if cod in out:
+            if cod in out and cod not in del_indice:
                 continue
             polys = [shape(f["geometry"]).buffer(0) for f in deps
                      if nombres == "*" or plano(f["properties"].get("shapeName", "")) in nombres]
             if polys:
-                out[cod] = polys
+                out[cod] = out.get(cod, []) + polys
     except (OSError, ValueError, KeyError):
         pass
     for cod, bb in COBERTURA_LOCAL.items():
         out.setdefault(cod, [box(*bb)])
+    # documentos de la biblioteca sin área todavía (p. ej. un boletín de peligros de una región que el índice no trae):
+    # el departamento que nombra su título («Peligros geológicos en la región Junín» → Junín)
+    try:
+        import fuentes
+        for d in fuentes.biblioteca()[0]:
+            cod = d.get("codigo")
+            if cod and cod not in out:
+                deps = fuentes.departamentos_en(d.get("titulo") or d.get("archivo") or "")
+                polys = fuentes._polis_dep(set(deps)) if deps else []
+                if polys:
+                    out[cod] = polys
+    except Exception:  # noqa: BLE001
+        pass
     return out
+
+
+RADIO_INFORME = 0.045      # grados (~5 km): área de un informe técnico de peligros alrededor de su punto
 
 
 COBERTURA_DEPARTAMENTO = {"37-B": {"la libertad"}, "38-B": {"huanuco"}, "50-B": {"junin"}, "52-B": {"pasco"},
@@ -90,6 +127,7 @@ COBERTURA_DEPARTAMENTO = {"37-B": {"la libertad"}, "38-B": {"huanuco"}, "50-B": 
                           "38-D": {"puno"}, "136-A": "*", "3-L": "*", "7-L": "*", "29-L": "*",
                           "4-L": {"ica"}, "5-L": {"arequipa"}, "6-L": {"ancash"}, "33-L": {"huancavelica"},
                           "8-L": {"amazonas"}, "13-L": {"la libertad"},
+                          "14-L": {"junin"},   # tesis de la cantera de arena silícea Santa Rosa 94-I (Llocllapampa, Jauja)
                           "9-L": {"cajamarca"}, "10-L": {"cajamarca"}, "11-L": {"cajamarca"}, "12-L": {"cajamarca"},
                           "18-L": {"cajamarca"}, "19-L": {"cajamarca"}, "20-L": {"cajamarca"}, "21-L": {"cajamarca"},
                           "22-L": {"cajamarca"}, "24-L": {"cajamarca"}, "23-L": {"junin"},

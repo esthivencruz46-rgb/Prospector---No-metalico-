@@ -162,11 +162,23 @@ def _conexion() -> sqlite3.Connection:
 
 def codigo_de(nombre: str) -> str | None:
     """«B-033-Estudio…pdf» → «33-B»; «A044-Boletin…» → «44-A»; «L-01-Tesis…» → «1-L» (estudios locales: tesis,
-    artículos, informes; su área en evidencia_bib.COBERTURA_LOCAL)."""
+    artículos, informes; su área en evidencia_bib.COBERTURA_LOCAL). 28/12/2026 (índice completo de SERV_BOLETINES,
+    fuentes.py): «A7173.pdf» → «A7173» (informe técnico de peligros: así lo nombra INGEMMET), «SL-007-…» → «7-SL»
+    (Serie L de INGEMMET, cartas 1:50 000; distinta de la «L» de los estudios locales) y «H-021-…», «I-…», «N-…»,
+    «E-…» al INICIO del nombre → «21-H»… («C-0NN» y «D-0NN» ya entraban por la regla general)."""
     m = re.match(r"L-0*(\d{1,3})-", nombre)
     if m:
         return f"{int(m.group(1))}-L"
+    m = re.match(r"SL-?0*(\d{1,3})(?!\d)", nombre, flags=re.I)
+    if m:
+        return f"{int(m.group(1))}-SL"
+    m = re.match(r"(A\d{4})(?![\dA-Za-z])", nombre)
+    if m:
+        return m.group(1)
     m = re.search(r"(?<![A-Za-z])([ABCD])-?0*(\d{1,3})(?!\d)", nombre)
+    if m:
+        return f"{int(m.group(2))}-{m.group(1)}"
+    m = re.match(r"([EHIN])-0*(\d{1,3})(?!\d)", nombre)
     return f"{int(m.group(2))}-{m.group(1)}" if m else None
 
 
@@ -741,9 +753,45 @@ def _bajar_catalogo() -> list[dict]:
     return list(unicos.values())
 
 
+GRUPO_SERIE = {"A": 2, "SL": 2, "C": 4, "IT": 4}      # 1 rocas industriales · 2 cartas · 3 regionales · 4 peligros
+ORDEN_GRUPO = {1: 0, 2: 1, 4: 2, 3: 3}
+
+
 def catalogo(refrescar: bool = False) -> dict:
-    """Todos los boletines del índice espacial de GEOCATMIN, con los ya descargados marcados y los que faltan
-    priorizados (km² de geología silícea A/B en su área según el censo; desempata la cercanía a la fábrica)."""
+    """Todos los documentos del índice de GEOCATMIN, con los ya descargados marcados y los que faltan priorizados
+    (km² de geología silícea A/B en su área según el censo; desempata la cercanía a la fábrica). 28/12/2026: sale del
+    ÍNDICE COMPLETO de fuentes.py (también PELIGROS geológicos: Serie C e informes técnicos, Serie D, Serie L 1:50 000 y
+    otras); el índice viejo (capas 1, 2, 4–7) queda de respaldo si falta datos/fuentes_catalogo.json."""
+    import fuentes
+    if refrescar:
+        try:
+            fuentes.bajar_catalogo(log=lambda s: None)
+        except Exception:  # noqa: BLE001
+            pass
+    docs = fuentes.catalogo().get("documentos") or []
+    if docs:
+        tengo = {d["codigo"] for d in fuentes.biblioteca()[0] if d.get("codigo")}
+        filas = []
+        for d in docs:
+            t = sin_tildes(d["titulo"])
+            if d["serie"] == "B" and ("rocas" in t or "minerales industriales" in t or d.get("capa") in (4, 7)):
+                grupo = 1
+            else:
+                grupo = GRUPO_SERIE.get(d["serie"], 3)
+            filas.append({"codigo": d["codigo"], "tipo": d["tipo"], "titulo": d["titulo"], "link": d["link"],
+                          "km_fabrica": d.get("km_fabrica"), "silicea_ab_km2": d.get("silicea_ab_km2") or 0,
+                          "descargado": bool(d["codigo"]) and d["codigo"] in tengo, "grupo": grupo, "serie": d["serie"],
+                          "anio": d.get("anio"), "lugar": d.get("lugar")})
+        filas.sort(key=lambda b: (b["descargado"], ORDEN_GRUPO.get(b["grupo"], 9), -(b["silicea_ab_km2"] or 0),
+                                  b["km_fabrica"] if b["km_fabrica"] is not None else 1e9))
+        return {"total": len(filas), "descargados": sum(b["descargado"] for b in filas), "boletines": filas,
+                "nota": ("El repositorio de INGEMMET tiene protección anti-bots: la descarga la haces tú desde tu navegador. "
+                         "Guarda el PDF en la carpeta «boletines» con su código al inicio del nombre (p. ej. «C-085-…», "
+                         "«A7173.pdf» para un informe técnico) y la app lo lee sola.")}
+    return _catalogo_viejo(refrescar)
+
+
+def _catalogo_viejo(refrescar: bool = False) -> dict:
     global _cat_cache
     lista = None
     if not refrescar and _cat_cache and time.time() - _cat_cache[0] < 24 * 3600:

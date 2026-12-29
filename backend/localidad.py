@@ -116,8 +116,13 @@ def nombres_cerca(lat: float, lon: float) -> list[str]:
 
 
 def es_amplio(codigo: str, polys: list) -> bool:
-    """Boletín regional (Serie B, compendio) o Serie A de más de ~4 hojas: su cita necesita una localidad."""
-    if not codigo.endswith(("-A", "-L")):     # Serie A y estudios locales: según el área que cubren
+    """Boletín regional (Serie B, compendio) o Serie A de más de ~4 hojas: su cita necesita una localidad.
+    28/12/2026: un INFORME TÉCNICO de peligros («A7173») estudia un sector (un pueblo, una ladera): es local; las cartas
+    1:50 000 de la Serie L de INGEMMET («7-SL») y las series H, I, N, según su área; la Serie C (peligros por región),
+    la D (geología regional) y la E (minería por región), regionales como la B."""
+    if re.fullmatch(r"A\d{4}", codigo or ""):
+        return False
+    if not (codigo or "").endswith(("-A", "-L", "-SL", "-H", "-I", "-N")):   # Serie A y estudios locales: según su área
         return True
     try:
         area = sum(p.area * (111.32 ** 2) * math.cos(math.radians(p.centroid.y)) for p in polys)

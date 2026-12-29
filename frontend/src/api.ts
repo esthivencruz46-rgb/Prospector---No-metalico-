@@ -421,6 +421,25 @@ export interface ConcesionesTitular {
     por_estado: Record<string, number>; departamentos: Record<string, number> };
   bbox: number[] | null; concesiones: ConcesionDeTitular[]; consultado: string; fuente: string;
 }
+/** FUENTES DE INFORMACIÓN (28/12/2026): documento del índice de INGEMMET (SERV_BOLETINES) o de la biblioteca local,
+ *  con el área del Perú que estudia y lo que aporta a la app (GET /fuentes) */
+export interface FuenteUso {
+  cuadriculas_cita: number; cuadriculas_mencion: number; lugares: number; figuras: number; columnas: number;
+  quimica: number; supermaduras: boolean; materias: string[];
+}
+export interface FuenteDoc {
+  codigo: string | null; serie: string; tipo: string; capa: number | null; titulo: string; anio: number | null;
+  link: string | null; punto: [number, number] | null; lugar: string | null; autor: string | null; tema?: string;
+  hojas?: string[]; estado?: string; geom: { type: string; coordinates: unknown } | null;
+  bbox: [number, number, number, number] | null; km2: number | null; centro: [number, number] | null; celda?: string | null;
+  silicea_ab_km2: number | null; km_fabrica: number | null; nacional?: boolean; area: string | null; area_como?: string | null;
+  descargado: boolean; archivo?: string; paginas?: number; ocr?: number; uso: FuenteUso | null;
+}
+export interface FuenteSerie { id: string; nombre: string; color: string; total: number; descargados: number }
+export interface Fuentes {
+  generado: string | null; fuente: string | null; biblioteca_en_vivo: boolean; total: number; descargados: number;
+  series: FuenteSerie[]; documentos: FuenteDoc[]; nota: string;
+}
 export interface ConcesionElegida extends ConcesionBreve {
   ha_poligono: number;
   geometria: { type: string; coordinates: unknown };
@@ -575,6 +594,8 @@ export const api = {
   /** todos los derechos mineros de un titular (razón social completa), con su borde */
   concesionesTitular: (nombre: string) =>
     pedir<ConcesionesTitular>(`/concesiones/titular?nombre=${encodeURIComponent(nombre)}`, undefined, 120000),
+  /** de dónde sale la información: documentos de INGEMMET y de la biblioteca, su área y su uso (28/12/2026) */
+  fuentes: () => pedir<Fuentes>("/fuentes", undefined, 120000),
   estructuras: (sur: number, oeste: number, norte: number, este: number) =>
     pedir<{ puntos: PuntoEstructural[]; total: number; incompleto: boolean; fuente: string }>(
       `/estructuras?sur=${sur.toFixed(4)}&oeste=${oeste.toFixed(4)}&norte=${norte.toFixed(4)}&este=${este.toFixed(4)}`, undefined, 60000),
