@@ -3,6 +3,7 @@ import Mapa, {
   CAPAS, CAPAS_SATELITE, COLOR_CLASE, GEO_OPACIDAD, urlSatelite, type IdCapa, type MapaHandle, type MarcaCelda, type FuenteEnMapa,
 } from "./Mapa";
 import { COLOR_MATERIA, MATERIA as MATERIA_FOTO, ORDEN_MAT } from "./fotosMapa";
+import { GRUPOS_ZONA } from "./zonasEstudio";
 import {
   api, MATERIALES_RESPALDO,
   type Afloramiento, type Bibliografia, type Concesion, type Curvas, type FilaBarrido, type Formacion, type Ruta, type TipoTramo, type Tonelaje, type HojaFormacion, type Material,
@@ -99,7 +100,7 @@ const CORTO_TRAMO: Record<TipoTramo, string> = { pista: "pista", trocha: "trocha
 // = la app abre y se mueve más rápido). Al analizar se encienden solas las zonas, la geología de interés y la
 // Prioridad libre (mostrarResultado / verVistaPorDefecto); lo demás, desde el panel de capas.
 const CAPAS_INICIALES: Record<IdCapa, boolean> = {
-  resultados: false, geo50: false, geo100: false, geo50_si: false, geo100_si: false, estructuras: false, fotos_doc: false, catastro: false,
+  resultados: false, geo50: false, geo100: false, geo50_si: false, geo100_si: false, estructuras: false, fotos_doc: false, zonas_est: false, catastro: false,
   areas_libres: false, catastro_nm: false, restringidas: false, comunidades: false, s2_arcillas: false,
   s2_prioridad_libre: false, s2_prioridad_ndvi: false, s2_natural: false, s2_swir: false, s2_ndvi: false, s2_bsi: false, s2_ferruginosas: false,
   fabrica: true, cuadricula: true,
@@ -2228,6 +2229,23 @@ export default function App() {
     setFotosMats(n);
     try { localStorage.setItem("prospector-rmi:fotos-materias", JSON.stringify(n)); } catch { /* sin almacenamiento */ }
   };
+  // capa «Zonas estudiadas» (31/12/2026): radio desde la planta (300 km o 0 = todo el Perú) y tipos de estudio
+  const [zonasRadio, setZonasRadio] = useState<number>(() => {
+    const v = Number(localStorage.getItem("prospector-rmi:zonas-radio") ?? "300");
+    return Number.isFinite(v) ? v : 300;
+  });
+  const [zonasGrupos, setZonasGrupos] = useState<string[]>(() => {
+    try { const v = JSON.parse(localStorage.getItem("prospector-rmi:zonas-grupos") || "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
+  });
+  const elegirZonas = (radio: number, grupos: string[]) => {
+    const g = grupos.length === GRUPOS_ZONA.length ? [] : grupos;      // todos marcados = «Todos»
+    setZonasRadio(radio);
+    setZonasGrupos(g);
+    try {
+      localStorage.setItem("prospector-rmi:zonas-radio", String(radio));
+      localStorage.setItem("prospector-rmi:zonas-grupos", JSON.stringify(g));
+    } catch { /* sin almacenamiento */ }
+  };
   const [opac, setOpac] = useState<Partial<Record<IdCapa, number>>>(() => {
     try { return JSON.parse(localStorage.getItem("prospector-rmi:opacidad") || "{}"); } catch { return {}; }
   });
@@ -2937,6 +2955,8 @@ export default function App() {
         ref={mapaRef}
         sqlInteres={{ sql50: materiaSel.sql50, sql100: materiaSel.sql100, id: materiaSel.id }}
         fotosMaterias={fotosMats}
+        zonasRadio={zonasRadio}
+        zonasGrupos={zonasGrupos}
         geologiaLocal={geologiaLocal}
         sinInternet={!enLinea}
         onCursor={(la, lo) => { fuenteCursor.ultimo = [la, lo]; fuenteCursor.fn?.(la, lo); }}
@@ -4450,6 +4470,26 @@ export default function App() {
                   {botonAyuda(c.id)}
                 </div>
                 {bloqueAyuda(c.id)}
+                {c.id === "zonas_est" && capas.zonas_est && (
+                  <div className="filtro-fotos" role="group" aria-label="Zonas estudiadas: distancia y tipo de estudio">
+                    <button type="button" className={zonasRadio === 300 ? "activo" : ""} aria-pressed={zonasRadio === 300}
+                      onClick={() => elegirZonas(300, zonasGrupos)}>≤ 300 km de la planta</button>
+                    <button type="button" className={zonasRadio === 0 ? "activo" : ""} aria-pressed={zonasRadio === 0}
+                      onClick={() => elegirZonas(0, zonasGrupos)}>Todo el Perú</button>
+                    <span className="sep-filtro" />
+                    <button type="button" className={zonasGrupos.length ? "" : "activo"} onClick={() => elegirZonas(zonasRadio, [])}>Todos</button>
+                    {GRUPOS_ZONA.map((g) => {
+                      const on = !zonasGrupos.length || zonasGrupos.includes(g.id);
+                      const base = zonasGrupos.length ? zonasGrupos : [];
+                      return (
+                        <button key={g.id} type="button" className={zonasGrupos.includes(g.id) ? "activo" : ""} aria-pressed={zonasGrupos.includes(g.id)}
+                          onClick={() => elegirZonas(zonasRadio, on && base.length ? base.filter((x) => x !== g.id) : [...base, g.id])}>
+                          {g.nombre}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 {c.id === "fotos_doc" && capas.fotos_doc && (
                   <div className="filtro-fotos" role="group" aria-label="Imágenes por materia prima">
                     <button type="button" className={fotosMats.length ? "" : "activo"} onClick={() => elegirFotosMats([])}>Todas</button>

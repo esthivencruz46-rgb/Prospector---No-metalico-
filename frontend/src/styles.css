@@ -1627,3 +1627,28 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .marca-foto .cam-foto.grupo i { display: flex; height: 13px; margin-top: 1px; }
 .marca-foto .cam-foto.grupo i svg { width: 12px; height: 12px; }
 .marca-foto .cam-foto.grupo em { font: 700 11px/1 var(--mono, monospace); font-style: normal; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.7); }
+
+/* ZONAS ESTUDIADAS (31/12/2026): libro en el centro del área de cada documento y ficha con los estudios del lugar */
+.marca-zona .libro-zona { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 6px;
+  border: 1.5px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.55); cursor: pointer; }
+.marca-zona .libro-zona.falta { opacity: .7; border-style: dashed; }
+.popup-zonas .leaflet-popup-content { margin: 8px; }
+.pop-zonas { font-size: 12px; line-height: 1.35; }
+.pop-zonas .pz-cab { margin-bottom: 6px; }
+.pop-zonas .pz-doc { border-left: 3px solid #94a3b8; padding: 2px 0 6px 8px; margin-bottom: 8px; }
+.pop-zonas .pz-tit { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pop-zonas .pz-tit small { color: #94a3b8; }
+.pop-zonas .pz-serie { padding: 1px 7px; border-radius: 9px; color: #fff; font: 600 10.5px/1.5 var(--mono, monospace); text-shadow: 0 0 2px rgba(0,0,0,.5); }
+.pop-zonas .pz-nom { margin: 3px 0 2px; font-weight: 600; }
+.pop-zonas .pz-dat, .pop-zonas .pz-uso { display: block; color: #94a3b8; font-size: 11px; }
+.pop-zonas .pz-est { margin: 3px 0; font-size: 11.5px; }
+.pop-zonas .pz-ok { color: #4ade80; }
+.pop-zonas .pz-falta { color: #fbbf24; }
+.pop-zonas .pz-int { margin: 4px 0; padding: 5px 7px; border-radius: 6px; background: rgba(148, 163, 184, .1); }
+.pop-zonas .pz-mat + .pz-mat { margin-top: 5px; }
+.pop-zonas .pz-mat small { color: #94a3b8; }
+.pop-zonas .pz-us { font-size: 11px; }
+.pop-zonas details summary { cursor: pointer; color: var(--acento, #4fb3ff); font-size: 11px; }
+.pop-zonas details q { display: block; margin: 3px 0; font-style: italic; }
+.pop-zonas .pz-nota { display: block; margin-top: 4px; font-size: 10px; color: #94a3b8; }
+.filtro-fotos .sep-filtro { flex-basis: 100%; height: 0; }

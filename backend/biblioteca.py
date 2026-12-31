@@ -39,7 +39,75 @@ REVISAR_CADA = 60          # s entre revisiones automáticas de la carpeta
 MIN_TEXTO = 50             # caracteres: menos = página escaneada (sin capa de texto)
 
 _candado = threading.Lock()
-_estado = {"estado": "sin_revisar", "hechos": 0, "total": 0, "actual": None, "ultima_revision": 0.0, "error": None}
+_estado = {"estado": "sin_revisar", "hechos": 0, "total": 0, "actual": None, "ultima_revision": 0.0, "error": None,
+           "otro_proceso": False}
+
+# PROCESADO AUTOMÁTICO (29/12/2026): al terminar de leer documentos nuevos (descargados de GEODOC, importados de
+# Descargas o guardados a mano), la app de la laptop (main.py lo pone en True) rehace en OTRO proceso lo que depende de
+# la biblioteca: scripts/procesar_biblioteca.py --sin-indexar. Los scripts no lo activan (el .bat ya corre la cadena).
+PROCESAR_AL_INDEXAR = False
+CERROJO_VENCE = 3600       # s sin señales de vida del proceso que lee la carpeta = se cortó (laptop apagada…)
+
+
+def _cerrojo() -> Path:
+    """Un solo PROCESO lee la carpeta a la vez: la app de la laptop y «Leer boletines.bat» harían dos veces el OCR."""
+    return Path(DB).with_name(Path(DB).stem + ".indexando")
+
+
+def _tomar_cerrojo() -> bool:
+    ruta = _cerrojo()
+    for _ in range(2):
+        try:
+            fd = os.open(ruta, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, str(os.getpid()).encode())
+            os.close(fd)
+            return True
+        except FileExistsError:
+            try:
+                if time.time() - ruta.stat().st_mtime <= CERROJO_VENCE:
+                    return False
+                ruta.unlink()          # vencido: el otro proceso ya no está
+            except OSError:
+                return False
+        except OSError:
+            return True                # sin permiso de escritura (no debería pasar): se lee igual, como antes
+    return False
+
+
+def _avivar_cerrojo() -> None:
+    try:
+        os.utime(_cerrojo())
+    except OSError:
+        pass
+
+
+def _soltar_cerrojo() -> None:
+    try:
+        _cerrojo().unlink()
+    except OSError:
+        pass
+
+
+def programar_procesado() -> bool:
+    """Lanza en otro proceso (prioridad baja, sin ventana) scripts/procesar_biblioteca.py --sin-indexar: evidencia para
+    el ranking, lugares, columnas, figuras, ranking de materias primas y fuentes. Si ya está corriendo, ese proceso lo
+    vuelve a hacer al terminar. Nunca en Render ni en las pruebas."""
+    if os.environ.get("RENDER") or "PYTEST_CURRENT_TEST" in os.environ:
+        return False
+    import sys
+    script = AQUI / "scripts" / "procesar_biblioteca.py"
+    if not script.exists():
+        return False
+    flags = 0
+    if os.name == "nt":
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.BELOW_NORMAL_PRIORITY_CLASS
+    try:
+        subprocess.Popen([sys.executable, str(script), "--sin-indexar"], cwd=str(AQUI), creationflags=flags,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         env={**os.environ, "PYTHONIOENCODING": "utf-8"}, close_fds=True)
+        return True
+    except OSError:
+        return False
 
 # ---------------------------------------------------------------- texto
 def sin_tildes(s: str) -> str:
@@ -232,14 +300,41 @@ def anio(c: sqlite3.Connection, codigo: str) -> int | None:
     return y
 
 
+_TITULOS: dict | None = None
+
+
+def _titulo_indice(codigo: str | None) -> str | None:
+    """Título oficial del documento en el índice de INGEMMET (datos/fuentes_catalogo.json), si lo tiene."""
+    global _TITULOS
+    if not codigo:
+        return None
+    if _TITULOS is None:
+        try:
+            docs = json.loads((AQUI / "datos" / "fuentes_catalogo.json").read_text(encoding="utf-8")).get("documentos") or []
+        except (OSError, ValueError, AttributeError):
+            docs = []
+        _TITULOS = {}
+        for d in docs:
+            if d.get("codigo") and d.get("titulo"):
+                _TITULOS.setdefault(d["codigo"], d["titulo"])
+    return _TITULOS.get(codigo)
+
+
 def _titulo_de(nombre: str, primera: str = "") -> str:
-    if not codigo_de(nombre):      # tesis, informes…: el título entre comillas de la carátula, si lo hay
+    cod = codigo_de(nombre)
+    if not cod:      # tesis, informes…: el título entre comillas de la carátula, si lo hay
         m = re.search(r"[“\"]([^”\"]{15,220})[”\"]", primera)
         if m:
             return re.sub(r"\s+", " ", m.group(1)).strip()
     t = re.sub(r"\.pdf$", "", nombre, flags=re.I)
-    t = re.sub(r"^[ABCDL]-?\d{1,3}-?", "", t)
-    return re.sub(r"[_]+", " ", t).replace("Boletin-", "").replace("Boletin ", "").strip(" -")
+    # el código al inicio: «A-014-», «A044-», «A7181-» (informe técnico), «SL-028-», «C-085-», «H-010-»… (29/12/2026: un
+    # informe técnico «A7181-…» quedaba «1-…»)
+    t = re.sub(r"^(?:A\d{4}|SL-?\d{1,3}|[ABCDLEHIN]-?\d{1,3})(?!\d)-?", "", t)
+    t = re.sub(r"[_]+", " ", t).replace("Boletin-", "").replace("Boletin ", "").strip(" -")
+    # bajado por la app (GEODOC) o importado de Descargas: el nombre va en minúsculas sin tildes → el título oficial
+    if cod and (not t or t == t.lower()):
+        return _titulo_indice(cod) or t or cod
+    return t
 
 
 def _pdfs() -> list[Path]:
@@ -267,7 +362,9 @@ LIT = next((x for x in (os.environ.get("LIT_EXE"), shutil.which("lit"),
                         str(Path.home() / "ocria-venv" / "Scripts" / "lit.exe"),
                         str(Path.home() / "ocria-venv" / "bin" / "lit")) if x and Path(x).is_file()), None)
 _MODELO_OCRIA = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / ".local" / "share"))) / "liteparse" / "models" / "ocria-nano"
-OCR_HILOS = 4
+# procesos de OCR a la vez (Tesseract) y trabajadores de OCRia-nano. 29/12/2026: la laptop se apagó de golpe tres veces
+# leyendo con 4 a la vez → `BIBLIOTECA_OCR_HILOS=1` (o el script de GEODOC con --hilos 1) lee más lento pero calienta menos
+OCR_HILOS = max(1, int(os.environ.get("BIBLIOTECA_OCR_HILOS") or 4))
 OCR_DPI = 250
 OCR_AREA_MIN = 0.10      # una imagen dentro de una página con texto se lee si ocupa ≥ 10 % de la página
 SEP_OCR = "\f"          # en las páginas «texto+ocr», lo leído de sus imágenes va después de este separador
@@ -342,8 +439,11 @@ def _ocria_lote(pngs: list[bytes]) -> list[str]:
         for k, png in enumerate(pngs):
             (ent / f"i{k:05d}.png").write_bytes(png)
         try:
+            h = str(OCR_HILOS)
             subprocess.run([LIT, "batch-parse", str(ent), str(sal), "--ocr-backend", "ocria-nano", "--format", "markdown",
-                            "--dpi", str(OCR_DPI), "-q"], capture_output=True, timeout=60 + 20 * len(pngs))
+                            "--dpi", str(OCR_DPI), "--num-workers", h, "-q"], capture_output=True,
+                           timeout=60 + 20 * len(pngs) * max(1, 4 // OCR_HILOS),
+                           env={**os.environ, "OMP_NUM_THREADS": h, "RAYON_NUM_THREADS": h})
         except Exception:  # noqa: BLE001
             pass
         out = []
@@ -507,7 +607,15 @@ def revisar(forzar: bool = False, esperar: bool = False) -> dict:
         _estado.update(estado="indexando", error=None, hechos=0, total=0, actual=None, ultima_revision=time.time())
 
     def trabajo():
+        cambios = False
+        tengo = _tomar_cerrojo()
         try:
+            if not tengo:        # otro proceso (p. ej. «Leer boletines.bat») está leyendo la carpeta: él la termina
+                with _candado:
+                    _estado["otro_proceso"] = True
+                return
+            with _candado:
+                _estado["otro_proceso"] = False
             c = _conexion()
             hay = {r[0]: (r[1], r[2]) for r in c.execute("SELECT archivo, tam, mtime FROM boletines")}
             # leídos con otro motor de OCR (p. ej. Tesseract y ahora hay OCRia-nano): se vuelven a leer
@@ -522,6 +630,7 @@ def revisar(forzar: bool = False, esperar: bool = False) -> dict:
                 c.execute("DELETE FROM paginas WHERE archivo = ?", (a,))
                 c.execute("DELETE FROM boletines WHERE archivo = ?", (a,))
             for p in pendientes:
+                _avivar_cerrojo()
                 with _candado:
                     _estado["actual"] = p.name
                 try:
@@ -535,12 +644,17 @@ def revisar(forzar: bool = False, esperar: bool = False) -> dict:
                 _rehacer_vocab(c)
             c.commit()
             c.close()
+            cambios = bool(pendientes or borrados)
         except Exception as e:  # noqa: BLE001
             with _candado:
                 _estado["error"] = f"{type(e).__name__}: {e}"
         finally:
+            if tengo:
+                _soltar_cerrojo()
             with _candado:
                 _estado.update(estado="listo", actual=None)
+        if cambios and PROCESAR_AL_INDEXAR:
+            programar_procesado()
 
     h = threading.Thread(target=trabajo, daemon=True)
     h.start()

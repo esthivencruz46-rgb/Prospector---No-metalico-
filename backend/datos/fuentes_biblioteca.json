@@ -1,5 +1,5 @@
 {
-"generado": "2026-12-29T04:57:06+00:00",
+"generado": "2026-12-31T07:53:41+00:00",
 "documentos": [
 {
 "archivo": "Tesis_Cantera_Santa_Rosa_Llocllapampa_2014.pdf",
@@ -918,6 +918,2400 @@
 "sin_texto": 6,
 "ocr": 142,
 "anio": 1997
+},
+{
+"archivo": "A1198-proyecto_de_remodelacion_de_los_acantilados_de_magdalena_del_mar_y_san.pdf",
+"codigo": "A1198",
+"titulo": "Proyecto de remodelación de los acantilados de Magdalena del Mar y San Miguel, Dpto. Lima (estudio de prefactibilidad)",
+"paginas": 69,
+"sin_texto": 1,
+"ocr": 68,
+"anio": 1979
+},
+{
+"archivo": "A3793-estudio_sobre_el_proyecto_de_explotacion_de_la_zona_iscaycruz_en_la.pdf",
+"codigo": "A3793",
+"titulo": "Estudio Sobre el Proyecto de Explotacion de la zona Iscaycruz en la Republica del Peru para el ano 1985",
+"paginas": 37,
+"sin_texto": 5,
+"ocr": 35,
+"anio": 1985
+},
+{
+"archivo": "A5159-estudio_geofisico_de_refraccion_sismica_proyecto_central.pdf",
+"codigo": "A5159",
+"titulo": "Estudio Geofísico de Refracción Sísmica, Proyecto Central Hidroeléctrica Paucartambo II, Yuncán - Pasco",
+"paginas": 26,
+"sin_texto": 6,
+"ocr": 21,
+"anio": 1977
+},
+{
+"archivo": "A5203-estudio_geotecnico_de_futuras_areas_de_expansion_urbana_entre_lima_y.pdf",
+"codigo": "A5203",
+"titulo": "Estudio Geotécnico de Futuras Áreas de Expansión Urbana entre Lima y Cañete",
+"paginas": 14,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 1996
+},
+{
+"archivo": "A5678-report_on_the_south_area_of_the_republic_of_peru_final_report_march.pdf",
+"codigo": "A5678",
+"titulo": "Report on the South Area of the Republic of Peru - final report, March 2002",
+"paginas": 349,
+"sin_texto": 57,
+"ocr": 295,
+"anio": 2002
+},
+{
+"archivo": "A5714-estudio_de_inclusiones_fluidas_y_microtermometria_en_muestras_del.pdf",
+"codigo": "A5714",
+"titulo": "Estudio de Inclusiones fluidas y microtermometria en muestras del porfido de cobre Lara",
+"paginas": 23,
+"sin_texto": 0,
+"ocr": 23,
+"anio": 2007
+},
+{
+"archivo": "A5717-inspeccion_geologica_del_area_de_unas.pdf",
+"codigo": "A5717",
+"titulo": "Inspección Geológica del Área de Uñas",
+"paginas": 18,
+"sin_texto": 2,
+"ocr": 16,
+"anio": 2002
+},
+{
+"archivo": "A5736-evaluacion_de_la_seguridad_fisica_del_asentamiento_humano_los_jardines.pdf",
+"codigo": "A5736",
+"titulo": "Evaluación de la Seguridad Física del Asentamiento Humano los Jardines del Mirador",
+"paginas": 21,
+"sin_texto": 5,
+"ocr": 16,
+"anio": null
+},
+{
+"archivo": "A5737-evaluacion_de_los_peligros_geologicos_que_afectan_al_anexo_de_llocche.pdf",
+"codigo": "A5737",
+"titulo": "Evaluación de los Peligros Geológicos que afectan al Anexo de Llocche",
+"paginas": 26,
+"sin_texto": 0,
+"ocr": 26,
+"anio": null
+},
+{
+"archivo": "A5738-evaluacion_de_la_seguridad_fisica_del_asentamiento_humano_12_de.pdf",
+"codigo": "A5738",
+"titulo": "Evaluación de la Seguridad Física del Asentamiento Humano 12 de diciembre",
+"paginas": 19,
+"sin_texto": 0,
+"ocr": 19,
+"anio": null
+},
+{
+"archivo": "A5739-evaluacion_de_la_seguridad_fisica_del_asentamiento_humano_las_lomas.pdf",
+"codigo": "A5739",
+"titulo": "Evaluación de la Seguridad Física del Asentamiento Humano \"Las Lomas del Paraíso\"",
+"paginas": 16,
+"sin_texto": 0,
+"ocr": 16,
+"anio": null
+},
+{
+"archivo": "A5742-inspeccion_de_obras_de_mitigacion_por_caida_de_rocas_en_el_barrio_de.pdf",
+"codigo": "A5742",
+"titulo": "Inspección de Obras de Mitigación por Caida de Rocas en el Barrio de Pite",
+"paginas": 8,
+"sin_texto": 0,
+"ocr": 8,
+"anio": 2007
+},
+{
+"archivo": "A5746-evaluacion_de_la_seguridad_fisica_del_asentamiento_humano_villa_del.pdf",
+"codigo": "A5746",
+"titulo": "Evaluación de la Seguridad Física del Asentamiento Humano Villa del Paraiso",
+"paginas": 20,
+"sin_texto": 2,
+"ocr": 20,
+"anio": 2007
+},
+{
+"archivo": "A5747-evaluacion_de_la_seguridad_fisica_del_asentamiento_humano_villa.pdf",
+"codigo": "A5747",
+"titulo": "Evaluación de la Seguridad Física del Asentamiento Humano Villa Progreso",
+"paginas": 23,
+"sin_texto": 2,
+"ocr": 23,
+"anio": 2008
+},
+{
+"archivo": "A5748-evaluacion_de_la_seguridad_fisica_del_asentamiento_humano_nueva.pdf",
+"codigo": "A5748",
+"titulo": "Evaluación de la Seguridad Física del Asentamiento Humano Nueva Generación de Paraíso Alto",
+"paginas": 21,
+"sin_texto": 1,
+"ocr": 21,
+"anio": 2008
+},
+{
+"archivo": "A5749-caracterizacion_geologica_de_los_depositos_superficiales_en_las_pampas.pdf",
+"codigo": "A5749",
+"titulo": "Caracterización Geológica de los Depósitos Superficiales en las Pampas de Nazca, Líneas y Geoglifos de Naazca (Región Ica)",
+"paginas": 38,
+"sin_texto": 1,
+"ocr": 37,
+"anio": 2008
+},
+{
+"archivo": "A5752-evaluacion_de_caida_de_rocas_en_el_asentamiento_humano_senor_de_los.pdf",
+"codigo": "A5752",
+"titulo": "Evaluación de Caída de Rocas en el Asentamiento Humano Señor de los Milagros",
+"paginas": 14,
+"sin_texto": 1,
+"ocr": 13,
+"anio": 2007
+},
+{
+"archivo": "A5753-inspeccion_de_seguridad_fisica_del_aa_hh_san_pedro_de_ate.pdf",
+"codigo": "A5753",
+"titulo": "Inspección de Seguridad Física del AA.HH. San Pedro de Ate",
+"paginas": 12,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2008
+},
+{
+"archivo": "A5755-origen_dinamica_y_danos_ocurridos_por_un_flujo_de_agua_que_afecto_las.pdf",
+"codigo": "A5755",
+"titulo": "Origen, dinámica y daños ocurridos por un flujo de agua que afectó las líneas de Nazca en enero del 2009",
+"paginas": 22,
+"sin_texto": 1,
+"ocr": 21,
+"anio": 2009
+},
+{
+"archivo": "A5757-inspeccion_tecnica_geologica_de_la_jurisdiccion_de_ticlacayan.pdf",
+"codigo": "A5757",
+"titulo": "Inspección Técnica Geológica de la Jurisdicción de Ticlacayán",
+"paginas": 23,
+"sin_texto": 1,
+"ocr": 23,
+"anio": 2009
+},
+{
+"archivo": "A5758-deslizamiento_de_tierras_del_cerro_pucutura.pdf",
+"codigo": "A5758",
+"titulo": "Deslizamiento de Tierras del Cerro Pucutura",
+"paginas": 27,
+"sin_texto": 0,
+"ocr": 27,
+"anio": 2009
+},
+{
+"archivo": "A5821-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_comite.pdf",
+"codigo": "A5821",
+"titulo": "INSPECCIÒN DE LA SEGURIDAD FÌSICA DEL ASENTAMIENTO HUMANO \"Comite Vecinal 14B Mz. L16B\" Sector A.C.U-Zona 2 (Distrito de Villa Marìa del Triunfo ,Provincia y Departamento de Lima).",
+"paginas": 10,
+"sin_texto": 1,
+"ocr": 10,
+"anio": 2006
+},
+{
+"archivo": "A5822-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_alex_rafael.pdf",
+"codigo": "A5822",
+"titulo": "INSPECCIÒN DE LA SEGURIDAD FÌSICA DEL ASENTAMIENTO HUMANO \"ALEX RAFAEL CHACÒN PIZARRO\"",
+"paginas": 10,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2006
+},
+{
+"archivo": "A5831-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_comite_1_los.pdf",
+"codigo": "A5831",
+"titulo": "INSPECCIÒN DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO \"COMITE 1 LOS ANDES\"(Distrito de Villa Maria del Triunfo, Provincia y Departamento de Lima).",
+"paginas": 13,
+"sin_texto": 0,
+"ocr": 13,
+"anio": 2006
+},
+{
+"archivo": "A5832-inspeccion_dela_seguridad_fisica_del_asentamiento_humano_comite_22_d.pdf",
+"codigo": "A5832",
+"titulo": "INSPECCIÒN DELA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO \"COMITE 22 D\" (Distrito de Villa Maria del Triunfo, Provincia y Departamento de Lima).",
+"paginas": 12,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2006
+},
+{
+"archivo": "A5833-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_24_de_junio.pdf",
+"codigo": "A5833",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO \"24 DE JUNIO - VALLECITO ALTO\"(Distrito de Villa Maria del Triunfo, Provincia y Departamento de Lima).",
+"paginas": 12,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2006
+},
+{
+"archivo": "A5834-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_sr_ascencion.pdf",
+"codigo": "A5834",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO \"SR. ASCENCION DE CACHUY\"(Distrito de Villa Marìa del Triunfo, Provincia y Departamento de Lima).",
+"paginas": 13,
+"sin_texto": 0,
+"ocr": 13,
+"anio": 2006
+},
+{
+"archivo": "A5835-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_cerro_verde.pdf",
+"codigo": "A5835",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO \"CERRO VERDE \"(Distrito de Villa Marìa del Triunfo, Provincia y Departamento de Lima).",
+"paginas": 14,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2005
+},
+{
+"archivo": "A5836-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_el_trebol.pdf",
+"codigo": "A5836",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO \"EL TREBOL\"(Distrito de San Juan de Miraflores,Provincia y Departamento de Lima).",
+"paginas": 15,
+"sin_texto": 0,
+"ocr": 15,
+"anio": 2005
+},
+{
+"archivo": "A5837-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_27_b_los.pdf",
+"codigo": "A5837",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO \"27 B- LOS GERANIOS - ACU\"(Distrito de Villa Marìa del Triunfo, Provincia y Departamento de Lima).",
+"paginas": 13,
+"sin_texto": 0,
+"ocr": 13,
+"anio": 2006
+},
+{
+"archivo": "A5838-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_las_terrazas.pdf",
+"codigo": "A5838",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO \"LAS TERRAZAS\"(Distrito de San Juan de Miraflores, Provincia y Departamento de Lima).",
+"paginas": 11,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2005
+},
+{
+"archivo": "A5840-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_ampliacion.pdf",
+"codigo": "A5840",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO\"AMPLIACION DE LAS TORRES DE SAN GABRIEL\"(Distrito de Villa Marìa del Triunfo, Provincia y Departamento de Lima).",
+"paginas": 11,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2006
+},
+{
+"archivo": "A5843-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_bellavista.pdf",
+"codigo": "A5843",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO \"BELLAVISTA DEL PARAISO ALTO\"(Distrito de Villa Marìa del Triunfo, Provincia y Departamento de Lima).",
+"paginas": 14,
+"sin_texto": 1,
+"ocr": 14,
+"anio": 2005
+},
+{
+"archivo": "A5844-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_eden_del.pdf",
+"codigo": "A5844",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO \"EDEN DEL MANANTIAL\"(Distrito de Villa Marìa del Triunfo,Provincia y Departamento de Lima).",
+"paginas": 14,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2005
+},
+{
+"archivo": "A5845-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_el_pedregal.pdf",
+"codigo": "A5845",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO \"EL PEDREGAL DE VILLA\"(Distrito de Villa Marìa del Triunfo, Provincia y Departamento de Lima).",
+"paginas": 11,
+"sin_texto": 1,
+"ocr": 11,
+"anio": 2006
+},
+{
+"archivo": "A5846-inspecciopn_de_la_seguridad_fisica_del_asentamiento_humano_los.pdf",
+"codigo": "A5846",
+"titulo": "INSPECCIÒPN DE LA SEGURIDAD FÌSICA DEL ASENTAMIENTO HUMANO \"LOS LAURELES\"(Distrito de Villa Marìa del Triunfo, Provincia y Departamento de Lima).",
+"paginas": 12,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2006
+},
+{
+"archivo": "A5847-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_absalon.pdf",
+"codigo": "A5847",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO \"ABSALON ALARCON BRAVO DE RUEDAS\"(Distrito de San Juan de Miraflores, Provincia y Departamento de Lima).",
+"paginas": 14,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2005
+},
+{
+"archivo": "A5848-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_comite.pdf",
+"codigo": "A5848",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO \"COMITE VECINAL EL TREBOL\"(Distrito de San Juan de Miraflores, Provincia y Departamento de Lima).",
+"paginas": 11,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2005
+},
+{
+"archivo": "A5869-inspeccion_de_la_seguridad_fisica_de_ampliacion_sexta_etapa_san.pdf",
+"codigo": "A5869",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DE AMPLIACION SEXTA ETAPA - SAN GABRIEL ALTO(Distrito de Villa Marìa del Triunfo, Provincia y Departamento de Lima).",
+"paginas": 5,
+"sin_texto": 0,
+"ocr": 5,
+"anio": 2005
+},
+{
+"archivo": "A5870-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_la_planicie.pdf",
+"codigo": "A5870",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO\"LA PLANICIE\"(Distrito de San Juan de Miraflores,Provincia y Departamento de Lima).",
+"paginas": 14,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2006
+},
+{
+"archivo": "A5871-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_quebrada.pdf",
+"codigo": "A5871",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO\"QUEBRADA ALTA DEL PARAISO\"(Distrito de Villa Marìa del Triunfo, Provincia y Departamento de Lima).",
+"paginas": 14,
+"sin_texto": 1,
+"ocr": 14,
+"anio": 2006
+},
+{
+"archivo": "A5872-inspeccion_geologica_de_las_areas_de_la_chimba_y_tuplun_distrito.pdf",
+"codigo": "A5872",
+"titulo": "INSPECCIÒN GEOLÒGICA DE LAS ÀREAS DE LA CHIMBA Y TUPLUN(Distrito Andajes-Provincia Oyòn- Departamento Lima).",
+"paginas": 18,
+"sin_texto": 2,
+"ocr": 16,
+"anio": 2003
+},
+{
+"archivo": "A5876-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_virgen_de.pdf",
+"codigo": "A5876",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO\"VIRGEN DE GUADALUPE DEL PARAISO\"(Distrito de Villa Marìa del Triunfo, Provincia y Departamento de Lima).",
+"paginas": 13,
+"sin_texto": 0,
+"ocr": 13,
+"anio": 2006
+},
+{
+"archivo": "A5878-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_senor_de_los.pdf",
+"codigo": "A5878",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO\"SEÑOR DE LOS MILAGROS DEL PARAISO\"(Distrito de Villa Marìa del Triunfo, Provincia y Departamento de Lima).",
+"paginas": 14,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2006
+},
+{
+"archivo": "A5879-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_13_de_junio.pdf",
+"codigo": "A5879",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL ASENTAMIENTO HUMANO\"13 DE JUNIO\"(Distrito de Villa Marìa del Triunfo, Provincia y Departamento de Lima).",
+"paginas": 11,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2006
+},
+{
+"archivo": "A5880-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_villa.pdf",
+"codigo": "A5880",
+"titulo": "Inspección de la Seguridad Física del Asentamiento Humano \"Villa Hermoza” (Distrito de San Juan de Miraflores, Provincia y Departamento de Lima).",
+"paginas": 19,
+"sin_texto": 5,
+"ocr": 15,
+"anio": 2004
+},
+{
+"archivo": "A5884-inspeccion_de_la_seguridad_fisica_de_la_union_de_los_asentamientos.pdf",
+"codigo": "A5884",
+"titulo": "INSPECCIÒN DE LA SEGURIDAD FÌSICA DE LA UNIÒN DE LOS ASENTAMIENTOS HUMANOS DE LA NUEVA RINCONADA, Sector III: AA-HH Las Praderas, Vista Alegre, La Capilla, Villa Alborada(Sector Pamplona Alta, Dist. San Juan de Miraflores, Prov. y Dpto De Lima).",
+"paginas": 31,
+"sin_texto": 5,
+"ocr": 30,
+"anio": 2004
+},
+{
+"archivo": "A5885-inspeccion_de_la_seguridad_fisica_de_la_union_de_los_asentamientos.pdf",
+"codigo": "A5885",
+"titulo": "INSPECCIÒN DE LA SEGURIDAD FÌSICA DE LA UNIÒN DE LOS ASENTAMIENTOS HUMANOS DE LA NUEVA RINCONADA , Sector VI: AA-HH Nuevo Milenio(Sector Pamplona Alta,Dist. San Juan de Miraflores, Prov. y Dpto de Lima).",
+"paginas": 15,
+"sin_texto": 2,
+"ocr": 14,
+"anio": 2004
+},
+{
+"archivo": "A5886-inspeccion_de_la_segurida_fisica_de_la_union_de_los_asentamientos.pdf",
+"codigo": "A5886",
+"titulo": "INSPECCIÒN DE LA SEGURIDA FÌSICA DE LA UNIÒN DE LOS ASENTAMIENTOS HUMANOS DE LA NUEVA RINCONADA, Sector V:AA-HH El Paraiso, Defensores de la Familia (Sector Pamplona Alta, Dist.San Juan de Miraflores, Prov. y Dpto de Lima).",
+"paginas": 14,
+"sin_texto": 2,
+"ocr": 13,
+"anio": 2004
+},
+{
+"archivo": "A5888-inspeccion_de_la_segurida_fisica_de_la_union_de_los_asentamientos.pdf",
+"codigo": "A5888",
+"titulo": "INSPECCIÒN DE LA SEGURIDA FÌSICA DE LA UNIÒN DE LOS ASENTAMIENTOS HUMANOS DE LA NUEVA RINCONADA, Sector II: AA-HH Buena Vista, Las Gardenias,. Las Cumbres, Torres de Minas, El Mirador II(Sector Pamplona Alta, Dist. San Juan de Miraflores, Prov. y Dpto de L",
+"paginas": 44,
+"sin_texto": 4,
+"ocr": 42,
+"anio": 2004
+},
+{
+"archivo": "A5889-inspeccion_de_la_seguridad_de_la_union_de_los_asentamientos_humanos_de.pdf",
+"codigo": "A5889",
+"titulo": "INSPECCIÒN DE LA SEGURIDAD DE LA UNIÒN DE LOS ASENTAMIENTOS HUMANOS DE LA NUEVA RINCONADA, Sector VII: AA-HH Cerro Verde, Los Rosales, Villa San Juan, Cerro del Puquio, 7 de Enero(Sector Pamplona Alta, Dist. San Juan de Lurigancho, Prov. y Dpto de Lima).",
+"paginas": 43,
+"sin_texto": 2,
+"ocr": 42,
+"anio": 2004
+},
+{
+"archivo": "A5890-inspeccion_de_la_seguridad_fisica_de_la_union_de_los_asentamientos.pdf",
+"codigo": "A5890",
+"titulo": "INSPECCIÒN DE LA SEGURIDAD FÌSICA DE LA UNIÒN DE LOS ASENTAMIENTOS HUMANOS DE LA NUEVA RINCONADA, Sector I: AA-HH Nuevo Jerusalen, Sagrado Corazòn de Jesùs e Independencia(Sector Pamplona Alta, Dist. San Juan de Miraflores, Prov. y Dpto de Lima).",
+"paginas": 29,
+"sin_texto": 1,
+"ocr": 28,
+"anio": 2004
+},
+{
+"archivo": "A5891-inspeccion_de_la_seguridad_fisica_del_poblado_de_chango_prov_daniel.pdf",
+"codigo": "A5891",
+"titulo": "INSPECCION DE LA SEGURIDAD FISICA DEL POBLADO DE CHANGO, Prov. Daniel Carriòn , Dpto de Pasco.",
+"paginas": 12,
+"sin_texto": 1,
+"ocr": 11,
+"anio": 2003
+},
+{
+"archivo": "A5893-inspeccion_de_la_geoamenaza_en_cashaucro_prov_oyon_dist_oyon_dpto_de.pdf",
+"codigo": "A5893",
+"titulo": "INSPECCIÒN DE LA GEOAMENAZA EN CASHAUCRO , Prov. Òyon, Dist. Òyon, Dpto de Lima.",
+"paginas": 19,
+"sin_texto": 1,
+"ocr": 18,
+"anio": 2004
+},
+{
+"archivo": "A5895-inspeccion_de_la_seguridad_fisica_de_los_asentamientos_humanos_de_la.pdf",
+"codigo": "A5895",
+"titulo": "INSPECCIÒN DE LA SEGURIDAD FÌSICA DE LOS ASENTAMIENTOS HUMANOS DE LA NUEVA RINCONADA, Asentamientos Humanos Las Dunas, La Colina, Las Torres.",
+"paginas": 31,
+"sin_texto": 4,
+"ocr": 28,
+"anio": 2005
+},
+{
+"archivo": "A5897-inspeccion_de_la_seguridad_fisica_de_los_asentamientos_humanos_de_la.pdf",
+"codigo": "A5897",
+"titulo": "INSPECCIÒN DE LA SEGURIDAD FISICA DE LOS ASENTAMIENTOS HUMANOS DE LA NUEVA RINCONADA, Asentamientos Humanos Halcòn Sagrado, Los Pinos, Señor de Muruhuay, Laderas de Santa Cruz y Girasoles parte alta.",
+"paginas": 44,
+"sin_texto": 3,
+"ocr": 42,
+"anio": 2005
+},
+{
+"archivo": "A5914-inspeccion_de_riesgos_geologicos_en_prevencion_a_los_efectos_del.pdf",
+"codigo": "A5914",
+"titulo": "Inspección de riesgos geológicos en prevención a los efectos del fenómeno \"el niño\" en la cuenca del Río Rimac (departamento de Lima)",
+"paginas": 28,
+"sin_texto": 1,
+"ocr": 27,
+"anio": 1998
+},
+{
+"archivo": "A5919-inspeccion_de_riesgo_geologico_en_la_comunidad_campesina_de_aucampi.pdf",
+"codigo": "A5919",
+"titulo": "Inspección de Riesgo Geològico en la Comunidad Campesina de Aucampi(Dist.Allauca;Prov.Yauyos;Dpto.Lima)",
+"paginas": 17,
+"sin_texto": 1,
+"ocr": 16,
+"anio": 1997
+},
+{
+"archivo": "A5921-inspeccion_geologica_preliminar_en_el_aa_hh_defensores_de_la_patria.pdf",
+"codigo": "A5921",
+"titulo": "Inspecciòn Geologica Preliminar en el AA.HH. \"Defensores de la Patria\"(Distrito de Ventanilla-Callao)",
+"paginas": 12,
+"sin_texto": 2,
+"ocr": 10,
+"anio": 1997
+},
+{
+"archivo": "A5925-inspeccion_de_riesgos_geologicos_en_el_area_de_morocancha_dsto.pdf",
+"codigo": "A5925",
+"titulo": "Inspecciòn de Riesgos Geològicos en el area de Morocancha(Dsto.Acobamba Prov.Tarma-Dpto Junìn)",
+"paginas": 19,
+"sin_texto": 0,
+"ocr": 19,
+"anio": 1995
+},
+{
+"archivo": "A5943-inspeccio_geologica_del_area_de_kimbiri_dist_kimbiri_prov_la.pdf",
+"codigo": "A5943",
+"titulo": "INSPECCIÒ GEOLOGICA DEL ÀREA DE KIMBIRI, (Dist. Kimbiri, Prov. La Convenciòn, Dpto de Cuzco).",
+"paginas": 18,
+"sin_texto": 2,
+"ocr": 17,
+"anio": 2001
+},
+{
+"archivo": "A5949-peligro_por_deslizamientos_en_el_area_de_uralla_distrito_de_chincho.pdf",
+"codigo": "A5949",
+"titulo": "PELIGRO POR DESLIZAMIENTOS EN EL AREA DE URALLA, (DISTRITO DE CHINCHO, PROVINCIA DE ANGARAES, DEPARTAMENTO DE HUANCAVELICA).",
+"paginas": 22,
+"sin_texto": 1,
+"ocr": 21,
+"anio": 2000
+},
+{
+"archivo": "A5962-inspeccion_de_riesgo_geologico_en_el_caserio_de_anampay_distrito_de.pdf",
+"codigo": "A5962",
+"titulo": "INSPECCION DE RIESGO GEOLOGICO EN EL CASERIO DE AÑAMPAY, (DISTRITO DE IHUARI, PROVINCIA DE HUARAL, DEPARTAMENTO DE LIMA).",
+"paginas": 23,
+"sin_texto": 2,
+"ocr": 21,
+"anio": null
+},
+{
+"archivo": "A5989-inspeccion_de_la_seguridad_fisica_de_la_union_de_los_asentamientos.pdf",
+"codigo": "A5989",
+"titulo": "Inspección de la seguridad física de la Unión de los asentamientos humanos de la Nueva Rinconada. Sector VII: AA. HH Cerro Verde, Los Rosales Villa San Juan, Cerro del Puquio, 7 de Enero. Sector Pamplona Alta, distrito San Juan de Miraflores, provincia y departame",
+"paginas": 4,
+"sin_texto": 0,
+"ocr": 4,
+"anio": null
+},
+{
+"archivo": "A6100-evaluacion_de_la_seguridad_fisica_del_asentamiento_humano_hijos_del.pdf",
+"codigo": "A6100",
+"titulo": "Evaluaciòn de la seguridad fìsica del asentamiento humano Hijos Del Jiròn Callao.",
+"paginas": 17,
+"sin_texto": 0,
+"ocr": 17,
+"anio": 2007
+},
+{
+"archivo": "A6104-inspeccion_tecnica_por_caidas_de_rocas_en_el_sector_de_pite_distrito.pdf",
+"codigo": "A6104",
+"titulo": "Inspecciòn tecnica por caidas de rocas en el sector de Pite, (Distrito de San Mateo, Provincia de Huarochiri, Departamento de Lima)",
+"paginas": 16,
+"sin_texto": 0,
+"ocr": 16,
+"anio": 2007
+},
+{
+"archivo": "A6105-inspeccion_de_riesgo_geologico_en_la_zona_de_paca_distrito_gorgor.pdf",
+"codigo": "A6105",
+"titulo": "Inspecciòn de riesgo geològico en la zona de Paca, (Distrito Gorgor- Provincia Cajatambo- Departamento Lima)",
+"paginas": 33,
+"sin_texto": 3,
+"ocr": 32,
+"anio": 2002
+},
+{
+"archivo": "A6106-estudio_de_las_aguas_termales_nanis_distrito_gorgor_provincia.pdf",
+"codigo": "A6106",
+"titulo": "Estudio de las aguas termales Nanis, (Distrito Gorgor- Provincia Cajatambo- Departamento Lima).",
+"paginas": 12,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2002
+},
+{
+"archivo": "A6107-inspeccion_de_la_seguridad_fisica_del_asentamiento_humano_10_de_enero.pdf",
+"codigo": "A6107",
+"titulo": "Inspecciòn de la seguridad fìsica del asentamiento humano 10 de Enero - Nueva Rinconada, (Distrito de San Juan de Miraflores, Provincia y Departamento de Lima).",
+"paginas": 14,
+"sin_texto": 1,
+"ocr": 13,
+"anio": 2005
+},
+{
+"archivo": "A6110-peligros_geologicos_ocurridos_el_21_de_enero_en_el_distrito_de_san.pdf",
+"codigo": "A6110",
+"titulo": "Peligros geològicos ocurridos el 21 de enero en el Distrito De San Ramòn, (Provincia Chanchamayo, Departamento Junìn)",
+"paginas": 38,
+"sin_texto": 3,
+"ocr": 36,
+"anio": 2007
+},
+{
+"archivo": "A6124-evaluacion_de_la_seguridad_fisica_de_las_ampliaciones_1_2_y_3_de_la.pdf",
+"codigo": "A6124",
+"titulo": "Evaluaciòn de la Seguridad Fìsica de las ampliaciones 1, 2 y 3 de la unidad comunal de vivienda 206D-Zona R en la Comunidad Autogestionaria de Hyacàn (Distrito de Ate-Vitarte, Provincia y Departamento de Lima)",
+"paginas": 22,
+"sin_texto": 1,
+"ocr": 22,
+"anio": 2003
+},
+{
+"archivo": "A6131-evaluacion_de_la_seguridad_fisica_del_asentamiento_humano_comite.pdf",
+"codigo": "A6131",
+"titulo": "Evaluación de la Seguridad Física del Asentamiento Humano Comite Vecinal K19C \"El Arbolito\", A.C.U.-Zona 2 (Distrito de Villa María del Triunfo, Provincia y Región Lima)",
+"paginas": 19,
+"sin_texto": 1,
+"ocr": 19,
+"anio": 2007
+},
+{
+"archivo": "A6132-evaluacion_de_la_seguridad_fisica_del_asentamiento_humano_comite.pdf",
+"codigo": "A6132",
+"titulo": "Evaluación de la Seguridad Física del Asentamiento Humano Comité Vecinal 32.A.C.U.-Zona 2",
+"paginas": 17,
+"sin_texto": 1,
+"ocr": 17,
+"anio": 2007
+},
+{
+"archivo": "A6133-evaluacion_de_la_seguridad_fisica_del_asantamiento_humano_los.pdf",
+"codigo": "A6133",
+"titulo": "Evaluación de la Seguridad Física del Asantamiento Humano \"Los Pedregales Alto\"",
+"paginas": 19,
+"sin_texto": 1,
+"ocr": 19,
+"anio": 2006
+},
+{
+"archivo": "A6134-evaluacion_de_la_seguridad_fisica_del_asentamieno_humano_12_de_junio.pdf",
+"codigo": "A6134",
+"titulo": "Evaluación de la Seguridad Física del Asentamieno Humano \"12 de Junio\" (Distrito Villa María Del Trinfo, Provincia y Región Lima)",
+"paginas": 20,
+"sin_texto": 1,
+"ocr": 20,
+"anio": null
+},
+{
+"archivo": "A6135-evaluacion_de_la_seguridad_fisica_del_asentamiento_humano_31_de.pdf",
+"codigo": "A6135",
+"titulo": "Evaluacion de la Seguridad Física del Asentamiento Humano \"31 de Diciembre\" (Distrito de Ventanilla, Provincia y Región Callao)",
+"paginas": 20,
+"sin_texto": 0,
+"ocr": 20,
+"anio": null
+},
+{
+"archivo": "A6249-inspeccion_de_riesgos_geologicos_en_prevencion_a_los_efectos_del.pdf",
+"codigo": "A6249",
+"titulo": "INSPECCION DE RIESGOS GEOLOGICOS EN PREVENCION A LOS EFECTOS DEL FENOMENO DE EL NIÑO EN LOS ASENTAMIENTOS HUMANOS COMPRENDIDOS ENTRE EL RIO CHILLON Y LA QUEBRADA JICAMARCA",
+"paginas": 50,
+"sin_texto": 9,
+"ocr": 46,
+"anio": 1998
+},
+{
+"archivo": "A6304-inspeccion_de_viviendas_afectadas_por_hundimientos_en_el_asentamiento.pdf",
+"codigo": "A6304",
+"titulo": "INSPECCION DE VIVIENDAS AFECTADAS POR HUNDIMIENTOS EN EL ASENTAMIENTO HUMANO 7 DE OCTUBRE",
+"paginas": 7,
+"sin_texto": 0,
+"ocr": 7,
+"anio": 1997
+},
+{
+"archivo": "A6305-inspeccion_ingeniero_geologo_al_area_de_vivienda_afectadas_por.pdf",
+"codigo": "A6305",
+"titulo": "INSPECCION INGENIERO GEOLOGO AL AREA DE VIVIENDA AFECTADAS POR HUNDIMIENTO EN EL AAHH 09 DE OCTUBRE",
+"paginas": 17,
+"sin_texto": 1,
+"ocr": 16,
+"anio": 2003
+},
+{
+"archivo": "A6441-inspeccion_de_seguridad_fisica_del_aa_hh_comite_39a_3er_sector.pdf",
+"codigo": "A6441",
+"titulo": "Inspección de Seguridad Física del AA. HH. Comité 39A-3er Sector-Progreso",
+"paginas": 25,
+"sin_texto": 0,
+"ocr": 25,
+"anio": 2010
+},
+{
+"archivo": "A6442-inspeccion_de_seguridad_fisica_del_aa_hh_villa_esperanza_comite_11.pdf",
+"codigo": "A6442",
+"titulo": "Inspección de Seguridad Física del AA. HH. Villa Esperanza (Comité 11)",
+"paginas": 19,
+"sin_texto": 0,
+"ocr": 19,
+"anio": 2010
+},
+{
+"archivo": "A6449-peligro_de_erosion_fluvial_inundaciones_y_huaycos_en_el_sector_de.pdf",
+"codigo": "A6449",
+"titulo": "Peligro de Erosión Fluvial, Inundaciones y Huaycos en el sector de Sivia, Región Ayacucho, Provincia Huanta, Distrito Sivia y Paraje Sivia",
+"paginas": 38,
+"sin_texto": 1,
+"ocr": 37,
+"anio": null
+},
+{
+"archivo": "A6451-inspeccion_geodinamica_del_centro_poblado_de_moyapo_region_ayacucho.pdf",
+"codigo": "A6451",
+"titulo": "Inspección Geodinámica del Centro Poblado de Moyapo (Región Ayacucho, Provincia Huanta, Distrito Llochegua)",
+"paginas": 26,
+"sin_texto": 0,
+"ocr": 26,
+"anio": 2010
+},
+{
+"archivo": "A6452-inspeccion_de_seguridad_fisica_a_a_h_h_heroes_del_cenepa.pdf",
+"codigo": "A6452",
+"titulo": "Inspección de Seguridad Física A.A. H.H. Héroes del Cenepa",
+"paginas": 16,
+"sin_texto": 0,
+"ocr": 16,
+"anio": 2010
+},
+{
+"archivo": "A6454-peligro_de_erosion_fluvial_y_huaycos_en_el_sector_de_mayapo_region.pdf",
+"codigo": "A6454",
+"titulo": "Peligro de Erosión Fluvial y Huaycos en el sector de Mayapo, Región Ayacucho, Provincia Huanta, Distrito Llochegua y Paraje Mayapo",
+"paginas": 32,
+"sin_texto": 1,
+"ocr": 31,
+"anio": 2010
+},
+{
+"archivo": "A6456-estudio_geologico_geotecnico_y_de_susceptibilidad_a_los_movimientos_en.pdf",
+"codigo": "A6456",
+"titulo": "Estudio Geológico - Geotécnico y de susceptibilidad a los movimientos en masa en el sector Virgen de Fátima",
+"paginas": 110,
+"sin_texto": 3,
+"ocr": 109,
+"anio": 2011
+},
+{
+"archivo": "A6493-evaluacion_preliminar_del_deslizamiento_del_cerro_pucruchacra_distrito.pdf",
+"codigo": "A6493",
+"titulo": "Evaluación preliminar del deslizamiento del Cerro Pucruchacra (distrito San Mateo de Huanchor, provincia Huarochirí, Región Lima.",
+"paginas": 12,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2011
+},
+{
+"archivo": "A6504-zonas_criticas_por_peligros_geologicos_en_la_cuenca_del_rio_huaura.pdf",
+"codigo": "A6504",
+"titulo": "Zonas Críticas por Peligros Geológicos en la cuenca del Río Huaura",
+"paginas": 26,
+"sin_texto": 0,
+"ocr": 1,
+"anio": 2007
+},
+{
+"archivo": "A6505-evaluacion_geologica_del_area_afectada_por_deslizamiento_de_tierras_en.pdf",
+"codigo": "A6505",
+"titulo": "Evaluación Geológica del área afectada por Deslizamiento de tierras en Tamboraque - Distrito San Mateo - Provincia Huarochiri - Región Lima.",
+"paginas": 63,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2008
+},
+{
+"archivo": "A6507-evaluacion_de_los_peligros_geologicos_en_el_anexo_de_astobamba.pdf",
+"codigo": "A6507",
+"titulo": "Evaluación de los Peligros Geológicos en el Anexo de Astobamba - Provincia de Cajatambo - Departamento de Lima.",
+"paginas": 20,
+"sin_texto": 0,
+"ocr": 3,
+"anio": 2008
+},
+{
+"archivo": "A6510-peligro_geologico_por_caida_de_rocas_en_el_centro_poblado_rural_el.pdf",
+"codigo": "A6510",
+"titulo": "Peligro Geológico por Caída de Rocas en el Centro Poblado Rural El Guayabo, Distrito Pachacamac, Provincia y Región de Lima.",
+"paginas": 22,
+"sin_texto": 0,
+"ocr": 7,
+"anio": 2008
+},
+{
+"archivo": "A6511-peligro_geologico_de_quinches.pdf",
+"codigo": "A6511",
+"titulo": "Peligro Geológico de Quinches",
+"paginas": 4,
+"sin_texto": 0,
+"ocr": 4,
+"anio": 2008
+},
+{
+"archivo": "A6517-evaluacion_geologica_geodinamica_del_deslizamiento_en_el_anexo_de.pdf",
+"codigo": "A6517",
+"titulo": "Evaluación Geológica - Geodinámica del Deslizamiento en el Anexo de Llapay, Distrito de Laraos, Provincia de Yauyos, Región Lima.",
+"paginas": 12,
+"sin_texto": 0,
+"ocr": 0,
+"anio": 2009
+},
+{
+"archivo": "A6519-inspeccion_geologica_en_el_asentamiento_3_de_eneroembarcadero_distrito.pdf",
+"codigo": "A6519",
+"titulo": "Inspección Geológica en el Asentamiento 3 de Enero—Embarcadero (Distrito de Chicla, Provincia Huarochiri, Región Lima).",
+"paginas": 1,
+"sin_texto": 0,
+"ocr": 0,
+"anio": 2009
+},
+{
+"archivo": "A6521-inspeccion_tecnica_de_peligros_geologicos_sector_de_huachos_y_anexo.pdf",
+"codigo": "A6521",
+"titulo": "Inspección Técnica de Peligros Geológicos Sector de Huachos y Anexo Pichuta (distrito de Huachos, provincia de Castrovirreyna, Región Huancavelica).",
+"paginas": 29,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2009
+},
+{
+"archivo": "A6524-peligros_geologicos_en_el_centro_poblado_menor_de_huancahuasi_distrito.pdf",
+"codigo": "A6524",
+"titulo": "Peligros Geológicos en el centro poblado menor de Huancahuasi (distrito de Pachangara, prov. Oyón, Región Lima).",
+"paginas": 5,
+"sin_texto": 0,
+"ocr": 3,
+"anio": 2009
+},
+{
+"archivo": "A6525-peligros_geologicos_en_el_distrito_de_chaupimarca_provincia_y_region.pdf",
+"codigo": "A6525",
+"titulo": "Peligros Geológicos en el distrito de Chaupimarca (provincia y Región Pasco).",
+"paginas": 6,
+"sin_texto": 0,
+"ocr": 4,
+"anio": null
+},
+{
+"archivo": "A6528-vulnerabilidad_fisica_de_lomo_de_corvina_distrito_villa_el_salvador.pdf",
+"codigo": "A6528",
+"titulo": "Vulnerabilidad Física de Lomo de Corvina distrito Villa el Salvador provincia y Región Lima.",
+"paginas": 6,
+"sin_texto": 0,
+"ocr": 6,
+"anio": 2009
+},
+{
+"archivo": "A6532-evaluacion_geologica_geotecnica_caida_de_rocas_en_el_asentamiento.pdf",
+"codigo": "A6532",
+"titulo": "Evaluación Geológica-Geotécnica: Caída de rocas en el Asentamiento Humano Inty LLacta (Distrito Chorrillos, Provincia Lima).",
+"paginas": 46,
+"sin_texto": 1,
+"ocr": 45,
+"anio": 2010
+},
+{
+"archivo": "A6533-inspeccion_geologica_del_flujo_de_lodo_del_02_de_enero_del_2010_que.pdf",
+"codigo": "A6533",
+"titulo": "Inspección Geológica del flujo de lodo del 02 de Enero del 2010 que afectó el sector de Collique.",
+"paginas": 14,
+"sin_texto": 0,
+"ocr": 4,
+"anio": 2010
+},
+{
+"archivo": "A6534-inspeccion_geologica_a_las_lagunas_razuwillca_provincia_de_huanta.pdf",
+"codigo": "A6534",
+"titulo": "Inspección Geológica a las lagunas Razuwillca (Provincia de Huanta, Departamento de Ayacucho).",
+"paginas": 9,
+"sin_texto": 0,
+"ocr": 0,
+"anio": 2010
+},
+{
+"archivo": "A6535-inspeccion_tecnica_de_peligros_geologicos_por_movimientos_en_masa_en.pdf",
+"codigo": "A6535",
+"titulo": "Inspección Técnica de Peligros Geológicos por Movimientos en Masa en la provincia de Angaraes:Sectores Lircay, Ocopa-Pongos, Antaparco y Huanchuy.",
+"paginas": 44,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2010
+},
+{
+"archivo": "A6536-inspeccion_de_peligros_geologicos_en_el_sector_de_santa_barbara_y.pdf",
+"codigo": "A6536",
+"titulo": "Inspección de Peligros Geológicos en el sector de Santa Bárbara y Potocchi (distrito, provincia y Región Huancavelica).",
+"paginas": 34,
+"sin_texto": 0,
+"ocr": 7,
+"anio": 2010
+},
+{
+"archivo": "A6539-primer_reporte_de_zonas_criticas_por_peligros_geologicos_en_la_cuenca.pdf",
+"codigo": "A6539",
+"titulo": "Primer Reporte de Zonas Críticas por Peligros Geológicos en la Cuenca del río Chillón.",
+"paginas": 26,
+"sin_texto": 0,
+"ocr": 4,
+"anio": 2010
+},
+{
+"archivo": "A6570-inspeccion_de_peligros_geologicos_en_el_sector_de_virgen_del_carmen_de.pdf",
+"codigo": "A6570",
+"titulo": "Inspección de Peligros Geológicos en el Sector de Virgen Del Carmen de Ocopa, (distrito de Lircay, provincia de Angaraes, región Huancavelica)",
+"paginas": 30,
+"sin_texto": 0,
+"ocr": 30,
+"anio": 2011
+},
+{
+"archivo": "A6572-inspeccion_geologica_geodinamica_e_ingenieria_geologica_del_sector.pdf",
+"codigo": "A6572",
+"titulo": "Inspección Geológica, Geodinámica e Ingeniería-Geológica del Sector Lomo de Corvina. Región y provincia Lima, distrito Villa El Salvador",
+"paginas": 24,
+"sin_texto": 0,
+"ocr": 24,
+"anio": 2011
+},
+{
+"archivo": "A6575-delizamiento_de_tierras_en_el_cerro_pucruchacra_distrito_san_mateo_de.pdf",
+"codigo": "A6575",
+"titulo": "Delizamiento de Tierras en el Cerro Pucruchacra. Distrito San Mateo de Huanchor, Provincia Huarochirí, Región Lima.",
+"paginas": 103,
+"sin_texto": 2,
+"ocr": 101,
+"anio": 2011
+},
+{
+"archivo": "A6585-inspeccion_tecnica_deslizamiento_en_el_tramo_de_carretera_ticrapo.pdf",
+"codigo": "A6585",
+"titulo": "Inspección Técnica “Deslizamiento en el tramo de carretera Ticrapo-Chacolla-Castrovirreyna progresivas 39+450 al 44+200”. Distrito de Ticrapo, provincia de Castrovirreyna, región Huancavelica.",
+"paginas": 25,
+"sin_texto": 1,
+"ocr": 24,
+"anio": 2011
+},
+{
+"archivo": "A6587-inspeccion_ingeniero_geologica_de_los_asentamientos_humanos_de_la.pdf",
+"codigo": "A6587",
+"titulo": "Inspección Ingeniero – Geológica de los Asentamientos Humanos de la Asociación Agropecuaria Industrial La Rinconada: Halcón Sagrado, ADV Talleres Artesanales, La Planicie, Nueva Jerusalén, 8 De Enero, 8 De Enero - Sector A y Bajo Las Rocas.",
+"paginas": 37,
+"sin_texto": 0,
+"ocr": 6,
+"anio": 2011
+},
+{
+"archivo": "A6588-deslizamiento_y_caida_de_rocas_en_el_centro_poblado_de_cachi_baja.pdf",
+"codigo": "A6588",
+"titulo": "Deslizamiento y caída de rocas en el centro poblado de Cachi Baja distrito de Huando, provincia y región Huancavelica.",
+"paginas": 26,
+"sin_texto": 0,
+"ocr": 9,
+"anio": 2011
+},
+{
+"archivo": "A6589-inspeccion_tecnica_del_deslizamiento_flujo_de_tierra_en_la_comunidad.pdf",
+"codigo": "A6589",
+"titulo": "Inspección Técnica del deslizamiento - flujo de tierra en la Comunidad Campesina Astobamba. distrito de Cajatambo, provincia de Cajatambo, región Lima.",
+"paginas": 41,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2012
+},
+{
+"archivo": "A6593-inspeccion_tecnica_evaluacion_de_peligros_geologicos_en_el_tramo_de.pdf",
+"codigo": "A6593",
+"titulo": "Inspección Técnica: Evaluación de Peligros Geológicos en el tramo de Carretera Izcuchaca-Acostambo, distrito de Acostambo, provincia Tayacaja, región Huancavelica",
+"paginas": 24,
+"sin_texto": 0,
+"ocr": 5,
+"anio": 2012
+},
+{
+"archivo": "A6596-peligros_geologicos_en_el_sector_de_ayna_san_francisco_y_rosario.pdf",
+"codigo": "A6596",
+"titulo": "Peligros Geológicos en el Sector de Ayna San Francisco y Rosario; paraje Ayna San Francisco distrito Ayna, Provincia La Mar, región Ayacucho.",
+"paginas": 39,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2012
+},
+{
+"archivo": "A6597-peligro_de_erosion_e_inundacion_fluvial_en_el_sector_de_santa_rosa_y.pdf",
+"codigo": "A6597",
+"titulo": "Peligro de Erosión e Inundación Fluvial en el Sector de Santa Rosa y Catute; Región Ayacucho, provincia La Mar, distrito Santa Rosa, paraje Santa Rosa-Catute",
+"paginas": 33,
+"sin_texto": 1,
+"ocr": 12,
+"anio": 2012
+},
+{
+"archivo": "A6598-peligro_por_flujo_de_detritos_en_el_sector_de_llochegua_region.pdf",
+"codigo": "A6598",
+"titulo": "Peligro por Flujo de Detritos en el Sector de Llochegua; Región Ayacucho, provincia Huanta, distrito Llochegua, paraje Llochegua",
+"paginas": 62,
+"sin_texto": 1,
+"ocr": 22,
+"anio": 2011
+},
+{
+"archivo": "A6599-peligro_por_deslizamiento_en_el_sector_de_rosario_region_ayacucho.pdf",
+"codigo": "A6599",
+"titulo": "Peligro por deslizamiento en el sector de Rosario, Región Ayacucho, Provincia La Mar, Distrito Ayna, Paraje:Ayna San Francisco",
+"paginas": 29,
+"sin_texto": 0,
+"ocr": 9,
+"anio": 2012
+},
+{
+"archivo": "A6600-peligros_por_movimientos_en_masa_en_la_quebrada_tinajas_lima.pdf",
+"codigo": "A6600",
+"titulo": "Peligros por movimientos en masa en la quebrada Tinajas, Lima",
+"paginas": 17,
+"sin_texto": 0,
+"ocr": 5,
+"anio": null
+},
+{
+"archivo": "A6601-evaluacion_geologica_geodinamica_en_la_quebrada_picamaran_sector.pdf",
+"codigo": "A6601",
+"titulo": "Evaluación Geológica-Geodinámica en la quebrada Picamarán-sector Zuñiga (distrito Zuñiga-Provincia Cañete, Región Lima)",
+"paginas": 35,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2012
+},
+{
+"archivo": "A6602-evaluacion_de_peligros_geologicos_en_la_provincia_daniel_a_carrion.pdf",
+"codigo": "A6602",
+"titulo": "Evaluación de peligros geológicos en la provincia Daniel A. Carrión, Pasco",
+"paginas": 49,
+"sin_texto": 0,
+"ocr": 8,
+"anio": 2012
+},
+{
+"archivo": "A6603-informe_tecnico_evaluacion_ingeniero_geologica_del_deslizamiento_del.pdf",
+"codigo": "A6603",
+"titulo": "Informe técnico: Evaluación Ingeniero-Geológica del Deslizamiento del Sector Santiago de Anchucaya (Provincia de Huarochiri, Región Lima)",
+"paginas": 37,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2012
+},
+{
+"archivo": "A6604-deslizamiento_de_horno_huayoc_distrito_de_colcabamba_provincia.pdf",
+"codigo": "A6604",
+"titulo": "Deslizamiento de Horno Huayoc, Distrito de Colcabamba, Provincia Tayacaja, Región Huancavelica",
+"paginas": 27,
+"sin_texto": 0,
+"ocr": 4,
+"anio": 2012
+},
+{
+"archivo": "A6605-evaluacion_de_peligros_geologicos_en_los_sectores_de_casay_porvenir_y.pdf",
+"codigo": "A6605",
+"titulo": "Evaluación de Peligros Geológicos en los Sectores de Casay, Porvenir y Corinto en el distrito de Pampas - Accoyanca y Puentes Pilcos. en el distrito de Colcabamba, provincia Tayacaja, región Huancavelica",
+"paginas": 31,
+"sin_texto": 0,
+"ocr": 4,
+"anio": 2012
+},
+{
+"archivo": "A6606-evaluacion_ingeniero_geologico_de_la_zona_de_carhuacoto_reasentamiento.pdf",
+"codigo": "A6606",
+"titulo": "Evaluación Ingeniero – Geológico de la zona de Carhuacoto reasentamiento del Distrito de Morococha, (Provincia de Yauli, Región Junín)",
+"paginas": 30,
+"sin_texto": 2,
+"ocr": 10,
+"anio": 2012
+},
+{
+"archivo": "A6608-flujos_de_detritos_del_05_04_2012_entre_las_quebradas_la_ronda_y_los.pdf",
+"codigo": "A6608",
+"titulo": "Flujos de Detritos del 05/04/2012 entre las quebradas La Ronda y Los Cóndores, margen izquierda del río Rímac, Características Geodinámicas y Evaluación de Peligro (distritos: Chosica, Chaclacayo y Ricardo Palma, Provincia: Lurigancho, Región: Lima)",
+"paginas": 50,
+"sin_texto": 1,
+"ocr": 9,
+"anio": 2012
+},
+{
+"archivo": "A6609-evaluacion_ingeniero_geologica_de_los_taludes_en_el_balneario_de.pdf",
+"codigo": "A6609",
+"titulo": "Evaluación Ingeniero: Geológica de los taludes en el balneario de Barranca (Chorrillos, Miraflores, Puerto Chico)",
+"paginas": 39,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2012
+},
+{
+"archivo": "A6610-evaluacion_ingeniero_geologica_del_huaico_de_10_03_2012_en_la_quebrada.pdf",
+"codigo": "A6610",
+"titulo": "Evaluación Ingeniero-Geológica del Huaico de 10/03/2012 en la quebrada San Antonio (Distrito San Pedro de Casta, Provincia de Huarochirí, Región Lima)",
+"paginas": 38,
+"sin_texto": 0,
+"ocr": 9,
+"anio": 2012
+},
+{
+"archivo": "A6619-informe_tecnico_inspeccion_geologica_geodinamica_del_sector_de.pdf",
+"codigo": "A6619",
+"titulo": "Informe Técnico, Inspección Geológica-Geodinámica del Sector de Huachirpampa, distrito Rosario, provincia Acobamba, región Huancavelica",
+"paginas": 28,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2012
+},
+{
+"archivo": "A6622-deslizamiento_del_cerro_san_francisco_orcco_distrito_de_zuniga.pdf",
+"codigo": "A6622",
+"titulo": "Deslizamiento del Cerro San Francisco Orcco, distrito de Zuñiga, provincia Cañete, Región Lima",
+"paginas": 37,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2012
+},
+{
+"archivo": "A6625-evaluacion_geologica_geodinamica_en_la_comunidad_campesina_san_jose_de.pdf",
+"codigo": "A6625",
+"titulo": "Evaluación Geológica-Geodinámica en la Comunidad Campesina San José de Villano. (Distrito Masma, Provincia Jauja, Dpto. Junín)",
+"paginas": 25,
+"sin_texto": 0,
+"ocr": 9,
+"anio": 2013
+},
+{
+"archivo": "A6627-inspeccion_tecnica_geologica_en_los_centros_poblados_de_accollascca_y.pdf",
+"codigo": "A6627",
+"titulo": "Inspección Técnica Geológica en los centros poblados de Accollascca y Marcayllo en la microcuenca de Aguatario. Distrito de Locroja, provincia de Churcampa, departamento de Huancavelica.",
+"paginas": 26,
+"sin_texto": 0,
+"ocr": 7,
+"anio": 2013
+},
+{
+"archivo": "A6629-inspeccion_tecnica_geologica_en_los_anexos_antacalla_y_andamayo_region.pdf",
+"codigo": "A6629",
+"titulo": "Inspección Técnica Geológica en los anexos Antacalla y Andamayo. Región Junín, provincia de Concepción y distrito de Andamarca.",
+"paginas": 34,
+"sin_texto": 0,
+"ocr": 18,
+"anio": 2013
+},
+{
+"archivo": "A6632-inspeccion_de_lagunas_y_otros_sitios_propuestos_para_represamientos.pdf",
+"codigo": "A6632",
+"titulo": "Inspección de lagunas y otros sitios propuestos para represamientos. (Distritos: San José de Quero y Yanacancha; provincias Concepción y Chupaca, región Junín)",
+"paginas": 28,
+"sin_texto": 0,
+"ocr": 17,
+"anio": 2013
+},
+{
+"archivo": "A6636-evaluacion_geologica_en_el_poblado_de_morococha_antigua_region_junin.pdf",
+"codigo": "A6636",
+"titulo": "Evaluación Geológica en el poblado de Morococha antigua. Región Junín, provincia Yauli y distrito Morococha",
+"paginas": 40,
+"sin_texto": 1,
+"ocr": 11,
+"anio": null
+},
+{
+"archivo": "A6637-inspeccion_tecnica_de_peligros_geologicos_en_asentamientos_humanos_del.pdf",
+"codigo": "A6637",
+"titulo": "Inspección Técnica de Peligros Geológicos en Asentamientos Humanos del Sector Lomo de Corvina. Distrito Villa El Salvador, provincia y región Lima",
+"paginas": 23,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2013
+},
+{
+"archivo": "A6640-peligros_geologicos_por_movimientos_en_masa_en_el_sector_gayayniyocc.pdf",
+"codigo": "A6640",
+"titulo": "Peligros Geológicos por movimientos en masa en el sector Gayayniyocc (Comunidad Campesina de Huacho, distrito Pachangará, provincia de Oyón, región Lima",
+"paginas": 22,
+"sin_texto": 0,
+"ocr": 9,
+"anio": 2013
+},
+{
+"archivo": "A6645-inspeccion_tecnica_geologica_en_el_centro_poblado_de_cuenca_region.pdf",
+"codigo": "A6645",
+"titulo": "Inspección Técnica Geológica en el Centro Poblado de Cuenca. Región Huancavelica, provincia Huancavelica y distrito Cuenca",
+"paginas": 31,
+"sin_texto": 0,
+"ocr": 15,
+"anio": 2014
+},
+{
+"archivo": "A6647-reporte_de_zonas_criticas_por_peligros_geologicos_y_geo_hidrologicos.pdf",
+"codigo": "A6647",
+"titulo": "Reporte de zonas críticas por peligros geológicos y geo-hidrológicos en la cuenca del río Lurín",
+"paginas": 29,
+"sin_texto": 0,
+"ocr": 5,
+"anio": 2014
+},
+{
+"archivo": "A6649-inspeccion_de_los_sectores_ilullucha_yanacocha_propuestos_para.pdf",
+"codigo": "A6649",
+"titulo": "Inspección de los Sectores Ilullucha - Yanacocha propuestos para represamientos (distritos de Cullhuas y Chambara, región Junín)",
+"paginas": 27,
+"sin_texto": 0,
+"ocr": 13,
+"anio": 2014
+},
+{
+"archivo": "A6651-prospeccion_geofisica_aplicando_el_metodo_de_tomografia_electrica_en.pdf",
+"codigo": "A6651",
+"titulo": "Prospección Geofísica aplicando el Método de Tomografía Eléctrica, en el área del distrito de El Agustino. Provincia de Lima, región Lima",
+"paginas": 17,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2014
+},
+{
+"archivo": "A6654-peligros_geologicos_en_sector_de_venado_muerto_region_lima_provincia.pdf",
+"codigo": "A6654",
+"titulo": "Peligros geológicos en sector de Venado Muerto. Región Lima, provincia Barranca, distrito Supe, parajeVenado Muerto",
+"paginas": 27,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2014
+},
+{
+"archivo": "A6655-peligros_geologicos_en_la_cuenca_baja_del_rio_pativilca_region_lima.pdf",
+"codigo": "A6655",
+"titulo": "Peligros geológicos en la Cuenca Baja del Río Pativilca. Región Lima, provincia Barranca, distrito Pativilca-Barranca",
+"paginas": 40,
+"sin_texto": 0,
+"ocr": 23,
+"anio": 2014
+},
+{
+"archivo": "A6661-evaluacion_de_los_peligros_geologicos_en_el_anexo_la_florencia_region.pdf",
+"codigo": "A6661",
+"titulo": "Evaluación de los peligros geológicos en el Anexo La Florencia. Región Junín, provincia Chanchamayo, distrito Vitoc, paraje Anexo La Florencia",
+"paginas": 22,
+"sin_texto": 0,
+"ocr": 8,
+"anio": 2014
+},
+{
+"archivo": "A6662-evaluacion_de_los_peligros_geologicos_en_el_anexo_puente_capelo_region.pdf",
+"codigo": "A6662",
+"titulo": "Evaluación de los peligros geológicos en el Anexo Puente Capelo. Región Junín, provincia Chanchamayo, distrito San Luis de Shuaro, paraje Anexo Puente Capelo.",
+"paginas": 33,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2014
+},
+{
+"archivo": "A6664-peligros_geologicos_en_el_sector_de_huachon_region_pasco_provincia.pdf",
+"codigo": "A6664",
+"titulo": "Peligros geológicos en el sector de Huachón. Región Pasco, provincia Pasco, distrito Huachón, paraje Huachón",
+"paginas": 24,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2014
+},
+{
+"archivo": "A6669-deslizamiento_de_pilchaca_distrito_pilchaca_provincia_y_region.pdf",
+"codigo": "A6669",
+"titulo": "Deslizamiento de Pilchaca. Distrito Pilchaca, Provincia y Región Huancavelica",
+"paginas": 36,
+"sin_texto": 0,
+"ocr": 13,
+"anio": 2014
+},
+{
+"archivo": "A6677-inspeccion_hidrogeologica_para_la_recarga_artificial_de_acuiferos_en.pdf",
+"codigo": "A6677",
+"titulo": "Inspección Hidrogeológica, para la recarga artificial de acuiferos, en la subcuenca Santa Eulalia, Sectores: Callahuanca, Chauca, San Pedro de Casta y Chaclla",
+"paginas": 55,
+"sin_texto": 0,
+"ocr": 18,
+"anio": 2015
+},
+{
+"archivo": "A6679-estudio_hidrogeologico_y_geofisico_del_parque_ecologico_nacional.pdf",
+"codigo": "A6679",
+"titulo": "Estudio Hidrogeológico y Geofísico del Parque Ecológico Nacional Antonio Raimondi- PENAR. Distrito de Ancón, Provincia - Región- Lima.",
+"paginas": 104,
+"sin_texto": 4,
+"ocr": 32,
+"anio": 2015
+},
+{
+"archivo": "A6680-evaluacion_geodinamica_de_los_flujos_de_detritos_del_23_03_2015_entre.pdf",
+"codigo": "A6680",
+"titulo": "Evaluación geodinámica de los flujos de detritos del 23/03/2015 entre las quebradas Rayos de Sol y Quirio (Chosica) y Cashahuacra (Santa Eulalia)",
+"paginas": 65,
+"sin_texto": 0,
+"ocr": 22,
+"anio": 2015
+},
+{
+"archivo": "A6691-peligros_geologicos_en_los_sectores_de_ahuaruchayocc_y_arroyo_negro.pdf",
+"codigo": "A6691",
+"titulo": "Peligros geológicos en los Sectores de Ahuaruchayocc y Arroyo Negro. Región Ayacucho, provincia La Mar, Distrito Ayna, Parajes Ahuaruchayocc y Arroyo Negro.",
+"paginas": 37,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2015
+},
+{
+"archivo": "A6692-evaluacion_ingeniero_geologica_de_la_quebrada_san_juan_huarangal.pdf",
+"codigo": "A6692",
+"titulo": "Evaluación Ingeniero – Geológica de la quebrada San Juan Huarangal. Provincia Lima – Región Lima",
+"paginas": 33,
+"sin_texto": 1,
+"ocr": 9,
+"anio": null
+},
+{
+"archivo": "A6697-deslizamiento_de_aurahua_region_huancavelica_provincia_castrovirreyna.pdf",
+"codigo": "A6697",
+"titulo": "Deslizamiento de Aurahuá. Región Huancavelica, Provincia Castrovirreyna, Distrito Aurahuá, Parajes, Aurahuá.",
+"paginas": 21,
+"sin_texto": 0,
+"ocr": 6,
+"anio": 2015
+},
+{
+"archivo": "A6699-evaluacion_de_peligros_geologicos_en_la_capital_del_distrito_de.pdf",
+"codigo": "A6699",
+"titulo": "Evaluación de peligros geológicos en la capital del distrito de Chincho. Región Huancavelica, provincia Angaraes, distrito Chincho y parajes Chincho",
+"paginas": 20,
+"sin_texto": 0,
+"ocr": 3,
+"anio": 2016
+},
+{
+"archivo": "A6702-caida_de_rocas_en_el_sector_de_huamatambo_region_huancavelica.pdf",
+"codigo": "A6702",
+"titulo": "Caída de rocas en el sector de Huamatambo. Región Huancavelica, provincia Castrovirreyna, distrito Huamatambo, parajes Huamatambo",
+"paginas": 23,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2015
+},
+{
+"archivo": "A6703-evaluacion_geodinamica_de_los_sectores_las_lomas_y_villa_mercedes_del.pdf",
+"codigo": "A6703",
+"titulo": "Evaluación Geodinámica de los Sectores Las Lomas y Villa Mercedes del Asentamiento Humano Villa Mercedes. Paraje Las Lomas y Villa Mercedes, distrito de Punta Negra, provincia y departamento de Lima",
+"paginas": 26,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2015
+},
+{
+"archivo": "A6704-deslizamiento_en_el_sector_de_vista_alegre_region_huancavelica.pdf",
+"codigo": "A6704",
+"titulo": "Deslizamiento en el sector de Vista Alegre. Región Huancavelica, provincia y distrito Churcampa",
+"paginas": 24,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2015
+},
+{
+"archivo": "A6710-evaluacion_de_peligros_geologicos_en_el_c_p_la_libertad_region.pdf",
+"codigo": "A6710",
+"titulo": "Evaluación de peligros geológicos en el C.P. La Libertad, Región / Provincia / Distrito / Paraje: Junín / Satipo / Coviriali / La Libertad.",
+"paginas": 37,
+"sin_texto": 0,
+"ocr": 4,
+"anio": 2015
+},
+{
+"archivo": "A6711-peligro_de_inundacion_en_los_sectores_albertha_y_union_capiri_distrito.pdf",
+"codigo": "A6711",
+"titulo": "Peligro de Inundación en los sectores Albertha y Unión Capiri. Distrito Río Negro, provincia Satipo, departamento Junín",
+"paginas": 23,
+"sin_texto": 1,
+"ocr": 9,
+"anio": 2016
+},
+{
+"archivo": "A6767-inspeccion_geologica_en_el_sector_de_san_blas_region_junin_provincia.pdf",
+"codigo": "A6767",
+"titulo": "Inspección Geológica en el sector de San Blas. Región Junín, provincia Junín, distrito Ondores, paraje San Blas",
+"paginas": 16,
+"sin_texto": 0,
+"ocr": 5,
+"anio": 2018
+},
+{
+"archivo": "A6776-evaluacion_de_campo_para_la_creacion_del_servicio_de_proteccion_para.pdf",
+"codigo": "A6776",
+"titulo": "Evaluación de campo para la creación del servicio de protección para reducir el riesgo de desembalse del río Mantaro. Localidad Huayllapampa y Casma, distrito Cuenca y Acostambo, provincia Huancavelica y Tayacaja, región Huancavelica",
+"paginas": 11,
+"sin_texto": 0,
+"ocr": 3,
+"anio": 2014
+},
+{
+"archivo": "A6789-peligros_geologicos_y_geohidrogeologico_detonados_por_el_evento_del.pdf",
+"codigo": "A6789",
+"titulo": "Peligros Geológicos y Geohidrogeológico detonados por el evento del Niño Costero 2017 en la región Lima y parte de Ica.",
+"paginas": 169,
+"sin_texto": 5,
+"ocr": 8,
+"anio": 2017
+},
+{
+"archivo": "A6794-inspeccion_tecnica_geologica_del_anexo_pueblo_nuevo_lima_yauyos_chocos.pdf",
+"codigo": "A6794",
+"titulo": "Inspección Técnica Geológica del Anexo Pueblo Nuevo. Lima/ Yauyos /Chocos/Anexo Pueblo Nuevo",
+"paginas": 25,
+"sin_texto": 0,
+"ocr": 13,
+"anio": 2017
+},
+{
+"archivo": "A6795-peligros_geologicos_en_el_sector_de_pucayacu_region_provincia_distrito.pdf",
+"codigo": "A6795",
+"titulo": "Peligros Geológicos en el Sector de Pucayacu. Región / Provincia / Distrito / Paraje: Huancavelica / Tayacaja / Salcabamba / Pucayacu",
+"paginas": 25,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2016
+},
+{
+"archivo": "A6796-peligros_geologicos_en_el_sector_de_huarcas_region_ayacucho_provincia.pdf",
+"codigo": "A6796",
+"titulo": "Peligros geológicos en el sector de Huarcas. Región Ayacucho, provincia Vilcas Huamán, distrito Acomarca, paraje Huarcas",
+"paginas": 29,
+"sin_texto": 0,
+"ocr": 15,
+"anio": null
+},
+{
+"archivo": "A6797-evaluacion_geologica_y_geodinamica_del_deslizamiento_de_tulpay.pdf",
+"codigo": "A6797",
+"titulo": "Evaluación Geológica y Geodinámica del Deslizamiento de Tulpay (distrito de Checras, provincia de Huaura, departamento de Lima)",
+"paginas": 33,
+"sin_texto": 0,
+"ocr": 15,
+"anio": 2018
+},
+{
+"archivo": "A6802-peligros_geologicos_en_centro_poblado_union_huancayo_region_provincia.pdf",
+"codigo": "A6802",
+"titulo": "Peligros geológicos en centro poblado Unión Huancayo”. Región / provincia / distrito / paraje: Junín / Satipo / Río Negro / Unión Huancayo",
+"paginas": 10,
+"sin_texto": 0,
+"ocr": 1,
+"anio": null
+},
+{
+"archivo": "A6805-peligro_por_erosion_fluvial_en_los_sectores_la_perla_y_cantagallo.pdf",
+"codigo": "A6805",
+"titulo": "Peligro por erosión fluvial en los sectores La Perla y Cantagallo - Chosica. Región y provincia Lima, distrito San Juan de Lurigancho - Chosica, paraje La Perla - Cantagallo",
+"paginas": 14,
+"sin_texto": 0,
+"ocr": 7,
+"anio": 2018
+},
+{
+"archivo": "A6817-evaluacion_geodinamica_e_implicancias_del_deslizamiento_chaquihuayjo.pdf",
+"codigo": "A6817",
+"titulo": "Evaluación Geodinámica e implicancias del deslizamiento Chaquihuayjo en el sector de Llojepata, Ayacucho",
+"paginas": 20,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2018
+},
+{
+"archivo": "A6822-peligros_geologicos_en_las_localidades_de_san_genaro_san_bernardo_y.pdf",
+"codigo": "A6822",
+"titulo": "Peligros Geológicos en las localidades de San Genaro - San Bernardo y Loma Linda. Región Junín, provincia y distrito Chanchamayo, parajes: San Genaro-San Bernardo y Loma Linda",
+"paginas": 30,
+"sin_texto": 0,
+"ocr": 12,
+"anio": null
+},
+{
+"archivo": "A6827-evaluacion_tecnica_al_cerro_lindo_sector_anta_centro_poblado_de_acoria.pdf",
+"codigo": "A6827",
+"titulo": "Evaluación Técnica al Cerro Lindo, Sector Anta Centro Poblado de Acoria. Región Huancavelica, provincia Huancavelica, distrito Acoria, paraje Sector Anta",
+"paginas": 13,
+"sin_texto": 0,
+"ocr": 6,
+"anio": 2018
+},
+{
+"archivo": "A6831-evaluacion_geodinamica_de_peligros_geologicos_en_el_cerro_ayamachay_e.pdf",
+"codigo": "A6831",
+"titulo": "Evaluación geodinámica de peligros geológicos en el cerro Ayamachay e Itapa Ccasa - Tambo. Región Ayacucho, provincia La Mar, distrito Tambo.",
+"paginas": 18,
+"sin_texto": 0,
+"ocr": 7,
+"anio": 2018
+},
+{
+"archivo": "A6834-evaluacion_geologica_geodinamica_en_la_quebrada_pajulla_region.pdf",
+"codigo": "A6834",
+"titulo": "Evaluación geológica - geodinámica en la quebrada Pajulla. Región Huancavelica, provincia Huaytará, distrito Quito Arma, paraje quebrada Pajulla / Quito Arma",
+"paginas": 25,
+"sin_texto": 0,
+"ocr": 9,
+"anio": null
+},
+{
+"archivo": "A6835-inspeccion_hidrogeologica_del_sistema_de_abastecimiento_de_agua.pdf",
+"codigo": "A6835",
+"titulo": "Inspección Hidrogeológica del Sistema de Abastecimiento de Agua Potable del distrito de San Jerónimo de Tunan, Huancayo. Región Junín, provincia Huancayo, distrito San Jerónimo de Tunán.",
+"paginas": 80,
+"sin_texto": 0,
+"ocr": 14,
+"anio": null
+},
+{
+"archivo": "A6836-inspeccion_hidrogeologica_del_acuifero_detritico_huari_para_el.pdf",
+"codigo": "A6836",
+"titulo": "Inspección Hidrogeológica del acuífero detrítico Huari, para el incrementar el volumen de abastecimiento de agua potable del centro poblado de Huari, Huancayo. Región Junín, provincia Huancayo, distrito de Huancán, centro poblado Huari.",
+"paginas": 71,
+"sin_texto": 0,
+"ocr": 16,
+"anio": null
+},
+{
+"archivo": "A6839-evaluacion_geologica_y_geodinamica_en_el_sector_de_san_dionicio_region.pdf",
+"codigo": "A6839",
+"titulo": "Evaluación geológica y geodinámica en el Sector de San Dionicio, región Junín, provincia Satipo, distrito Pampa Hermosa, paraje San Dionicio",
+"paginas": 31,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2018
+},
+{
+"archivo": "A6840-evaluacion_geologica_por_la_inundacion_en_los_sectores_de_villa_ancayo.pdf",
+"codigo": "A6840",
+"titulo": "Evaluación Geológica por la inundación en los sectores de Villa Ancayo y Unión Progreso. Región Junín, provincia Satipo, distrito Pampa Hermosa, paraje Villa Ancayo - Unión Progreso",
+"paginas": 26,
+"sin_texto": 0,
+"ocr": 9,
+"anio": 2018
+},
+{
+"archivo": "A6844-evaluacion_de_peligros_geologicos_en_el_sector_puente_paucartambo.pdf",
+"codigo": "A6844",
+"titulo": "Evaluación de peligros geológicos en el sector Puente Paucartambo. Región Puno, provincia Oxpampa, distrito Villa Rica, paraje Puente Paucartambo.",
+"paginas": 26,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2018
+},
+{
+"archivo": "A6845-evaluacion_de_peligros_geologicos_en_los_sectores_crispon_villa_oyon_y.pdf",
+"codigo": "A6845",
+"titulo": "Evaluación de peligros geológicos en los sectores Crispón – Villa Oyón y Barrio Industrial Villa Rica. Región Pasco, provincia Oxapampa, distrito Villa Rica, paraje Crispín-Villa y Barrio I ndustrial",
+"paginas": 27,
+"sin_texto": 0,
+"ocr": 18,
+"anio": 2018
+},
+{
+"archivo": "A6854-caida_de_rocas_del_cerro_aparinacu_sector_la_quinta_boliviana_region_y.pdf",
+"codigo": "A6854",
+"titulo": "Caída de rocas del cerro Aparinacu, Sector La Quinta Boliviana. Región y provincia Huancavelica, distrito Ascención, paraje Quinta Boliviana.",
+"paginas": 41,
+"sin_texto": 0,
+"ocr": 32,
+"anio": null
+},
+{
+"archivo": "A6855-evaluacion_geologica_y_geodinamica_en_los_sectores_de_santa_rosita.pdf",
+"codigo": "A6855",
+"titulo": "Evaluación geológica y geodinámica en los sectores de Santa Rosita, Monte Olivo, Santa Viviana Alta y Santa Viviana Baja. Región Junín, provincia Satipo, distrito Pampa Hermosa, sectores de Santa Rosita, Monte Olivo, Santa Viviana Alta y Santa Viviana Baja",
+"paginas": 31,
+"sin_texto": 0,
+"ocr": 15,
+"anio": null
+},
+{
+"archivo": "A6856-inspeccion_geologica_en_el_asentamiento_humano_sol_naciente_iii.pdf",
+"codigo": "A6856",
+"titulo": "Inspección geológica en el Asentamiento Humano Sol Naciente III EtRegión y provincia Lima,distrito Carabayllo, paraje Asentamiento Humano Sol Naciente III Etapa.",
+"paginas": 27,
+"sin_texto": 0,
+"ocr": 13,
+"anio": 2018
+},
+{
+"archivo": "A6857-evaluacion_de_peligros_geologicos_del_sector_de_quiparacra_region_y.pdf",
+"codigo": "A6857",
+"titulo": "Evaluación de peligros geológicos del sector de Quiparacra. Región y provincia Pasco, distrito Huachón, paraje Quiparacra.",
+"paginas": 26,
+"sin_texto": 0,
+"ocr": 17,
+"anio": 2018
+},
+{
+"archivo": "A6860-evaluacion_de_peligros_geologicos_de_pitocuna_region_junin_provincia.pdf",
+"codigo": "A6860",
+"titulo": "Evaluación de peligros geológicos de Pitocuna. Región Junín, provincia Satipo, distrito Río Negro",
+"paginas": 22,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2019
+},
+{
+"archivo": "A6861-inspeccion_geologica_en_el_asentamiento_humano_alamos_de_la_gloria.pdf",
+"codigo": "A6861",
+"titulo": "Inspección Geológica en el Asentamiento Humano Álamos de La Gloria. Región Lima, provincia Lima, distrito Ate Vitarte",
+"paginas": 20,
+"sin_texto": 0,
+"ocr": 6,
+"anio": null
+},
+{
+"archivo": "A6862-inspeccion_geologica_en_el_asentamiento_humano_parte_alta_nueva.pdf",
+"codigo": "A6862",
+"titulo": "Inspección Geológica en el Asentamiento Humano Parte Alta Nueva Jerusalén. Región Lima, provincia Lima, distrito Puente Piedra",
+"paginas": 19,
+"sin_texto": 0,
+"ocr": 5,
+"anio": null
+},
+{
+"archivo": "A6867-estudio_hidrogeologico_de_las_lagunas_la_milagrosa_mellicera_y.pdf",
+"codigo": "A6867",
+"titulo": "Estudio Hidrogeológico de las Lagunas: La Milagrosa, Mellicera y Encantada, Salinas de Chilca, provincia de Cañete – Lima",
+"paginas": 77,
+"sin_texto": 0,
+"ocr": 24,
+"anio": 2018
+},
+{
+"archivo": "A6869-peligros_geologicos_en_el_centro_poblado_chucllaccasa_region_y.pdf",
+"codigo": "A6869",
+"titulo": "Peligros Geológicos en el Centro Poblado Chucllaccasa. Región y provincia Huancavelica, distrito de Yauli, paraje Chucllaccasa",
+"paginas": 35,
+"sin_texto": 0,
+"ocr": 15,
+"anio": null
+},
+{
+"archivo": "A6871-movimientos_en_masa_deslizamientos_y_huaycos_en_la_quebrada_payhua.pdf",
+"codigo": "A6871",
+"titulo": "Movimientos en masa: Deslizamientos y huaycos en la quebrada Payhua. Región Lima, provincia Huarochiri, distrito Matucana",
+"paginas": 50,
+"sin_texto": 0,
+"ocr": 19,
+"anio": null
+},
+{
+"archivo": "A6873-estudio_hidrogeologico_del_refugio_de_vida_silvestre_de_los_pantanos.pdf",
+"codigo": "A6873",
+"titulo": "Estudio Hidrogeológico del Refugio de Vida Silvestre de Los Pantanos de Villa, Chorrillos – Lima.",
+"paginas": 89,
+"sin_texto": 0,
+"ocr": 30,
+"anio": 2016
+},
+{
+"archivo": "A6878-peligros_geologicos_en_tres_sectores_del_distrito_de_ayna_miraflores.pdf",
+"codigo": "A6878",
+"titulo": "Peligros Geológicos en Tres Sectores del distrito de Ayna: Miraflores, Paraíso y Agroindustrial. Región Ayacucho, provincia La Mar, distrito Ayna / San Francisco",
+"paginas": 42,
+"sin_texto": 0,
+"ocr": 17,
+"anio": null
+},
+{
+"archivo": "A6882-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_sector.pdf",
+"codigo": "A6882",
+"titulo": "Evaluación de Peligros Geológicos por Movimientos en Masa en el Sector de Chupalla - Quebrada Mayo. Región Lima, provincia Huarochirí distrito San Mateo, Comunidad Campesina de Tambo de Viso.",
+"paginas": 35,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2019
+},
+{
+"archivo": "A6889-evaluacion_geologica_y_geodinamica_en_los_sectores_de_talanquiato_y.pdf",
+"codigo": "A6889",
+"titulo": "Evaluación Geológica y Geodinámica en los Sectores de Talanquiato y San Agustín. Región Ayacucho, provincia La Mari, distrito Samugari, parajes: Talanquiato y San Agustín",
+"paginas": 24,
+"sin_texto": 0,
+"ocr": 9,
+"anio": 2019
+},
+{
+"archivo": "A6892-evaluacion_de_peligros_geologicos_del_sector_propuesto_para_la.pdf",
+"codigo": "A6892",
+"titulo": "Evaluación de Peligros Geológicos del sector propuesto para la reubicación del centro poblado de Chango. Región Pasco, provincia Daniel Alcides Carrión y distrito Chacayán",
+"paginas": 24,
+"sin_texto": 0,
+"ocr": 6,
+"anio": 2019
+},
+{
+"archivo": "A6907-evaluacion_de_peligros_geologicos_ocasionado_por_lluvias_intensas_en.pdf",
+"codigo": "A6907",
+"titulo": "Evaluación de Peligros Geológicos ocasionado por lluvias intensas en los Sectores: Sivia y Tutumbaru, del distrito de Sivia. Región Ayacucho, provincia Huantar, distrito Sivia, paraje Sivia y Tutumbaru",
+"paginas": 24,
+"sin_texto": 0,
+"ocr": 7,
+"anio": 2019
+},
+{
+"archivo": "A6910-evaluacion_de_peligros_geologicos_en_el_centro_poblado_de_chipipata.pdf",
+"codigo": "A6910",
+"titulo": "Evaluación de Peligros Geológicos en el centro poblado de Chipipata. Región pasco, provincia Daniel Alcides Carrión, distrito Yanahuanca",
+"paginas": 32,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2019
+},
+{
+"archivo": "A6921-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_del_centro.pdf",
+"codigo": "A6921",
+"titulo": "Evaluación de Peligros Geológicos por Movimientos en Masa del Centro Poblado de Huallhuapampa y la localidad de Puerto San Antonio - El Roble. Huancavelica, provincia Tayacaja, distrito El Roble.",
+"paginas": 37,
+"sin_texto": 0,
+"ocr": 7,
+"anio": 2019
+},
+{
+"archivo": "A6926-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_la.pdf",
+"codigo": "A6926",
+"titulo": "Evaluación de Peligros Geológicos por Movimientos en Masa en la quebrada Puca Puca. Región y provincia Huancavelica, distrito Acoria.",
+"paginas": 42,
+"sin_texto": 0,
+"ocr": 9,
+"anio": 2019
+},
+{
+"archivo": "A6927-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_anexo.pdf",
+"codigo": "A6927",
+"titulo": "Evaluación de Peligros Geológicos por movimientos en masa en el anexo de Colpa. (Reión Huancavelica, provincia Tayacaja, distrito Pichos)",
+"paginas": 34,
+"sin_texto": 0,
+"ocr": 7,
+"anio": 2019
+},
+{
+"archivo": "A6930-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el.pdf",
+"codigo": "A6930",
+"titulo": "Evaluación de Peligros Geológicos por movimientos en masa en el malecón Castagnola - Acantilado de la Costa Verde. Región y provincia Lima, distrito Magdalena del Mar.",
+"paginas": 27,
+"sin_texto": 0,
+"ocr": 13,
+"anio": 2019
+},
+{
+"archivo": "A6940-evaluacion_de_peligros_geologicos_en_los_sectores_de_callas_y_cedruyoc.pdf",
+"codigo": "A6940",
+"titulo": "Evaluación de Peligros Geológicos en los sectores de Callas y Cedruyoc (distrito Monobamba, provincia Jauja, departamento Junín)",
+"paginas": 28,
+"sin_texto": 0,
+"ocr": 9,
+"anio": 2019
+},
+{
+"archivo": "A6941-evaluacion_de_peligros_geologicos_en_el_sector_chacaybamba.pdf",
+"codigo": "A6941",
+"titulo": "Evaluación de peligros geológicos en el sector Chacaybamba.",
+"paginas": 29,
+"sin_texto": 0,
+"ocr": 15,
+"anio": 2017
+},
+{
+"archivo": "A6942-evaluacion_de_peligros_geologicos_en_el_sector_de_rondayacu.pdf",
+"codigo": "A6942",
+"titulo": "Evaluación de peligros geológicos en el sector de Rondayacu",
+"paginas": 25,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2019
+},
+{
+"archivo": "A6947-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_centro.pdf",
+"codigo": "A6947",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el centro poblado de Carampa. Región Huancavelica, prvincia Tayacaja,",
+"paginas": 38,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2019
+},
+{
+"archivo": "A6958-evaluacion_de_peligros_geologicos_en_el_barrio_san_juan_de_huariaca.pdf",
+"codigo": "A6958",
+"titulo": "Evaluación de peligros geológicos en el barrio San Juan de Huariaca. Región Pasco, provincia Pasco, distrito Huariaca",
+"paginas": 32,
+"sin_texto": 0,
+"ocr": 17,
+"anio": null
+},
+{
+"archivo": "A6962-peligro_por_inundacion_en_el_sector_de_paquichari_region_junin.pdf",
+"codigo": "A6962",
+"titulo": "Peligro por inundación en el sector de Paquichari. Región Junín, provincia Satipo, distrito Vizcatan del Ene.",
+"paginas": 24,
+"sin_texto": 0,
+"ocr": 6,
+"anio": null
+},
+{
+"archivo": "A6963-peligro_por_erosion_fluvial_en_el_sector_de_tunuantuari_region_junin.pdf",
+"codigo": "A6963",
+"titulo": "Peligro por erosión fluvial en el sector de Tunuantuari. Región Junín, provincia Satipo, distrito Vizcatan del Ene.",
+"paginas": 25,
+"sin_texto": 0,
+"ocr": 9,
+"anio": 2019
+},
+{
+"archivo": "A6964-evaluacion_de_peligros_geologicos_en_los_centros_poblados_del_cerro_el.pdf",
+"codigo": "A6964",
+"titulo": "Evaluación de peligros geológicos en los centros poblados del cerro el Agustino.",
+"paginas": 76,
+"sin_texto": 0,
+"ocr": 40,
+"anio": null
+},
+{
+"archivo": "A6966-evaluacion_de_peligros_geologicos_en_el_centro_poblado_de_san_lucas_de.pdf",
+"codigo": "A6966",
+"titulo": "Evaluación de peligros geológicos en el centro poblado de San Lucas de Tongos. Región Huancavelica, provincia Tayacaja, distrito Pazos",
+"paginas": 31,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2019
+},
+{
+"archivo": "A6972-evaluacion_de_peligros_geologicos_del_poblado_chacayan_region_pasco.pdf",
+"codigo": "A6972",
+"titulo": "Evaluación de peligros geológicos del poblado Chacayan. rEGIÓN pasco, provincia Daniel Alcides Carrión, distrito Chacayan.",
+"paginas": 29,
+"sin_texto": 0,
+"ocr": 12,
+"anio": null
+},
+{
+"archivo": "A6973-evaluacion_de_peligros_geologicos_y_geohidrologicos_en_los_sectores.pdf",
+"codigo": "A6973",
+"titulo": "Evaluación de peligros geológicos y geohidrológicos en los sectores Yanasacha y Santa Rosa. Región Ayacucho, provincia La Mar, distrito Santa Rosa.",
+"paginas": 30,
+"sin_texto": 0,
+"ocr": 9,
+"anio": null
+},
+{
+"archivo": "A6976-evaluacion_de_peligros_geologicos_y_de_origen_antropico_en_el.pdf",
+"codigo": "A6976",
+"titulo": "Evaluación de peligros geológicos y de origen antrópico en el asentamiento humano Primero de Mayo (distrito Cercado de Lima, provincia Lima, Región Lima)",
+"paginas": 39,
+"sin_texto": 0,
+"ocr": 30,
+"anio": null
+},
+{
+"archivo": "A6977-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_centro.pdf",
+"codigo": "A6977",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el centro poblado de Chanchará (distrito El Carmen, provincia Churcampa,región Huancavelica)",
+"paginas": 32,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2019
+},
+{
+"archivo": "A6980-peligros_geologicos_en_el_sector_de_san_genaro_distrito_chanchamayo.pdf",
+"codigo": "A6980",
+"titulo": "Peligros geológicos en el sector de San Genaro (distrito Chanchamayo, provincia Chanchamayo, departamento Junín)",
+"paginas": 33,
+"sin_texto": 0,
+"ocr": 12,
+"anio": null
+},
+{
+"archivo": "A6981-evaluacion_del_movimiento_complejo_del_cerro_huaranway_pampa_km_232.pdf",
+"codigo": "A6981",
+"titulo": "Evaluación del movimiento complejo del cerro Huaranway Pampa – km 232+280 al 232+380 de la Carretera Central Sur (PE-3S) tramo Huancayo – Huanta (distrito Quichuas, provincia Tayacaja, región Huancavelica)",
+"paginas": 33,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2019
+},
+{
+"archivo": "A6983-evaluacion_de_peligros_geologicos_en_el_sector_ticticoto_munapampa.pdf",
+"codigo": "A6983",
+"titulo": "Evaluación de peligros geológicos en el sector Ticticoto – Muñapampa - Joncococha Barrio Antay – Cajatambo. Región Lima, provincia y distrito de Cajatambo.",
+"paginas": 31,
+"sin_texto": 0,
+"ocr": 16,
+"anio": 2019
+},
+{
+"archivo": "A6985-evaluacion_de_peligros_geologicos_en_el_sector_de_huchccupampa_region.pdf",
+"codigo": "A6985",
+"titulo": "Evaluación de peligros geológicos en el sector de Huchccupampa, región Ayacucho, provincia Lucanas, distrito Leoncio Prado",
+"paginas": 11,
+"sin_texto": 0,
+"ocr": 3,
+"anio": 2019
+},
+{
+"archivo": "A6991-evaluacion_de_peligro_geologico_por_movimientos_en_masa_en_el_anexo_de.pdf",
+"codigo": "A6991",
+"titulo": "Evaluación de peligro geológico por movimientos en masa en el anexo de Mutanga. (Región Huancavelica, provincia Huaytará, distrito de Quito Arma.)",
+"paginas": 43,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2019
+},
+{
+"archivo": "A6993-evaluacion_de_peligros_geologicos_y_geohidrologicos_en_las_localidades.pdf",
+"codigo": "A6993",
+"titulo": "Evaluación de Peligros Geológicos y Geohidrológicos en las localidades de Churumazú y Puente Paucartambo (zona de reubicación. Departamento Junín, provincia Oxapampa, distritos Oxapampa y Villa Rica, paraje: Churumazú",
+"paginas": 34,
+"sin_texto": 0,
+"ocr": 16,
+"anio": null
+},
+{
+"archivo": "A6995-evaluacion_de_peligro_geologico_por_movimientos_en_masa_en_el_sector.pdf",
+"codigo": "A6995",
+"titulo": "Evaluación de peligro geológico por movimientos en masa en el sector de chalaypampa. (Distrito Chincho, provincia Angaraes, departamento Huancavelica",
+"paginas": 24,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2019
+},
+{
+"archivo": "A7007-inspeccion_geologica_geodinamica_del_centro_poblado_de_rancha_region.pdf",
+"codigo": "A7007",
+"titulo": "Inspección geológica-geodinámica del centro poblado de Rancha. (Región Ayacucho, provincia Huamanga, distrito Ayacucho)",
+"paginas": 35,
+"sin_texto": 0,
+"ocr": 13,
+"anio": 2020
+},
+{
+"archivo": "A7015-peligros_geologicos_en_los_centros_poblados_santa_rosa_de_cochas_y.pdf",
+"codigo": "A7015",
+"titulo": "Peligros geológicos en los centros poblados Santa Rosa de Cochas y Asunción de Erpa. (Región Ayacucho, provincia Huancasancos, distrito Santiago de Lucanamarca)",
+"paginas": 28,
+"sin_texto": 0,
+"ocr": 9,
+"anio": 2020
+},
+{
+"archivo": "A7018-evaluacion_de_peligros_geologicos_en_el_sector_de_wiscapuquio_region.pdf",
+"codigo": "A7018",
+"titulo": "Evaluación de peligros geológicos en el sector de Wiscapuquio. (Región Huancavelica, provincia Angaraes, distrito Ccochaccasa)",
+"paginas": 34,
+"sin_texto": 0,
+"ocr": 13,
+"anio": null
+},
+{
+"archivo": "A7020-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el.pdf",
+"codigo": "A7020",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el Malecón Pedro de Osma - Acantilado de la Costa Verde. (Región Lima, Provincia Lima, distrito Barranco).",
+"paginas": 22,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2019
+},
+{
+"archivo": "A7026-evaluacion_de_peligro_geologico_por_movimientos_en_masa_en_el_sector.pdf",
+"codigo": "A7026",
+"titulo": "Evaluación de peligro geológico por movimientos en masa en el sector de Quinocay. Región Lima, provincia Yauyos, distrito Quinocay.",
+"paginas": 47,
+"sin_texto": 0,
+"ocr": 16,
+"anio": null
+},
+{
+"archivo": "A7038-evaluacion_de_peligros_geologicos_en_la_localidad_de_san_emilio_region.pdf",
+"codigo": "A7038",
+"titulo": "Evaluación de peligros geológicos en la localidad de San Emilio. Región Junín, provincia Chanchamayo, distrito Vitoc",
+"paginas": 18,
+"sin_texto": 0,
+"ocr": 8,
+"anio": 2019
+},
+{
+"archivo": "A7043-evaluacion_de_peligros_geologicos_en_el_cerro_tartayoc_del_centro.pdf",
+"codigo": "A7043",
+"titulo": "Evaluación de peligros geológicos en el cerro Tartayoc del centro poblado Acora. Región Huancavelica, provincia Tayacaja, distrito Pazos",
+"paginas": 34,
+"sin_texto": 0,
+"ocr": 11,
+"anio": null
+},
+{
+"archivo": "A7052-inspeccion_geologica_geodinamica_del_anexo_chalhuapuquio_en_el_centro.pdf",
+"codigo": "A7052",
+"titulo": "Inspección geológica-geodinámica del Anexo Chalhuapuquio en el centro poblado de San Juan de Dios. Región Huancavelica, provincia Angaraes, distrito Lircay",
+"paginas": 36,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2019
+},
+{
+"archivo": "A7064-evaluacion_de_peligros_geologicos_en_los_sectores_huampuchaka_y.pdf",
+"codigo": "A7064",
+"titulo": "Evaluación de peligros geológicos en los Sectores Huampuchaka y Sulcabamba. Región Ayacucho, provincia Vilcas, distrito Saurama",
+"paginas": 33,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2020
+},
+{
+"archivo": "A7070-evaluacion_de_peligro_geologico_por_deslizamiento_en_la_comunidad.pdf",
+"codigo": "A7070",
+"titulo": "Evaluación de peligro geológico por deslizamiento en la Comunidad Campesina de Challhuamayo Alta. Regióon Ayacucho, provincia La Mar, distrito Tambo",
+"paginas": 27,
+"sin_texto": 1,
+"ocr": 8,
+"anio": 2019
+},
+{
+"archivo": "A7074-evaluacion_de_peligros_geologicos_en_el_sector_quebrada_guayabo_y.pdf",
+"codigo": "A7074",
+"titulo": "Evaluación de peligros geológicos en el sector quebrada Guayabo y alrededores. Región Lima, provincia Yauyos, distrito Tauripampa",
+"paginas": 38,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2019
+},
+{
+"archivo": "A7081-evaluacion_de_peligros_geologicos_en_el_sector_santiago_region.pdf",
+"codigo": "A7081",
+"titulo": "Evaluación de peligros geológicos en el Sector Santiago, Región Ayacucho, provincia Lucanas, distrito Leoncio Prado",
+"paginas": 32,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2019
+},
+{
+"archivo": "A7090-evaluacion_de_peligros_geologicos_en_el_sector_de_cocas_y_de_la_zona.pdf",
+"codigo": "A7090",
+"titulo": "Evaluación de peligros geológicos en el sector de Cocas y de la zona propuesta para reubicación. Región Ayacucho, provincia Víctor Fajardo, distrito Vilcanchos",
+"paginas": 36,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2020
+},
+{
+"archivo": "A7096-evaluacion_de_peligros_geologicos_por_deslizamientos_y_reptaciones_en.pdf",
+"codigo": "A7096",
+"titulo": "Evaluación de peligros geológicos por deslizamientos y reptaciones en los sectores Hualcayan y Tambo. Región Lima, provincia Canta y distrito Cantavincia Canta, distrito Canta, paraje Hualcayan y Tambo",
+"paginas": 50,
+"sin_texto": 0,
+"ocr": 21,
+"anio": null
+},
+{
+"archivo": "A7099-evaluacion_de_peligros_geologicos_en_el_acantilado_de_la_playa.pdf",
+"codigo": "A7099",
+"titulo": "Evaluación de peligros geológicos en el acantilado de la playa Chorrillos del distrito de Chancay. Región Lima, provincia Huaral, distrito Chancay",
+"paginas": 36,
+"sin_texto": 0,
+"ocr": 12,
+"anio": null
+},
+{
+"archivo": "A7111-evaluacion_de_peligros_geologicos_en_el_sector_de_san_francisco_de.pdf",
+"codigo": "A7111",
+"titulo": "Evaluación de peligros geológicos en el sector de San Francisco de Panamá. Región Junín, provincia Satipo, distrito Pampa Hermosa",
+"paginas": 31,
+"sin_texto": 0,
+"ocr": 13,
+"anio": 2021
+},
+{
+"archivo": "A7120-evaluacion_de_peligros_geologicos_en_los_sectores_aguas_nieve_y.pdf",
+"codigo": "A7120",
+"titulo": "Evaluación de peligros geológicos en los sectores Aguas Nieve y Huaccllipagrande. región Junín, provincia Jauja, distrito Monobamba",
+"paginas": 49,
+"sin_texto": 0,
+"ocr": 18,
+"anio": null
+},
+{
+"archivo": "A7157-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_la.pdf",
+"codigo": "A7157",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en la quebrada Huayhuara. Distrito de Paucarbamba, provincia de Churcampa, departamento Huancavelica",
+"paginas": 47,
+"sin_texto": 0,
+"ocr": 18,
+"anio": 2021
+},
+{
+"archivo": "A7165-evaluacion_de_peligros_geologicos_ocasionados_por_el_sismo_del_22_de.pdf",
+"codigo": "A7165",
+"titulo": "Evaluación de peligros geológicos ocasionados por el sismo del 22 de junio del 2021 en la Costa Verde. Región Lima, provincia Lima, distritos Chorrillos, Barranco y Miraflores",
+"paginas": 15,
+"sin_texto": 0,
+"ocr": 4,
+"anio": 2021
+},
+{
+"archivo": "A7174-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_sector.pdf",
+"codigo": "A7174",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el sector Tejahuasi. Departamento Pasco, provincia Pasco, distrito Ticlacayán, Sector Tejahuasi",
+"paginas": 39,
+"sin_texto": 0,
+"ocr": 15,
+"anio": 2021
+},
+{
+"archivo": "A7175-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_sector.pdf",
+"codigo": "A7175",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en El Sector de Muñapata. Departamento Pasco, provincia Pasco, distrito Ticlacayán",
+"paginas": 50,
+"sin_texto": 0,
+"ocr": 20,
+"anio": 2021
+},
+{
+"archivo": "A7181-evaluacion_de_peligro_geologico_por_deslizamiento_en_el_sector_el.pdf",
+"codigo": "A7181",
+"titulo": "Evaluación de peligro geológico por deslizamiento en el sector El Arenal. Departamento de Lima, provincia de Cañete, distrito de San Vicente de Cañete.",
+"paginas": 28,
+"sin_texto": 1,
+"ocr": 9,
+"anio": 2021
+},
+{
+"archivo": "A7187-evaluacion_de_peligros_geologicos_en_el_sector_de_octuyoj_manas.pdf",
+"codigo": "A7187",
+"titulo": "Evaluación de peligros geológicos en el sector de Octuyoj-Manás. Distrito de Manás, provincia Cajatambo, departamento Lima",
+"paginas": 44,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2021
+},
+{
+"archivo": "A7190-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_los.pdf",
+"codigo": "A7190",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en los sectores: Alto Capelo, La Cruz, San Carlos, María Pía, Abanico y Potoque, distrito de Chanchamayo, provincia Chanchamayo y departamento de Junín",
+"paginas": 56,
+"sin_texto": 0,
+"ocr": 19,
+"anio": 2021
+},
+{
+"archivo": "A7192-evaluacion_de_peligros_geologicos_en_las_asociaciones_de_vivienda_las.pdf",
+"codigo": "A7192",
+"titulo": "Evaluación de peligros geológicos en las Asociaciones de Vivienda: Las Brisas de Santa Rosa, Pro Vivienda PROFAM Perú y Asentamiento Humano Nueva Estrella. Distrito de Santa Rosa, provincia de Lima, departamento de Lima",
+"paginas": 45,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2021
+},
+{
+"archivo": "A7193-evaluacion_de_peligros_geologicos_por_flujo_de_detritos_en_la_quebrada.pdf",
+"codigo": "A7193",
+"titulo": "Evaluación de peligros geológicos por flujo de detritos en la quebrada Huarequeque, sector Huayan, distrito de Huaral, provincia Huaral y departamento de Lima",
+"paginas": 49,
+"sin_texto": 0,
+"ocr": 19,
+"anio": 2021
+},
+{
+"archivo": "A7195-evaluacion_de_peligros_geologicos_y_estabilidad_de_taludes_en_el.pdf",
+"codigo": "A7195",
+"titulo": "Evaluación de peligros geológicos y estabilidad de taludes en el asentamiento humano Buenos Aires de Villa. Distrito de Chorrillos, provincia de Lima, departamento Lima",
+"paginas": 49,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2021
+},
+{
+"archivo": "A7196-evaluacion_de_peligros_geologicos_en_los_sectores_de_nogalpampa.pdf",
+"codigo": "A7196",
+"titulo": "Evaluación de peligros geológicos en los sectores de Nogalpampa, Shankirwato y Otari Nativos. Distrito Pichari, provincia La Convención, departamento Cusco",
+"paginas": 46,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2021
+},
+{
+"archivo": "A7197-evaluacion_de_peligros_geologicos_en_los_terrenos_de_acogida.pdf",
+"codigo": "A7197",
+"titulo": "Evaluación de peligros geológicos en los terrenos de acogida propuestos para el reasentamiento de las comunidades de Ubiato y Camonachari. Distrito de Kimbiri, provincia La Convención y departamento Cusco",
+"paginas": 30,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2021
+},
+{
+"archivo": "A7201-evaluacion_de_peligros_geologicos_en_los_sectores_de_tupac_amaru_ii.pdf",
+"codigo": "A7201",
+"titulo": "Evaluación de peligros geológicos en los sectores de Túpac Amaru II, Santa Fe y Otari San Martin. Distrito Pichari, provincia La Convención, departamento Cusco",
+"paginas": 49,
+"sin_texto": 0,
+"ocr": 19,
+"anio": 2021
+},
+{
+"archivo": "A7207-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el.pdf",
+"codigo": "A7207",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el caserío de Vista Alegre. Distrito de Santo Domingo de Capillas, provincia Huaytará, departamento de Huancavelica",
+"paginas": 54,
+"sin_texto": 0,
+"ocr": 20,
+"anio": 2021
+},
+{
+"archivo": "A7210-evaluacion_de_peligros_geologicos_en_el_anexo_de_astobamba_y_zonas.pdf",
+"codigo": "A7210",
+"titulo": "Evaluación de peligros geológicos en el Anexo de Astobamba y zonas propuestas para reubicación. Distrito Cajatambo, provincia Cajatambo, departamento de Lima",
+"paginas": 62,
+"sin_texto": 0,
+"ocr": 28,
+"anio": null
+},
+{
+"archivo": "A7215-evaluacion_de_peligros_geologicos_a_ambos_flancos_de_los_rios_ccolpani.pdf",
+"codigo": "A7215",
+"titulo": "Evaluación de peligros geológicos a ambos flancos de los ríos Ccolpani y Abra Málaga, desde el sector de Ccolpani a Tanccac, comunidad de Phiry. Departamento Cusco, provincia Urubamba, distrito de Ollantaytambo",
+"paginas": 38,
+"sin_texto": 0,
+"ocr": 19,
+"anio": 2021
+},
+{
+"archivo": "A7228-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el.pdf",
+"codigo": "A7228",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el asentamiento humano La Milla. Distrito San Martín de Porres, provincia Lima, departamento Lima",
+"paginas": 43,
+"sin_texto": 0,
+"ocr": 13,
+"anio": 2022
+},
+{
+"archivo": "A7229-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_c_p.pdf",
+"codigo": "A7229",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el C.P. Ricrán y el Barrio San Martín. Distrito Ricrán, provincia Jauja, departamento de Junín",
+"paginas": 48,
+"sin_texto": 0,
+"ocr": 21,
+"anio": 2022
+},
+{
+"archivo": "A7236-evaluacion_de_peligros_geologicos_en_el_centro_poblado_huaylacucho.pdf",
+"codigo": "A7236",
+"titulo": "Evaluación de peligros geológicos en el centro poblado Huaylacucho. Distrito, provincia y departamento de Huancavelica",
+"paginas": 50,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2021
+},
+{
+"archivo": "A7237-evaluacion_de_peligros_geologicos_en_los_sectores_chaca_chaca_comun.pdf",
+"codigo": "A7237",
+"titulo": "Evaluación de peligros geológicos en los sectores: Chaca Chaca, Común Pampa y Muyocc Pampa, zonas propuestas para la reubicación del Centro Poblado Cocas. Distrito de Vilcanchos, provincia Víctor Fajardo y departamento de Ayacucho",
+"paginas": 54,
+"sin_texto": 0,
+"ocr": 24,
+"anio": 2022
+},
+{
+"archivo": "A7240-evaluacion_de_peligros_geologicos_por_flujos_de_detritos_en_el_terreno.pdf",
+"codigo": "A7240",
+"titulo": "Evaluación de peligros geológicos por flujos de detritos en el terreno propuesto para la construcción del hospital de Ñaña. Distrito Lurigancho, provincia Lima, departamento Lima",
+"paginas": 34,
+"sin_texto": 0,
+"ocr": 13,
+"anio": 2022
+},
+{
+"archivo": "A7247-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_sector.pdf",
+"codigo": "A7247",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el sector Huaylla - Quilla. Distrito Colca, provincia Victor Fajardo, departamento Ayacucho",
+"paginas": 41,
+"sin_texto": 0,
+"ocr": 18,
+"anio": 2022
+},
+{
+"archivo": "A7249-evaluacion_de_peligros_geologicos_en_el_sector_retamayoc_comunidad.pdf",
+"codigo": "A7249",
+"titulo": "Evaluación de peligros geológicos en el sector Retamayoc, Comunidad Campesina San Francisco de Huacho. Distrito Pachangara, provincia Oyón, departamento Lima",
+"paginas": 44,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2022
+},
+{
+"archivo": "A7260-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_centro.pdf",
+"codigo": "A7260",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el centro poblado Carmen Pampa. Distrito Llochegua, provincia Huanta, departamento Ayacucho",
+"paginas": 40,
+"sin_texto": 0,
+"ocr": 17,
+"anio": 2022
+},
+{
+"archivo": "A7263-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_centro.pdf",
+"codigo": "A7263",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el Centro Poblado Junín Libertad. Distrito Llochegua, provincia Huanta, departamento Ayacucho",
+"paginas": 42,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2022
+},
+{
+"archivo": "A7265-evaluacion_de_peligros_geologicos_en_el_acantilado_palmeritas_lindero.pdf",
+"codigo": "A7265",
+"titulo": "Evaluación de peligros geológicos en el acantilado Palmeritas, Lindero y Casa Vieja. Distrito y provincia Huaral, departamento Lima",
+"paginas": 46,
+"sin_texto": 0,
+"ocr": 15,
+"anio": 2022
+},
+{
+"archivo": "A7266-evaluacion_de_peligros_geologicos_por_flujo_de_detritos_en_la_quebrada.pdf",
+"codigo": "A7266",
+"titulo": "Evaluación de peligros geológicos por flujo de detritos en la quebrada Lumbra, centro poblado San Francisco de Lumbra. Distrito y provincia Huaral, departamento Lima",
+"paginas": 51,
+"sin_texto": 0,
+"ocr": 18,
+"anio": 2022
+},
+{
+"archivo": "A7267-evaluacion_de_peligros_geologicos_en_el_centro_poblado_de_sapsi.pdf",
+"codigo": "A7267",
+"titulo": "Evaluación de peligros geológicos en el centro poblado de Sapsi, distrito Socos, provincia Huamanga, departamento Ayacucho",
+"paginas": 50,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2022
+},
+{
+"archivo": "A7269-evaluacion_de_peligros_geologicos_en_el_centro_poblado_villa_mejorada.pdf",
+"codigo": "A7269",
+"titulo": "Evaluación de peligros geológicos en el centro poblado Villa Mejorada. Distrito Llochegua, provincia Huanta, departamento Ayacucho",
+"paginas": 45,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2022
+},
+{
+"archivo": "A7296-evaluacion_de_peligros_por_deslizamiento_flujo_en_el_sector.pdf",
+"codigo": "A7296",
+"titulo": "Evaluación de peligros por deslizamiento-flujo en el sector Mamancipajatun. Distrito y provincia Cajatambo, departamento Lima",
+"paginas": 43,
+"sin_texto": 0,
+"ocr": 14,
+"anio": 2022
+},
+{
+"archivo": "A7469-evaluacion_de_peligros_geologicos_sector_millpo_huancavelica.pdf",
+"codigo": "A7469",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el sector Millpo y alrededores. Distrito Cochabamba, provincia Tayacaja, departamento Huancavelica",
+"paginas": 41,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2023
 }
 ]
 }

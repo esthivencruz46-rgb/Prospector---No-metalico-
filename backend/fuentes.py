@@ -603,3 +603,62 @@ def documentos() -> dict:
             "nota": ("El repositorio de INGEMMET tiene protección anti-bots: los documentos los descargas tú desde tu "
                      "navegador. En la laptop, guarda el PDF en la carpeta «boletines» con su código al inicio del nombre "
                      "(p. ej. «C-085-…», «B-039-…», «A7173.pdf» para un informe técnico) y la app lo lee sola.")}
+
+
+# ---------------------------------------------------------------- zonas estudiadas (capa del mapa)
+LECTURA = DATOS / "lectura_documentos.json"
+LOCAL_KM2 = 13000          # más que ~4 hojas 1:100 000 = estudio regional: no se pinta como «zona estudiada»
+
+
+def lectura() -> dict:
+    """Resumen de interés por documento de la búsqueda por palabras clave (scripts/lectura_palabras.py)."""
+    return _leer_cache("lectura", LECTURA, lambda p: json.loads(p.read_text(encoding="utf-8"))) or {}
+
+
+def _km_borde(d: dict) -> float | None:
+    """km en línea recta de la planta al punto o al borde más cercano del área (0 si la planta está dentro)."""
+    import ranking
+    lat0, lon0 = ranking.FABRICA
+    if d.get("punto"):
+        return round(ranking._km(*d["punto"]), 1)
+    if not d.get("geom"):
+        return None
+    try:
+        g = shape(d["geom"])
+    except (ValueError, TypeError, AttributeError):
+        return None
+    p0 = Point(lon0, lat0)
+    if g.contains(p0):
+        return 0.0
+    from shapely.ops import nearest_points
+    q = nearest_points(g, p0)[0]
+    return round(ranking._km(q.y, q.x), 1)
+
+
+def zonas() -> dict:
+    """ZONAS ESTUDIADAS (31/12/2026, pedido del usuario: «pintar la zona del boletín que se ha estudiado o donde se
+    hizo un análisis de riesgo; le das clic y aparece»): los documentos LOCALES del índice (informes técnicos = punto;
+    cartas, Serie L, peligros, estudios locales… con área ≤ LOCAL_KM2), con lo que dicen de las materias primas
+    (búsqueda por palabras clave, solo los leídos a <= 300 km) y lo que alimentan en la app. Los regionales y
+    nacionales no se pintan (cubrirían todo el mapa)."""
+    lec = lectura()
+    por_doc = lec.get("documentos") or {}
+    out = []
+    todo = documentos()
+    for d in todo["documentos"]:
+        if d.get("nacional") or not (d.get("punto") or d.get("geom")):
+            continue
+        if not d.get("punto") and (d.get("km2") or 0) > LOCAL_KM2:
+            continue
+        cod = d.get("codigo") or ""
+        out.append({
+            "codigo": d.get("codigo"), "serie": d.get("serie"), "tipo": d.get("tipo"), "titulo": d.get("titulo"),
+            "anio": d.get("anio"), "tema": d.get("tema"), "lugar": d.get("lugar"), "autor": d.get("autor"),
+            "link": d.get("link"), "punto": d.get("punto"), "geom": None if d.get("punto") else d.get("geom"),
+            "km2": d.get("km2"), "km": _km_borde(d), "descargado": d.get("descargado"), "archivo": d.get("archivo"),
+            "paginas": d.get("paginas"), "uso": d.get("uso"), "interes": por_doc.get(cod),
+        })
+    out.sort(key=lambda z: -(z.get("km2") or 0))     # las áreas grandes debajo, las chicas y los puntos encima
+    return {"total": len(out), "biblioteca_en_vivo": todo.get("biblioteca_en_vivo"), "series": {s: {"nombre": n, "color": c} for s, (n, c) in SERIES.items()},
+            "lectura": {"generado": lec.get("generado"), "radio_km": lec.get("radio_km"), "documentos": len(por_doc)},
+            "zonas": out}

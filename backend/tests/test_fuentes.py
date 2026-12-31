@@ -152,3 +152,50 @@ def test_capa_que_no_responde_conserva_sus_documentos(datos, monkeypatch):
     monkeypatch.setattr(fuentes, "_todas", lambda lid: (_ for _ in ()).throw(RuntimeError("sin respuesta")))
     out = fuentes.bajar_catalogo(log=lambda s: None)
     assert out["documentos"] == [] and fuentes.CATALOGO.read_bytes() == antes
+
+
+def test_zonas_estudiadas_solo_locales_con_su_interes(datos, monkeypatch):
+    """ZONAS ESTUDIADAS (31/12/2026): se pintan los documentos LOCALES (informe técnico = punto); los regionales no.
+    Cada uno lleva lo que dice de las materias primas (búsqueda por palabras clave) y lo que alimenta."""
+    import fuentes
+    lec = {"generado": "2026-12-31 03:00", "radio_km": 300, "documentos": {"A7173": {
+        "archivo": "A7173.pdf", "paginas": 30, "km": 1, "alcance": "local (punto)", "menciones": 2, "fuera": 0,
+        "materias": {"silice": {"n": 2, "alta": 0, "media": 1, "baja": 1, "mineralizacion": 0, "mejor": "media",
+                                "unidades": [{"unidad": "Monzogranito Huachocolpa", "tipo": "ígnea intrusiva", "nivel": "media", "pagina": 15, "n": 2}],
+                                "citas": []}}}}}
+    (datos / "lectura_documentos.json").write_text(json.dumps(lec), encoding="utf-8")
+    monkeypatch.setattr(fuentes, "LECTURA", datos / "lectura_documentos.json")
+    z = fuentes.zonas()
+    cods = [x["codigo"] for x in z["zonas"]]
+    assert "A7173" in cods and "33-B" not in cods and "85-C" not in cods     # 33-B y 85-C pasan de 13 000 km²
+    it = next(x for x in z["zonas"] if x["codigo"] == "A7173")
+    assert it["punto"] == [-13.08, -76.39] and it["geom"] is None and it["km"] is not None and it["km"] < 2
+    assert it["interes"]["materias"]["silice"]["mejor"] == "media"
+    assert z["lectura"]["documentos"] == 1 and "IT" in z["series"]
+
+    from fastapi.testclient import TestClient
+    import main
+    r = TestClient(main.app).get("/fuentes/zonas")
+    assert r.status_code == 200 and r.json()["total"] == z["total"]
+
+
+def test_lectura_por_palabras_ubica_la_roca_y_su_unidad():
+    """BÚSQUEDA POR PALABRAS (29/12/2026): la palabra manda (no la geología); hospedante = unidad de la oración."""
+    import importlib.util
+    from pathlib import Path
+    ruta = Path(__file__).resolve().parents[1] / "scripts" / "lectura_palabras.py"
+    spec = importlib.util.spec_from_file_location("lectura_palabras", ruta)
+    lp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lp)
+    texto = ("El Monzogranito Huachocolpa aflora en la quebrada. Contiene gran cantidad de cuarzo blanco lechoso y masivo.\n\n"
+             "La Formación Casapalca es un conglomerado con clastos de cuarcita y rodados de caliza.")
+    inv = {"alcance": "local (punto)", "km": 50}
+    hall, fuera = lp.analizar("A9999", "A9999.pdf", [(15, texto, "texto")], inv)
+    hall = [lp.depurar(h) for h in hall]
+    sil = [h for h in hall if h["materia"] == "silice"]
+    assert any(h["host"] == "Monzogranito Huachocolpa" and h["nivel"] in ("alta", "media") for h in sil)
+    clastos = [h for h in hall if "clastos/rodados" in h["baja"]]
+    assert clastos and all(h["nivel"] not in ("alta", "media") for h in clastos)
+    r = lp.resumen([{"doc": "A9999", "archivo": "A9999.pdf", "paginas": 1, "km": 50, "alcance": "local (punto)",
+                     "descartados_fuera_300km": fuera}], hall)
+    assert r["A9999"]["materias"]["silice"]["mejor"] in ("alta", "media") and r["A9999"]["menciones"] == len(hall)

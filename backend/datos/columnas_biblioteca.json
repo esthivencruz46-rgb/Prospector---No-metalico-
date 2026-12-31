@@ -1,5 +1,5 @@
 {
-"actualizado": "2026-11-29 15:10",
+"actualizado": "2026-12-31 02:41",
 "columnas": [
 {
 "codigo": "31-A",
@@ -791,6 +791,502 @@
 "imagen": "B014-Boletin-Estudio_recursos_minerales__p45.jpg",
 "ancho": 1273,
 "alto": 1800
+},
+{
+"codigo": "77-A",
+"archivo": "A077-Boletin_Ambo-21k_Cerro_de_Pasco-22k_Ondores-23k-1.pdf",
+"pagina": 33,
+"titulo": "Columna estratigrafica generalizada de los",
+"unidades": [
+"ambo",
+"aramachay",
+"carhuaz",
+"casapalca",
+"celendin",
+"chambara",
+"chimu",
+"chulec",
+"condorsinga",
+"contaya",
+"farrat",
+"huayllay",
+"jumasha",
+"litoestra",
+"litoestratigrafica",
+"mitu",
+"pariatambo",
+"santa",
+"tarma",
+"yantac"
+],
+"imagen": "A077-Boletin_Ambo-21k_Cerro_de_Pasco-22k_p33.jpg",
+"ancho": 1281,
+"alto": 1800
+},
+{
+"codigo": "38-B",
+"archivo": "B038-Boletin-Prospeccion_recursos_rocas_minerales_industriales_Huanuco.pdf",
+"pagina": 21,
+"titulo": "Figura 3 Columna estratigráfica generalizada de la región Huánuco con sus principales RMI.",
+"unidades": [
+"aramachay",
+"cachiyacu",
+"calipuy",
+"carhuaz",
+"casa",
+"casapalca",
+"celendin",
+"chambara",
+"chambira",
+"chilca",
+"chimu",
+"chonta",
+"chota",
+"chulec",
+"chunqu",
+"contaya",
+"copacabana",
+"cordilleras",
+"cretaceo",
+"cushabatay",
+"excelsior",
+"gollgay",
+"huayabamba",
+"huayllay",
+"ipururo",
+"jumasha",
+"lantorache",
+"mitu",
+"oriente",
+"oyon",
+"pariahuanca",
+"pozo",
+"santa",
+"sarayaquillo",
+"tarma",
+"tulumayo",
+"ucayali",
+"uchiza",
+"vivian",
+"yahuarango"
+],
+"imagen": "B038-Boletin-Prospeccion_recursos_rocas__p21.jpg",
+"ancho": 1491,
+"alto": 1801
+},
+{
+"codigo": "1-L",
+"archivo": "L-01-Columna_estratigrafica_Grupo_Pucara_Chinchao_Huanuco_Reyes_2010.pdf",
+"pagina": 4,
+"titulo": "FIGMMG Columna estratigráfica del Grupo Pucará en la sección Chinchao, Huánuco",
+"unidades": [
+"chambara",
+"mitu",
+"pucara",
+"sarayaquillo"
+],
+"imagen": "L-01-Columna_estratigrafica_Grupo_Pucara_p4.jpg",
+"ancho": 1153,
+"alto": 1708
+},
+{
+"codigo": "1-L",
+"archivo": "L-01-Columna_estratigrafica_Grupo_Pucara_Chinchao_Huanuco_Reyes_2010.pdf",
+"pagina": 6,
+"titulo": "FIGMMG Columna estratigráfica del Grupo Pucará en la sección Chinchao, Huánuco",
+"unidades": [
+"aramachay",
+"chambara",
+"condorsinga",
+"esta",
+"pucara",
+"sara"
+],
+"imagen": "L-01-Columna_estratigrafica_Grupo_Pucara_p6.jpg",
+"ancho": 1273,
+"alto": 1800
+},
+{
+"codigo": "2-L",
+"archivo": "L-02-Tesis_Estratigrafia_Meseta_de_Bombon_Cerro_de_Pasco.pdf",
+"pagina": 33,
+"titulo": "Fig. 3.2. Columna estratigráfica general de la zona de estudio.",
+"unidades": [
+"dominio",
+"grupo"
+],
+"imagen": "L-02-Tesis_Estratigrafia_Meseta_de_Bombo_p33.jpg",
+"ancho": 1359,
+"alto": 1281
+},
+{
+"codigo": "2-L",
+"archivo": "L-02-Tesis_Estratigrafia_Meseta_de_Bombon_Cerro_de_Pasco.pdf",
+"pagina": 37,
+"titulo": "Fig. 3.4. Columna estratigráfica de la Formación Mitu levantada en el poblado de",
+"unidades": [
+"mitu"
+],
+"imagen": "L-02-Tesis_Estratigrafia_Meseta_de_Bombo_p37.jpg",
+"ancho": 1056,
+"alto": 1801
+},
+{
+"codigo": "2-L",
+"archivo": "L-02-Tesis_Estratigrafia_Meseta_de_Bombon_Cerro_de_Pasco.pdf",
+"pagina": 39,
+"titulo": "Fig. 3.6. Columna estratigráfica del Grupo Pucará (Tomado de Carlotto et al., 2005, Modificado)",
+"unidades": [
+"aramachay",
+"chambara",
+"condorsinga",
+"pucara"
+],
+"imagen": "L-02-Tesis_Estratigrafia_Meseta_de_Bombo_p39.jpg",
+"ancho": 1293,
+"alto": 1801
+},
+{
+"codigo": "2-L",
+"archivo": "L-02-Tesis_Estratigrafia_Meseta_de_Bombon_Cerro_de_Pasco.pdf",
+"pagina": 46,
+"titulo": "Fig. 3.7. Columna estratigrafica de la Formación Chayllacatana",
+"unidades": [
+"chayllacatana"
+],
+"imagen": "L-02-Tesis_Estratigrafia_Meseta_de_Bombo_p46.jpg",
+"ancho": 999,
+"alto": 1801
+},
+{
+"codigo": "2-L",
+"archivo": "L-02-Tesis_Estratigrafia_Meseta_de_Bombon_Cerro_de_Pasco.pdf",
+"pagina": 48,
+"titulo": "Fig. 3.8 Columna estratigrafica de la Formación Chayllacatana según el",
+"unidades": [
+"chayllacatana",
+"formacion"
+],
+"imagen": "L-02-Tesis_Estratigrafia_Meseta_de_Bombo_p48.jpg",
+"ancho": 1057,
+"alto": 1801
+},
+{
+"codigo": "2-L",
+"archivo": "L-02-Tesis_Estratigrafia_Meseta_de_Bombon_Cerro_de_Pasco.pdf",
+"pagina": 50,
+"titulo": "Fig. 3.9. Columna estratigráfica de la Formación Chayllacatana",
+"unidades": [
+"chayllacatana",
+"expesor"
+],
+"imagen": "L-02-Tesis_Estratigrafia_Meseta_de_Bombo_p50.jpg",
+"ancho": 984,
+"alto": 1801
+},
+{
+"codigo": "2-L",
+"archivo": "L-02-Tesis_Estratigrafia_Meseta_de_Bombon_Cerro_de_Pasco.pdf",
+"pagina": 53,
+"titulo": "Fig. 3.10. Columna estratigráfica de la Formación Chayllacatana levantada",
+"unidades": [
+"chayllacatana"
+],
+"imagen": "L-02-Tesis_Estratigrafia_Meseta_de_Bombo_p53.jpg",
+"ancho": 1272,
+"alto": 1800
+},
+{
+"codigo": "2-L",
+"archivo": "L-02-Tesis_Estratigrafia_Meseta_de_Bombon_Cerro_de_Pasco.pdf",
+"pagina": 58,
+"titulo": "Fig. 3.12. Columna Estratigráfica general de la de la Formación Pocobamba",
+"unidades": [
+"pocobamba"
+],
+"imagen": "L-02-Tesis_Estratigrafia_Meseta_de_Bombo_p58.jpg",
+"ancho": 1082,
+"alto": 1801
+},
+{
+"codigo": "2-L",
+"archivo": "L-02-Tesis_Estratigrafia_Meseta_de_Bombon_Cerro_de_Pasco.pdf",
+"pagina": 60,
+"titulo": "Fig. 3.13 Columna estratigráfica del Miembro A, de la Formación",
+"unidades": [
+"pocobamba"
+],
+"imagen": "L-02-Tesis_Estratigrafia_Meseta_de_Bombo_p60.jpg",
+"ancho": 1055,
+"alto": 1801
+},
+{
+"codigo": "2-L",
+"archivo": "L-02-Tesis_Estratigrafia_Meseta_de_Bombon_Cerro_de_Pasco.pdf",
+"pagina": 62,
+"titulo": "Fig. 3.14. Columna estratigráfica del Miembro B de la Formación",
+"unidades": [
+"pocobamba"
+],
+"imagen": "L-02-Tesis_Estratigrafia_Meseta_de_Bombo_p62.jpg",
+"ancho": 1062,
+"alto": 1801
+},
+{
+"codigo": "2-L",
+"archivo": "L-02-Tesis_Estratigrafia_Meseta_de_Bombon_Cerro_de_Pasco.pdf",
+"pagina": 67,
+"titulo": "Fig. 3.16. Columna estratigráfica del Mlembro D, de la Formación Pocobamba levantada en Pomacancha.",
+"unidades": [
+"pocobamba"
+],
+"imagen": "L-02-Tesis_Estratigrafia_Meseta_de_Bombo_p67.jpg",
+"ancho": 995,
+"alto": 1653
+},
+{
+"codigo": "136-A",
+"archivo": "A-136-Boletin-Memoria_explicativa_Mapa_Geologico_Peru_1M.pdf",
+"pagina": 5,
+"titulo": "Columnas estratigráficas de las princip a-",
+"unidades": [],
+"imagen": "A-136-Boletin-Memoria_explicativa_Mapa_G_p5.jpg",
+"ancho": 1281,
+"alto": 1800
+},
+{
+"codigo": "136-A",
+"archivo": "A-136-Boletin-Memoria_explicativa_Mapa_Geologico_Peru_1M.pdf",
+"pagina": 29,
+"titulo": "Columnas estratigráficas de las principales",
+"unidades": [],
+"imagen": "A-136-Boletin-Memoria_explicativa_Mapa_G_p29.jpg",
+"ancho": 1281,
+"alto": 1800
+},
+{
+"codigo": "136-A",
+"archivo": "A-136-Boletin-Memoria_explicativa_Mapa_Geologico_Peru_1M.pdf",
+"pagina": 44,
+"titulo": "Fig. Nº 11 Columna Estratigráfica de la Región Camaná-Mollendo-Moquegua (6)",
+"unidades": [
+"camana",
+"chocolate",
+"guaneros",
+"litoestratigrafica",
+"millo",
+"mitu",
+"sencca",
+"socosani",
+"sotillo",
+"tarma",
+"yura"
+],
+"imagen": "A-136-Boletin-Memoria_explicativa_Mapa_G_p44.jpg",
+"ancho": 1272,
+"alto": 1800
+},
+{
+"codigo": "136-A",
+"archivo": "A-136-Boletin-Memoria_explicativa_Mapa_Geologico_Peru_1M.pdf",
+"pagina": 61,
+"titulo": "Fig. N° 17 Columna Estratigráfica de la Región Alto Ucayali-Rios Tambo y Ene (12)",
+"unidades": [
+"agua",
+"ambo",
+"cabanilas",
+"chambira",
+"chonta",
+"copacabana",
+"ipururo",
+"litoestratigrafica",
+"metamorfico",
+"tarma",
+"ucayali",
+"vivan",
+"yahuarango"
+],
+"imagen": "A-136-Boletin-Memoria_explicativa_Mapa_G_p61.jpg",
+"ancho": 1272,
+"alto": 1800
+},
+{
+"codigo": "11-L",
+"archivo": "L-11-Tesis_cantera_areniscas_Chamisa_Llacanora.pdf",
+"pagina": 61,
+"titulo": "Figura 7: Columna estratigráfica de la Región de Cajamarca.",
+"unidades": [
+"bambamarca",
+"cajbamba",
+"carhuaz",
+"celendin",
+"chimu",
+"chulec",
+"condebamba",
+"consta",
+"farrat",
+"formacion",
+"panatambo",
+"porcula",
+"pulluicana",
+"quilquinan",
+"santa"
+],
+"imagen": "L-11-Tesis_cantera_areniscas_Chamisa_Lla_p61.jpg",
+"ancho": 1326,
+"alto": 1020
+},
+{
+"codigo": "14-L",
+"archivo": "L-14-Tesis_Santa_Rosa_94-I_microscopia_2021.pdf",
+"pagina": 30,
+"titulo": "Figura 3. Columna estratigráfica local",
+"unidades": [
+"chulec",
+"consta",
+"goyllarisquizga",
+"litologicas",
+"rocas"
+],
+"imagen": "L-14-Tesis_Santa_Rosa_94-I_microscopia_2_p30.jpg",
+"ancho": 1274,
+"alto": 1800
+},
+{
+"codigo": "17-L",
+"archivo": "L-17-Tesis_Jumasha_Uchucchacua_Yumpag_PUCP.pdf",
+"pagina": 36,
+"titulo": "Figura 3.3: Columna estratigráfica del área de estudio. Modificado de Jaillard (1986).",
+"unidades": [
+"oyon",
+"sirvio"
+],
+"imagen": "L-17-Tesis_Jumasha_Uchucchacua_Yumpag_PU_p36.jpg",
+"ancho": 1273,
+"alto": 1801
+},
+{
+"codigo": "17-L",
+"archivo": "L-17-Tesis_Jumasha_Uchucchacua_Yumpag_PUCP.pdf",
+"pagina": 70,
+"titulo": "Figura 9.1: Columna estratigráfica y de facies del Miembro Jumasha Inferior en la zona de Chinche.",
+"unidades": [
+"jumasha"
+],
+"imagen": "L-17-Tesis_Jumasha_Uchucchacua_Yumpag_PU_p70.jpg",
+"ancho": 1273,
+"alto": 1801
+},
+{
+"codigo": "17-L",
+"archivo": "L-17-Tesis_Jumasha_Uchucchacua_Yumpag_PUCP.pdf",
+"pagina": 85,
+"titulo": "Figura 9.36: Columna estratigráfica y de facies del Miembro Jumasha Superior en la zona de Chinche.",
+"unidades": [
+"jumasha"
+],
+"imagen": "L-17-Tesis_Jumasha_Uchucchacua_Yumpag_PU_p85.jpg",
+"ancho": 1273,
+"alto": 1801
+},
+{
+"codigo": "17-L",
+"archivo": "L-17-Tesis_Jumasha_Uchucchacua_Yumpag_PUCP.pdf",
+"pagina": 101,
+"titulo": "Figura 9.75: Columna estratigráfica y de facies de la Formación Jumasha en la zona de Chinche.",
+"unidades": [
+"jumasha"
+],
+"imagen": "L-17-Tesis_Jumasha_Uchucchacua_Yumpag_PU_p101.jpg",
+"ancho": 1273,
+"alto": 1801
+},
+{
+"codigo": "17-L",
+"archivo": "L-17-Tesis_Jumasha_Uchucchacua_Yumpag_PUCP.pdf",
+"pagina": 103,
+"titulo": "Figura 9.76: Columna estratigráfica y de facies del Miembro Jumasha Medio a partir del taladro YUM-10-11.",
+"unidades": [
+"jumasha"
+],
+"imagen": "L-17-Tesis_Jumasha_Uchucchacua_Yumpag_PU_p103.jpg",
+"ancho": 1273,
+"alto": 1801
+},
+{
+"codigo": "17-L",
+"archivo": "L-17-Tesis_Jumasha_Uchucchacua_Yumpag_PUCP.pdf",
+"pagina": 107,
+"titulo": "Figura 9.84: Columna estratigráfica y de facies del Miembro Jumasha Superior a partir del taladro YUM-10-11.",
+"unidades": [
+"jumasha"
+],
+"imagen": "L-17-Tesis_Jumasha_Uchucchacua_Yumpag_PU_p107.jpg",
+"ancho": 1273,
+"alto": 1801
+},
+{
+"codigo": "17-L",
+"archivo": "L-17-Tesis_Jumasha_Uchucchacua_Yumpag_PUCP.pdf",
+"pagina": 121,
+"titulo": "Figura 9.116: Columna estratigráfica y de facies del Jumasha obtenida a partir del taladro.",
+"unidades": [],
+"imagen": "L-17-Tesis_Jumasha_Uchucchacua_Yumpag_PU_p121.jpg",
+"ancho": 1273,
+"alto": 1801
+},
+{
+"codigo": "33-L",
+"archivo": "L-33-Memoria_geologia_economica_Huancavelica.pdf",
+"pagina": 20,
+"titulo": "Figura 2.2.- Columna estratigráfica de la Región Huancavelica.",
+"unidades": [
+"ambo",
+"aramachay",
+"chambara",
+"condorsinga",
+"copacabana",
+"excelsior",
+"mitu",
+"pucara"
+],
+"imagen": "L-33-Memoria_geologia_economica_Huancave_p20.jpg",
+"ancho": 1391,
+"alto": 1800
+},
+{
+"codigo": "A7043",
+"archivo": "A7043-evaluacion_de_peligros_geologicos_en_el_cerro_tartayoc_del_centro.pdf",
+"pagina": 9,
+"titulo": "Figura 3. Columna estratigráfica del cuadrángulo de Pampas (Cerrón Z., Ticona, P. 2003)",
+"unidades": [
+"ambo",
+"cabanillas",
+"copacabana",
+"excelsior",
+"geologicas"
+],
+"imagen": "A7043-evaluacion_de_peligros_geologicos__p9.jpg",
+"ancho": 1391,
+"alto": 1800
+},
+{
+"codigo": "A6710",
+"archivo": "A6710-evaluacion_de_peligros_geologicos_en_el_c_p_la_libertad_region.pdf",
+"pagina": 6,
+"titulo": "Figura 2: Columna Estratigráfica Regional para el sector de la Cordillera Oriental y Zona",
+"unidades": [
+"ambo",
+"caranillas",
+"chonta",
+"copacabana",
+"geologicas",
+"mitu",
+"permico"
+],
+"imagen": "A6710-evaluacion_de_peligros_geologicos__p6.jpg",
+"ancho": 1148,
+"alto": 1666
 }
 ]
 }

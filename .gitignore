@@ -48,3 +48,11 @@ backend/datos/estado_catastro.json
 backend/datos/estado_reservadas.json
 backend/datos/actualizacion_ranking.lock
 backend/datos/actualizacion_ranking_filas.json
+
+# descargas de GEODOC e importación desde Descargas (29/12/2026), solo en la laptop
+backend/datos/geodoc_cache.json
+backend/datos/importados.json
+backend/datos/procesar_biblioteca.lock
+backend/datos/procesar_biblioteca.pendiente
+backend/datos/biblioteca.indexando
+backend/datos/lectura_palabras.json

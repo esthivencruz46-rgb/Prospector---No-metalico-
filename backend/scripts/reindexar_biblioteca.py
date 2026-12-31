@@ -20,12 +20,19 @@ def log(txt: str) -> None:
 
 t0 = time.time()
 log(f"inicio · motor {b.motor_ocr()}")
-hilo = threading.Thread(target=lambda: b.revisar(forzar=True, esperar=True))
-hilo.start()
-while hilo.is_alive():
-    hilo.join(60)
-    e = b._estado
-    log(f"{e['hechos']}/{e['total']} · leyendo {e['actual']} · último reparto {b._ultimo_reparto}")
+while True:
+    hilo = threading.Thread(target=lambda: b.revisar(forzar=True, esperar=True))
+    hilo.start()
+    while hilo.is_alive():
+        hilo.join(60)
+        e = b._estado
+        log(f"{e['hechos']}/{e['total']} · leyendo {e['actual']} · último reparto {b._ultimo_reparto}")
+    # (29/12/2026) la app de la laptop está leyendo la carpeta en este momento: se espera a que termine y se revisa
+    # otra vez (así no se hace dos veces el mismo OCR); hasta 12 h
+    if not b._estado.get("otro_proceso") or time.time() - t0 > 12 * 3600:
+        break
+    log("otro proceso (la app) está leyendo la carpeta: espero 2 min")
+    time.sleep(120)
 c = sqlite3.connect(b.DB)
 n = c.execute("SELECT count(*), sum(paginas), sum(ocr), sum(sin_texto), group_concat(DISTINCT motor) FROM boletines").fetchone()
 log(f"FIN: {n[0]} documentos · {n[1]} págs · con OCR {n[2]} · sin texto legible {n[3]} · motor {n[4]} · "

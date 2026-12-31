@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import L from "leaflet";
 import { CapaEstructuras } from "./estructuras";
 import { CapaFotos } from "./fotosMapa";
+import { CapaZonas } from "./zonasEstudio";
 import "leaflet/dist/leaflet.css";
 import "./esriParche"; // evita errores al apagar capas GEOCATMIN mientras cargan
 import { CapaGeoHibrida, CapaGeoLocalHuecos } from "./geologiaLocal";
@@ -54,7 +55,7 @@ export type IdCapa =
   | "areas_libres" | "catastro_nm" | "comunidades"
   | "resultados" | "s2_arcillas"
   | "s2_prioridad_libre" | "s2_prioridad_ndvi" | "s2_natural" | "s2_swir" | "s2_ndvi" | "s2_bsi" | "s2_ferruginosas"
-  | "fabrica" | "cuadricula" | "fotos_doc";
+  | "fabrica" | "cuadricula" | "fotos_doc" | "zonas_est";
 
 /** Capas con interruptor, agrupadas por la pregunta que responden (las de Sentinel-2 se eligen
  *  aparte: ver App.tsx VISTAS_S2). */
@@ -71,6 +72,7 @@ export const CAPAS: { id: IdCapa; nombre: string; nota?: string; grupo: "geo" | 
   { id: "catastro_nm", nombre: "Solo concesiones NO metálicas", nota: "indicio de canteras de arena, sílice, caliza…", grupo: "derechos" },
   { id: "comunidades", nombre: "Comunidades y pueblos indígenas", nota: "campesinas (rojo) · nativas (ámbar) · reservas PIACI (magenta) · ámbito de pueblo indígena (borde violeta, referencial) · capa oficial incompleta", grupo: "derechos" },
   { id: "fotos_doc", nombre: "Fotos de los documentos", nota: "cámara = foto, figura o tabla de un boletín, tesis o artículo en ese lugar · color = materia prima (dividido = varias) · filtra con los botones", grupo: "ref" },
+  { id: "zonas_est", nombre: "Zonas estudiadas", nota: "área o punto que estudió cada boletín, carta, informe de peligros o estudio local · toca para ver qué estudió y qué dice de la materia prima · línea punteada = aún no descargado", grupo: "ref" },
   { id: "fabrica", nombre: "Fábrica", nota: "San Vicente de Cañete (fija)", grupo: "ref" },
   { id: "cuadricula", nombre: "Cuadrícula 1:25 000", nota: "tócala para analizarla · zoom ≥ 8", grupo: "ref" },
   { id: "s2_arcillas", nombre: "Arcillas", grupo: "s2" },
@@ -321,6 +323,9 @@ interface Props {
   sqlInteres?: { sql50?: string; sql100?: string; id?: string };
   /** «Fotos de los documentos»: solo las de estas materias primas (vacío = todas) */
   fotosMaterias?: string[];
+  /** capa «Zonas estudiadas»: radio desde la planta (0 = todo el Perú) y tipos de estudio */
+  zonasRadio?: number;
+  zonasGrupos?: string[];
   /** true = la geología se dibuja con la copia guardada en la app (sin internet o INGEMMET caído) */
   geologiaLocal?: boolean;
   /** sin internet: fondo con departamentos y provincias guardados en la app (el satélite no carga) */
@@ -537,6 +542,8 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     m.createPane("sentinel").style.zIndex = "370";
     m.createPane("catastro").style.zIndex = "380";
     m.createPane("fotosDoc").style.zIndex = "642";
+    m.createPane("zonasEst").style.zIndex = "387";
+    m.createPane("zonasEstMk").style.zIndex = "641";
 
     bases.current.satelite = L.layerGroup([
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Esri World Imagery" }),
@@ -670,6 +677,7 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
         new CapaComplemento100(p.sqlInteres?.id, op("geo50_si")), op("geo50_si")),
       estructuras: new CapaEstructuras(),
       fotos_doc: new CapaFotos(),
+      zonas_est: new CapaZonas(),
       restringidas: restringidasYForestales,
       comunidades,
       areas_libres: new CapaLibres(),
@@ -1262,12 +1270,18 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     c.geo50_si?.setFiltroLocal?.(silice ? null : p.sqlInteres?.sql50 ?? null, silice ? null : p.sqlInteres?.sql100 ?? null);
     c.geo100_si?.setFiltroLocal?.(silice ? null : p.sqlInteres?.sql100 ?? null);
     c.fotos_doc?.setActiva?.(p.sqlInteres?.id);
+    c.zonas_est?.setActiva?.(p.sqlInteres?.id);
   }, [p.sqlInteres?.sql50, p.sqlInteres?.sql100, p.sqlInteres?.id]);
 
   // ---- fotos de los documentos: botones de materia prima del panel de capas
   useEffect(() => {
     (capasRef.current as Record<string, any> | null)?.fotos_doc?.setFiltro?.(p.fotosMaterias ?? []);
   }, [(p.fotosMaterias ?? []).join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- zonas estudiadas: radio y tipos de estudio del panel de capas
+  useEffect(() => {
+    (capasRef.current as Record<string, any> | null)?.zonas_est?.setFiltro?.(p.zonasRadio ?? 300, p.zonasGrupos ?? []);
+  }, [p.zonasRadio, (p.zonasGrupos ?? []).join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- cuadrículas de 100 ha sobre lo libre + petitorios propuestos (pane «petitorio»)
   const capaC100 = useRef<L.LayerGroup | null>(null);

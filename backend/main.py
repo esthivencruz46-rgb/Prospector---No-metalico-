@@ -583,6 +583,17 @@ def fuentes_info():
         raise HTTPException(500, f"No se pudo armar la lista de fuentes ({type(e).__name__}: {e}).") from e
 
 
+@app.get("/fuentes/zonas")
+def fuentes_zonas():
+    """ZONAS ESTUDIADAS: área o punto que estudia cada documento local (cartas, Serie L, peligros geológicos, informes
+    técnicos, estudios locales), con lo que dice de las materias primas y lo que alimenta en la app (capa del mapa)."""
+    import fuentes
+    try:
+        return fuentes.zonas()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(500, f"No se pudo armar las zonas estudiadas ({type(e).__name__}: {e}).") from e
+
+
 @app.get("/biblioteca/catalogo")
 def biblioteca_catalogo(refrescar: bool = False):
     """Todos los boletines de GEOCATMIN: los descargados y los que faltan, priorizados."""
