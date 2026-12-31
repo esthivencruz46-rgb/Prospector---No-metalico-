@@ -476,7 +476,9 @@ def local(material: str) -> dict | None:
     for c in m.get("celdas") or []:
         ca = carta.get(c["codigo"])
         ruta = (ca or {}).get("ruta") or {k: x for k, x in (viales.get(c["codigo"]) or {}).items() if k != "t"} or None
-        filas.append({**c, "carta": {k: v for k, v in ca.items() if k != "ruta"} if ca else None, "ruta": ruta,
+        # «puntos» (todas las menciones con coordenadas) solo van en local_celda(): la lista entera no los necesita
+        filas.append({**{k: v for k, v in c.items() if k != "puntos"},
+                      "carta": {k: v for k, v in ca.items() if k != "ruta"} if ca else None, "ruta": ruta,
                       "libre": libres.get(c["codigo"])})
 
     def km_via(f):
@@ -497,7 +499,10 @@ def local_celda(material: str, codigo: str) -> dict | None:
     if not f:
         return None
     docs = r["documentos"]
+    crudo = next((c for c in ((_local_json().get("materias") or {}).get(material) or {}).get("celdas") or []
+                  if c.get("codigo") == codigo), {})
+    puntos = crudo.get("puntos") or []
     usados = set(f["docs"]) | {e.get("doc") for e in f.get("antecedentes", [])} \
-        | {(e.get("superada_por") or {}).get("doc") for e in f.get("antecedentes", [])}
+        | {(e.get("superada_por") or {}).get("doc") for e in f.get("antecedentes", [])} | {x.get("doc") for x in puntos}
     usados.discard(None)
-    return {**f, "total": len(r["filas"]), "documentos": {c: docs[c] for c in usados if c in docs}}
+    return {**f, "puntos": puntos, "total": len(r["filas"]), "documentos": {c: docs[c] for c in usados if c in docs}}

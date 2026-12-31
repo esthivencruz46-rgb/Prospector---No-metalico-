@@ -23,6 +23,11 @@ nombran el mismo lugar (misma localidad o puntos a <= 2 km): vale el más recien
 Orden (lo arma ranking.local() al pedirlo, con los datos de la carta y la ruta al día): nivel efectivo → química
 citada (que cumple) → certeza → documentos distintos que la describen alta o media → lectura de la carta → km por
 carretera. Lectura automática del texto: verificar cada cita en su PDF y página.
+PUNTOS (31/12/2026, pedido del usuario: «precisión: coordenadas de donde se tiene la información local, no solo un
+cuadradito, aunque no coincida con la geología 50K»): cada mención con punto guarda la unidad que muestra la carta EN
+ese punto («carta», 1:50 000 o, sin polígono 1:50 000, 1:100 000) y si coincide con la que nombra el documento
+(«coincide»: punto · cerca · no · sin_carta); la que no coincide NO se descarta. Cada cuadrícula lleva además «puntos»
+= todas sus menciones con coordenadas (sin la cita), para el informe PDF.
 """
 import collections
 import json
@@ -31,6 +36,7 @@ import re
 import sqlite3
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 from shapely import wkb
@@ -63,6 +69,7 @@ KM_MISMO_LUGAR = 2.0
 MAX_CELDAS_UNIDAD = 3
 HA_MIN_CELDA = 1.0
 MAX_EVID = 5
+MAX_PUNTOS = 30                  # menciones con coordenadas por cuadrícula (informe PDF; sin la cita)
 CITA = 320
 
 
@@ -72,6 +79,26 @@ def km(a, b, c, d):
 
 def plano(s):
     return evidencia_bib.plano(s or "")
+
+
+def _plano_igual(s: str) -> str:
+    """Minúsculas sin tildes con el MISMO largo que el texto (las posiciones sirven en el original)."""
+    return "".join(unicodedata.normalize("NFD", ch.lower())[:1] or ch for ch in s)
+
+
+def cita_centrada(cita: str, terminos, n: int = 320) -> str:
+    """Hasta `n` caracteres de la oración. Si la palabra clave queda más allá (oraciones largas, sobre todo de OCR), la
+    ventana empieza ~120 caracteres antes de ella, al inicio de una palabra y con «… »: en el informe se veían citas de
+    los primeros 320 caracteres sin la palabra buscada (31/12/2026)."""
+    t = (cita or "").strip()
+    if len(t) <= n:
+        return t
+    p = _plano_igual(t)
+    pos = [x for x in (p.find(_plano_igual(w)) for w in terminos or [] if w) if x >= 0]
+    if not pos or min(pos) + 60 <= n:
+        return t[:n]
+    i = t.find(" ", max(0, min(pos) - 120)) + 1
+    return "… " + t[i:i + n - 2]
 
 
 # ------------------------------------------------------------------ carta geológica (geologia.sqlite)
@@ -85,6 +112,7 @@ class Carta:
         self._doc: dict = {}
         self._existe: dict = {}
         self._claves: set | None = None
+        self._punto: dict = {}
 
     def filas(self, escala, o, s, e, n):
         """[(id, unidad, attrs_json, wkb)] que tocan el recuadro (sin leer la geometría)."""
@@ -147,6 +175,30 @@ class Carta:
         self._cerca[k] = res
         return res
 
+    def en_punto(self, lat, lon):
+        """Unidad que muestra la carta EN el punto: {"unidad", "escala"} de la 1:50 000 o, donde la 1:50 000 no tiene
+        polígono, de la 1:100 000. None sin copia de la carta o fuera de ella."""
+        if not self.db:
+            return None
+        k = (round(lat, 5), round(lon, 5))
+        if k in self._punto:
+            return self._punto[k]
+        p = Point(lon, lat)
+        res = None
+        for esc in ("50K", "100K"):
+            for _pid, uni, blob in self.filas(esc, lon - 1e-6, lat - 1e-6, lon + 1e-6, lat + 1e-6):
+                try:
+                    dentro = wkb.loads(blob).covers(p)
+                except Exception:  # noqa: BLE001 (geometría dañada de la copia)
+                    dentro = False
+                if dentro:
+                    res = {"unidad": uni or "sin nombre", "escala": esc}
+                    break
+            if res:
+                break
+        self._punto[k] = res
+        return res
+
     def celdas_unidad(self, cod_doc, forma, host):
         """{cuadrícula: ha} donde aflora «host» dentro del área del documento (1:50 000; la 1:100 000 si la 1:50 000
         no la tiene)."""
@@ -203,22 +255,27 @@ def por_celda(g) -> dict:
 
 
 def _deposito(nombre):
-    m = re.search(r"dep[oó]sitos?\s+([a-z]{4,})", plano(nombre))
-    return m.group(1)[:5] if m else None
+    return evidencia_bib.tipo_deposito(nombre)
 
 
 def coincide(host, unidad):
     """¿La unidad de la carta es la que nombra el documento? Mismo nombre propio, grupo ↔ formación del grupo, o el
-    mismo tipo de depósito («Depósitos eólicos» ↔ «Depósito eólico»)."""
-    if not host or not unidad:
-        return False
-    if lectura_materias.misma_unidad(host, unidad):
-        return True
-    kh = lectura_materias.clave_unidad(host)
-    if kh and " " not in kh and len(kh) >= 4 and kh in evidencia_bib._misma(unidad):
-        return True
-    dh = _deposito(host)
-    return bool(dh) and dh == _deposito(unidad)
+    mismo tipo de depósito («Depósitos eólicos» ↔ «Depósito eólico»). La regla está en evidencia_bib.coincide_unidad,
+    que usa también el informe."""
+    return evidencia_bib.coincide_unidad(host, unidad)
+
+
+def coincide_punto(carta, host, la, lo, cp, km_max):
+    """¿La carta muestra en el punto la unidad que nombra el documento? «punto» (el polígono del punto es esa unidad),
+    «cerca» (aflora a <= km_max), «no» (no aflora cerca y la carta sí la tiene en otra parte) o «sin_carta» (la carta
+    no tiene ese nombre: nombre local o mal leído). None si el documento no nombra la unidad o no hay copia de la carta."""
+    if not host or not carta.db or la is None:
+        return None
+    if cp and carta.coincide(host, cp["unidad"]):
+        return "punto"
+    if carta.cerca(host, la, lo, km_max):
+        return "cerca"
+    return "no" if carta.existe(host) else "sin_carta"
 
 
 # ------------------------------------------------------------------ química citada en la oración
@@ -372,10 +429,16 @@ def armar(hall, docs, geoms, carta):
             if km(lp.PLANTA[0], lp.PLANTA[1], ca, co) > (lp.R_KM or 300) + 10:
                 continue                         # el área de una carta que sale del círculo de 300 km
             nef = min(3, ORD[h["nivel"]] + (1 if cert == 2 else 0))
+            # la unidad que muestra la carta EN el punto y si coincide con la del documento (no se descarta si no)
+            cp = carta.en_punto(la, lo) if la is not None else None
+            kmx = KM_UNIDAD_INFORME if metodo.startswith("punto de estudio") else KM_UNIDAD_LUGAR
             por[(mat, cod)].append({
                 "doc": h["doc"], "anio": doc.get("anio"), "pagina": h["pagina"], "ocr": h["ocr"], "nivel": h["nivel"],
-                "nivel_ef": nef, "certeza": cert, "metodo": metodo, "lugar": lugar, "lat": la, "lon": lo, "ha": ha,
-                "unidad": h.get("host"), "tipo": h.get("host_tipo"), "cita": h["cita"][:CITA], "quimica": h.get("quimica") or {},
+                "nivel_ef": nef, "certeza": cert, "metodo": metodo, "lugar": lugar,
+                "lat": round(la, 5) if la is not None else None, "lon": round(lo, 5) if lo is not None else None, "ha": ha,
+                "carta": cp["unidad"] if cp else None, "carta_escala": cp["escala"] if cp else None,
+                "coincide": coincide_punto(carta, h.get("host"), la, lo, cp, kmx),
+                "unidad": h.get("host"), "tipo": h.get("host_tipo"), "cita": cita_centrada(h["cita"], h.get("terminos"), CITA), "quimica": h.get("quimica") or {},
                 "grado": grado_quimica(h["materia"], h.get("quimica")),
                 "a_favor": [etiqueta(x) for x in h.get("sube", [])[:4]], "en_contra": [etiqueta(x) for x in h.get("baja", [])[:4]], "uso": h.get("uso"), "tabla": h.get("tabla"), "terminos": h.get("terminos", [])[:4]})
     out = collections.defaultdict(list)
@@ -403,6 +466,22 @@ def armar(hall, docs, geoms, carta):
             if len(elegidas) >= MAX_EVID:
                 break
         ant = sorted((e for e in evs if e.get("superada_por")), key=lambda e: (e["nivel_ef"], e["certeza"]))[:2]
+        # todas las menciones con coordenadas (una por documento, página y punto), también las que la carta no confirma
+        pts, vistos_p = [], set()
+        for e in sorted((e for e in evs if e["lat"] is not None),
+                        key=lambda e: (bool(e.get("superada_por")), e["nivel_ef"], e["certeza"], -(e["anio"] or 0))):
+            k = (e["doc"], e["pagina"], round(e["lat"], 4), round(e["lon"], 4))
+            if k in vistos_p:
+                continue
+            vistos_p.add(k)
+            x = {c: e.get(c) for c in ("doc", "anio", "pagina", "lat", "lon", "lugar", "metodo", "unidad", "carta",
+                                       "carta_escala", "coincide")}
+            x.update(nivel_ef=NIVEL_EF[e["nivel_ef"]], certeza=CERTEZA[e["certeza"]])
+            if e.get("superada_por"):
+                x["superada_por"] = e["superada_por"]["doc"]
+            pts.append({c: v for c, v in x.items() if v not in (None, "")})
+            if len(pts) >= MAX_PUNTOS:
+                break
         q = next((e for e in orden if e["grado"] in ("buena", "regular")), None)
         unidades = collections.Counter(e["unidad"] for e in vig if e["unidad"])
         lugares = collections.Counter(e["lugar"] for e in vig if e["lugar"] and not e["lugar"].startswith("UTM"))
@@ -414,7 +493,7 @@ def armar(hall, docs, geoms, carta):
             "quimica": {"valores": q["quimica"], "doc": q["doc"], "pagina": q["pagina"]} if q else None,
             "unidades": [u for u, _ in unidades.most_common(4)], "lugares": [x for x, _ in lugares.most_common(4)],
             "k": [min(k1, NIVEL_Q.get(q["grado"], 9) if q else 9), k1, k_q, k2, -len(buenos)],
-            "evidencias": [_limpia(e) for e in elegidas], "antecedentes": [_limpia(e) for e in ant]})
+            "evidencias": [_limpia(e) for e in elegidas], "antecedentes": [_limpia(e) for e in ant], "puntos": pts})
     return out, sin_ubicar
 
 
@@ -436,7 +515,8 @@ def main():
     out, sin_ubicar = armar(d["hallazgos"], docs, lp._GEOM, carta)
     usados = sorted({c for fs in out.values() for f in fs for c in f["docs"]} |
                     {e["doc"] for fs in out.values() for f in fs for e in f["antecedentes"]} |
-                    {e["superada_por"]["doc"] for fs in out.values() for f in fs for e in f["antecedentes"] if e.get("superada_por")})
+                    {e["superada_por"]["doc"] for fs in out.values() for f in fs for e in f["antecedentes"] if e.get("superada_por")} |
+                    {x["doc"] for fs in out.values() for f in fs for x in f.get("puntos", [])})
     res = {"generado": time.strftime("%Y-%m-%d %H:%M"), "lectura": d.get("generado"), "radio_km": d.get("radio_km"),
            "planta": list(lp.PLANTA),
            "documentos": {c: {k: docs[c].get(k) for k in ("archivo", "titulo", "anio", "serie", "alcance", "km")} for c in usados if c in docs},

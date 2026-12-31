@@ -12,6 +12,7 @@ El texto es de PLANTILLA con cifras: correcto y consistente, pero no reemplaza l
 """
 from __future__ import annotations
 
+import math
 import os
 import re
 from datetime import date
@@ -266,8 +267,40 @@ def _metodo_propio(p: dict) -> str:
 
 
 def _doc(k: str) -> str:
-    """«52-B» → «Bol. 52-B»; los estudios locales («15-L»: tesis y artículos) → «Doc. 15-L»."""
-    return f"Doc. {k}" if str(k).endswith("-L") else f"Bol. {k}"
+    """«52-B» → «Bol. 52-B»; los estudios locales («15-L»: tesis y artículos) → «Doc. 15-L»; los informes técnicos
+    de INGEMMET («A6964») → «Inf. téc. A6964»."""
+    k = str(k)
+    if re.match(r"^A\d{4}$", k):
+        return f"Inf. téc. {k}"
+    return f"Doc. {k}" if k.endswith("-L") else f"Bol. {k}"
+
+
+_GRAVES = str.maketrans("àèìòùÀÈÌÒÙ", "áéíóúÁÉÍÓÚ")
+_SIGLAS = re.compile(r"\b(ingemmet|aa\.?\s?hh\.?|aa-hh|pp\.?\s?jj\.?|cc\.?\s?pp\.?|unmsm|sernanp)(?![a-z])", re.I)
+_TRAMO_MAY = re.compile(r"(?<![a-záéíóúñü])[A-ZÁÉÍÓÚÑÜ]{2,}(?![a-záéíóúñü])")
+
+
+def _titulo_doc(t: str) -> str:
+    """Título legible: los que INGEMMET registra en mayúsculas, del todo o al inicio («INSPECCIÒN DE LA SEGURIDAD FÌSICA
+    … Sector III: AA-HH Las Praderas»), pasan a minúsculas con mayúscula inicial, conservando siglas, números romanos y
+    lo que ya venía en minúsculas; lo que va entre comillas, con mayúscula en cada palabra (nombre propio). Las tildes
+    graves (errata del catálogo) pasan a agudas."""
+    t = " ".join(str(t or "").split()).rstrip(" .").translate(_GRAVES)
+
+    def romano(s: str) -> bool:
+        return bool(re.fullmatch(r"[IVXL]+", s))
+    tramos = [m.group(0) for m in _TRAMO_MAY.finditer(t) if not romano(m.group(0))]
+    letras = sum(ch.isalpha() for ch in t)
+    ws = t.split(" ")
+    al_inicio = len(ws) >= 4 and all(_TRAMO_MAY.fullmatch(w.strip(',.;:"()')) and not romano(w.strip(',.;:"()'))
+                                     for w in ws[:4])
+    if letras and (sum(map(len, tramos)) >= 0.5 * letras or al_inicio):
+        t = _TRAMO_MAY.sub(lambda m: m.group(0) if romano(m.group(0)) else m.group(0).lower(), t)
+        t = re.sub(r"(?<=[a-záéíóúñü,] )([YEOAU])(?= [a-záéíóúñü])", lambda m: m.group(1).lower(), t)
+        t = t[:1].upper() + t[1:]
+        t = re.sub(r'"([^"]+)"', lambda m: '"' + " ".join(x[:1].upper() + x[1:] for x in m.group(1).split()) + '"', t)
+        t = _SIGLAS.sub(lambda m: m.group(0).upper(), t)
+    return t
 
 
 def _recorta(t, n: int) -> str:
@@ -538,6 +571,18 @@ def resumen(p: dict) -> bytes:
         nc = len(x.get("cuadriculas") or [])
         par2.append(f"{'El petitorio del usuario' if x.get('propio') else 'El petitorio propuesto P1'} reúne {nc} cuadrícula"
                     f"{'s' if nc != 1 else ''} de 100 ha con {_ha_txt(float(x.get('libre') or 0) + float(x.get('libreR') or 0))} libres.")
+    try:
+        loc = _locales(p)
+    except Exception:  # noqa: BLE001 (sin el ranking local el resumen sale igual)
+        loc = None
+    f0, n_pt = None, 0
+    if loc and loc["filas"]:
+        f0 = min(loc["filas"], key=lambda f: f.get("puesto") or 10 ** 9)
+        n_pt = len(loc["puntos"]) + loc["resto"]
+        par2.append(f"En el ranking por estudios locales (documentos a ≤ {_num(loc['radio'], 0)} km de la planta), la cuadrícula "
+                    f"{f0['codigo']} ocupa el puesto {f0.get('puesto', '—')} de {f0.get('total', '—')} (nivel "
+                    f"«{f0.get('nivel', '—')}»)" + (f", con {n_pt} punto{'s' if n_pt != 1 else ''} con coordenadas "
+                                                   "descritos por esos estudios." if n_pt else "."))
     par2.append("Los resultados son referenciales: los índices satelitales son relativos al área y deben confirmarse con muestreo, "
                 f"análisis químico ({QUIMICA.get(_material(p), 'óxidos mayores')}) y la verificación "
                 "del catastro en INGEMMET.")
@@ -550,6 +595,9 @@ def resumen(p: dict) -> bytes:
         cifras.append(["Prioridad libre", f"{_ha_txt(pl.get('libre'))} libres · {_ha_txt(pl.get('negociable'))} en concesión"])
     if im.get("fecha"):
         cifras.append(["Toma Sentinel-2", f"{im['fecha']} · {_pct(im.get('nubes'))} % de nubes"])
+    if f0:
+        cifras.append(["Estudios locales (≤ 300 km)", f"puesto {f0.get('puesto', '—')} de {f0.get('total', '—')} · nivel "
+                       f"{f0.get('nivel', '—')}" + (f" · {n_pt} punto{'s' if n_pt != 1 else ''}" if n_pt else "")])
     cifras.append(["Distancia a la planta", f"{_num(p['ruta_km'], 0)} km por carretera" if p.get("ruta_km")
                    else f"≈ {ex.get('km_fabrica', '—')} km en línea recta"])
     secc = [{"titulo": "Resumen", "recuadro": True, "parrafos": [" ".join(par1), " ".join(par2)]},
@@ -683,6 +731,10 @@ def metodos(p: dict) -> bytes:
     if _material(p) != SILICE and not _propia(p):
         fuentes.append(["Química de muestras", "INGEMMET (estudios de rocas y minerales industriales) y tablas de boletines",
                         "puntual", "a ≤ 10 km"])
+    con_locales = _material(p) in _MAT_LOCAL and not _propia(p)
+    if con_locales:
+        fuentes.append(["Estudios locales", "INGEMMET (boletines, Serie L, informes técnicos) y estudios de la biblioteca",
+                        "puntual (lugar del texto)", "a ≤ 300 km de la planta"])
     pf = ex.get("perfil") or {}
     if pf.get("linea"):
         fuentes.append(["Estructuras (perfil)", "INGEMMET · carta 1:50 000: rumbo y buzamiento, fallas y pliegues", "1:50 000",
@@ -741,7 +793,13 @@ def metodos(p: dict) -> bytes:
                  "parrafos": ["Los boletines de INGEMMET, tesis y artículos de la biblioteca se leen con su capa de texto y, en las páginas "
                               "escaneadas, con OCR. Para cada unidad se buscan las páginas que la nombran dentro de los documentos que "
                               "cubren el área; en los regionales solo cuentan las citas que nombran una localidad a ≤ 15 km. Si dos "
-                              "documentos describen el mismo lugar, se toma el más reciente."]})
+                              "documentos describen el mismo lugar, se toma el más reciente."]
+                 + (["Además se lee todo el texto de los documentos a ≤ 300 km de la planta (boletines, cartas 1:50 000 de la "
+                     "Serie L, informes técnicos de INGEMMET y estudios locales) buscando palabras clave de la materia prima, con "
+                     "lo que las sube (color, pureza, potencia) y lo que las baja (hierro, intercalaciones, alteración). Cada "
+                     "mención se ubica en el punto que da el documento —el lugar que nombra, el punto de estudio del informe "
+                     "técnico o las coordenadas UTM del texto— y se compara con la unidad de la carta en ese punto; se mantiene "
+                     "aunque no coincida. Con esas menciones se arma el ranking por estudios locales."] if con_locales else [])})
     secc.append({"titulo": "Coordenadas, petitorio y acceso",
                  "parrafos": ["Las coordenadas se dan en UTM WGS 84 (zona de la cuadrícula) y en grados decimales, calculadas con pyproj. "
                               "Las cuadrículas de 100 ha siguen la grilla del catastro minero (1 km UTM). La ruta desde la planta se "
@@ -790,19 +848,26 @@ def _docs_citados(p: dict) -> list[str]:
             usados.add(f["codigo"])
     except Exception:  # noqa: BLE001
         pass
+    try:                         # los estudios locales que la página de antecedentes cita (31/12/2026)
+        usados |= set((_locales(p) or {}).get("usados") or ())
+    except Exception:  # noqa: BLE001
+        pass
     return sorted(x for x in usados if x)
 
 
-def _ref_doc(cod: str) -> str:
-    """Referencia de un documento de la biblioteca: datos de supermaduras.json, del catálogo de INGEMMET o del índice."""
+def _ref_doc(cod: str, meta: dict | None = None) -> str:
+    """Referencia de un documento de la biblioteca: datos de supermaduras.json, del catálogo de INGEMMET o del índice;
+    `meta` = título y año del índice de fuentes (los trae el ranking por estudios locales: en el servidor sin biblioteca
+    es lo único que hay). Los informes técnicos («A6964») y la Serie L 1:50 000 («41-SL») con su nombre."""
     import json as _json
     import re as _re
 
     import supermaduras as sm
     B = (sm.datos() or {}).get("boletines", {})
+    meta = meta or {}
     serie = cod.rsplit("-", 1)[-1] if "-" in cod else ""
     nserie = {"A": "Serie A: Carta Geológica Nacional", "B": "Serie B: Geología Económica", "C": "Serie C: Geodinámica",
-              "D": "Serie D: Estudios Regionales"}.get(serie, "")
+              "D": "Serie D: Estudios Regionales", "SL": "Serie L: Carta Geológica Nacional 1:50 000"}.get(serie, "")
     if cod in B:
         x = B[cod]
         return (f"{x.get('autores') or 'INGEMMET'} ({x.get('anio') or _anio_doc(cod) or 's. f.'}). {x.get('titulo', '').rstrip('.')}. "
@@ -832,8 +897,12 @@ def _ref_doc(cod: str) -> str:
                 titulo = t.replace("Boletin", "Boletín")
         except Exception:  # noqa: BLE001
             pass
+    titulo = _titulo_doc(titulo or meta.get("titulo") or "")
+    anio = anio or meta.get("anio")
     if serie == "L":
         return f"{titulo or 'Estudio local'} ({anio or 's. f.'}). Documento {cod} de la biblioteca (tesis o artículo)."
+    if _re.match(r"^A\d{4}$", cod):
+        return f"INGEMMET ({anio or 's. f.'}). {titulo or 'Informe técnico'}. Informe técnico {cod}."
     return f"INGEMMET ({anio or 's. f.'}). {titulo or 'Boletín ' + cod}. Boletín {cod}" + (f", {nserie}" if nserie else "") + "."
 
 
@@ -882,7 +951,11 @@ def referencias(p: dict) -> bytes:
             "Cambridge University Press."])
     norma = ["Decreto Supremo N.º 014-92-EM (1992). Texto Único Ordenado de la Ley General de Minería. Lima: Ministerio de Energía y Minas.",
              "Decreto Supremo N.º 020-2020-EM (2020). Reglamento de Procedimientos Mineros. Lima: Ministerio de Energía y Minas."]
-    docs = [_ref_doc(k) for k in _docs_citados(p)]
+    try:
+        meta = (_locales(p) or {}).get("docs") or {}
+    except Exception:  # noqa: BLE001
+        meta = {}
+    docs = [_ref_doc(k, meta.get(k)) for k in _docs_citados(p)]
     secc = [{"titulo": "Datos cartográficos y satelitales", "vinetas": datos},
             {"titulo": "Métodos e índices espectrales", "vinetas": metodos_},
             {"titulo": "Normativa", "vinetas": norma},
@@ -1303,17 +1376,369 @@ def _quimica_tabla(qs: list[dict], mat: str) -> dict:
                        str(q.get("grado") or "—"), _fuente_q(q)] for q in qs[:12]]}
 
 
-def _lista_docs(usados: set[str]) -> list[str]:
-    """Referencias de los documentos de la biblioteca citados en una página (códigos «52-B», «15-L»…)."""
+def _lista_docs(usados: set[str], meta: dict | None = None) -> list[str]:
+    """Referencias de los documentos de la biblioteca citados en una página (códigos «52-B», «15-L», «41-SL» y los
+    informes técnicos «A6964»…); `meta` = título y año de los estudios locales."""
     import supermaduras as sm
     B = (sm.datos() or {}).get("boletines", {})
     out = []
-    for k in sorted(x for x in usados if x and re.match(r"^\d+-[A-Z]$", str(x))):
+    for k in sorted(x for x in usados if x and _RE_DOC.match(str(x))):
         if k in B:
             out.append(f"Bol. {k}|: {B[k].get('autores', '')} ({B[k].get('anio') or _anio_doc(k) or 's. f.'}). {B[k].get('titulo', '')}.")
         else:
-            out.append(f"{_doc(k)}|: {_ref_doc(k)}")
+            out.append(f"{_doc(k)}|: {_ref_doc(k, (meta or {}).get(k))}")
     return out
+
+
+# ------------------------------------------------------------------ ESTUDIOS LOCALES (31/12/2026)
+# Pedido del usuario: que el informe diga lo mismo que el ranking por estudios locales y con PRECISIÓN («coordenadas de
+# donde se tiene la información local, no solo un cuadradito, aunque no coincida con la geología 50K»). Cada mención de
+# la lectura por palabras clave (scripts/lectura_palabras.py: documentos a ≤ 300 km de la planta) va con su punto (lugar
+# nombrado, punto de estudio del informe técnico o UTM escrita en el texto), la unidad que muestra la carta EN ese punto
+# y si coincide con la del documento: la que no coincide se muestra igual. Solo se dejan fuera las menciones de unidades
+# que no se analizan en el informe (ni la que nombra el documento ni la de la carta en el punto), y se dice cuántas son.
+_MAT_LOCAL = ("arena_silicea", "caliza", "dolomita", "feldespato_k", "feldespato_na")
+_ORD_NIV = {"alta": 0, "media": 1, "baja": 2, "débil": 3}
+_ORD_CERT = {"alta": 0, "media": 1, "baja": 2}
+_COLOR_NIV = {"alta": (22, 163, 74), "media": (217, 119, 6), "baja": (105, 105, 105), "débil": (150, 150, 150)}
+_MAX_PUNTOS_INF = 30
+_NB = "\u00a0"
+_RE_DOC = re.compile(r"^(\d+-[A-Z]{1,2}|A\d{4}|X[a-p]{6}-[A-Z]{1,2})$")
+
+
+def _celdas_area(c: dict) -> list[str]:
+    """Cuadrículas 1:25 000 del área: la del informe o, en el análisis por concesión, todas las que toca su polígono."""
+    if c.get("poligono") and len(c["poligono"]) >= 3:
+        try:
+            import concesion
+            cs = [x["codigo"] for x in concesion.celdas_de(_poligono_area(c))]
+            if cs:
+                return cs
+        except Exception:  # noqa: BLE001
+            pass
+    return [_cod(c)]
+
+
+def _km_area(pol, la: float, lo: float) -> float:
+    """km del punto al área (0 si está dentro)."""
+    from shapely.geometry import Point
+    from shapely.ops import nearest_points
+    pt = Point(lo, la)
+    if pol.covers(pt):
+        return 0.0
+    q = nearest_points(pol, pt)[0]
+    return _km_entre(la, lo, q.y, q.x)
+
+
+def _locales(p: dict) -> dict | None:
+    """Estudios locales del área para el informe: filas del ranking por estudios locales de sus cuadrículas, puntos
+    numerados (citas, citas superadas y demás menciones con coordenadas), menciones sin punto, unidades de las menciones
+    que se dejan fuera y los documentos. None si la materia prima no tiene esa lectura (las del usuario)."""
+    mat = _material(p)
+    if mat not in _MAT_LOCAL or _propia(p):
+        return None
+    c = p["celda"]
+    try:
+        import ranking
+        filas = [f for f in (ranking.local_celda(mat, k) for k in _celdas_area(c)) if f]
+        base = ranking._local_json()
+    except (OSError, ValueError, KeyError):
+        return None
+    planta, radio = base.get("planta") or [-13.0808, -76.3877], float(base.get("radio_km") or 300)
+    la0, lo0 = _centro(c)
+    vacio = {"mat": mat, "filas": [], "puntos": [], "resto": 0, "sin_punto": [], "otras": {}, "docs": {},
+             "km_planta": _km_entre(la0, lo0, planta[0], planta[1]), "radio": radio}
+    if not filas:
+        return vacio
+    import evidencia_bib as ev
+    pol = _poligono_area(c)
+    nombres = _nombres_unidades(p)
+
+    def analizada(u) -> bool:          # misma regla que el ranking: «Depósitos eólicos» = «Depósito eólico»
+        return bool(u) and any(ev.coincide_unidad(u, n) for n in nombres)
+    todas: dict = {}
+    for f in filas:
+        for tipo, lista in (("cita", f.get("evidencias")), ("antecedente", f.get("antecedentes")), ("punto", f.get("puntos"))):
+            for e in lista or []:
+                la, lo = e.get("lat"), e.get("lon")
+                k = (e.get("doc"), e.get("pagina"), None if la is None else round(la, 4), None if lo is None else round(lo, 4),
+                     e.get("unidad") if la is None else None)
+                if k not in todas:
+                    sp = e.get("superada_por")
+                    todas[k] = {**e, "celda": f["codigo"], "tipo": tipo, "superada_por": sp.get("doc") if isinstance(sp, dict) else sp}
+    puntos, sin_punto, otras = [], [], {}
+    for e in todas.values():
+        u = e.get("unidad")
+        fuera = bool(nombres and u and not analizada(u))
+        # se deja fuera la mención de una unidad que no se analiza SOLO si la carta la muestra en el punto o cerca (el
+        # usuario no la eligió) o si no tiene punto; si la carta no la muestra ahí, el documento es la única fuente de ese
+        # lugar y se mantiene, marcada (pedido del usuario: «aunque no coincida con la geología 50K»)
+        if fuera and not analizada(e.get("carta")) and (e.get("lat") is None or e.get("coincide") not in ("no", "sin_carta")):
+            otras[_corto(u)] = otras.get(_corto(u), 0) + 1
+            continue
+        e["no_analizada"] = fuera
+        if e.get("lat") is None:
+            sin_punto.append(e)
+            continue
+        e["km_area"] = _km_area(pol, e["lat"], e["lon"])
+        puntos.append(e)
+    puntos.sort(key=lambda e: (e["km_area"] > 0.05, bool(e.get("superada_por")), e["tipo"] == "punto",
+                               _ORD_NIV.get(e.get("nivel_ef"), 4), _ORD_CERT.get(e.get("certeza"), 3), -(e.get("anio") or 0)))
+    resto = max(0, len(puntos) - _MAX_PUNTOS_INF)
+    puntos = puntos[:_MAX_PUNTOS_INF]
+    for i, e in enumerate(puntos, 1):
+        e["n"] = i
+    sin_punto.sort(key=lambda e: (_ORD_NIV.get(e.get("nivel_ef"), 4), -(e.get("anio") or 0)))
+    sin_punto = sin_punto[:6]
+    docs: dict = {}
+    for f in filas:
+        docs.update(f.get("documentos") or {})
+    usados = {e["doc"] for e in puntos + sin_punto} | {e["superada_por"] for e in puntos if e.get("superada_por")} \
+        | {(f.get("quimica") or {}).get("doc") for f in filas if (f.get("quimica") or {}).get("valores")}
+    usados.discard(None)
+    return {**vacio, "filas": filas, "puntos": puntos, "resto": resto, "sin_punto": sin_punto, "otras": otras,
+            "docs": {k: v for k, v in docs.items() if k in usados}, "pol": pol, "usados": usados}
+
+
+def _plano_locales(pol, puntos: list[dict], celdas: list[str], ancho: int, alto: int):
+    """Satélite con el borde del área (celeste), las cuadrículas 1:25 000 (blanco fino), los puntos de los estudios
+    locales numerados (color = nivel; las citas superadas en blanco), escala y norte."""
+    from PIL import ImageDraw
+    from shapely.geometry import box
+    L = laminas
+    o, s, e, n = pol.bounds
+    for x in puntos:
+        o, s, e, n = min(o, x["lon"]), min(s, x["lat"]), max(e, x["lon"]), max(n, x["lat"])
+    img, mr = L.satelite(o, s, e, n, ancho, alto, margen=0.08)
+    dm = ImageDraw.Draw(img, "RGBA")
+    try:
+        import ranking
+        for k in celdas:
+            la_, lo_ = ranking._centro(k)
+            caja = box(lo_ - 0.0625, la_ - 0.0625, lo_ + 0.0625, la_ + 0.0625)
+            dm.line([mr.geo_px(x, y) for x, y in caja.exterior.coords], fill=(255, 255, 255, 170), width=2)
+    except Exception:  # noqa: BLE001
+        pass
+    contorno = [mr.geo_px(x, y) for x, y in pol.exterior.coords]
+    dm.line(contorno, fill=(0, 0, 0, 255), width=7)
+    dm.line(contorno, fill=(34, 211, 238, 255), width=3)
+    f_n = L._fuente(14, True)
+    # sitio de cada número: el n.º 1 en su punto; el que taparía a otro (< 30 px) va al primer sitio libre en anillos
+    # alrededor de SU punto, con una línea guía (antes se tapaban los puntos cercanos pero no idénticos)
+    puestos: list = []
+    sitio: dict = {}
+    for x in sorted(puntos, key=lambda x: x["n"]):
+        px, py = mr.geo_px(x["lon"], x["lat"])
+        cand = [(px, py)] + [(px + r * math.cos(math.radians(a)), py + r * math.sin(math.radians(a)))
+                             for r in (34, 62, 90, 118) for a in range(-90, 270, 30)]
+        cand = [q for q in cand if 16 <= q[0] <= ancho - 16 and 16 <= q[1] <= alto - 16] or [(px, py)]
+        q = next((q for q in cand if all(math.hypot(q[0] - u, q[1] - v) >= 30 for u, v in puestos)), cand[-1])
+        puestos.append(q)
+        sitio[x["n"]] = ((px, py), q)
+    for (px, py), (qx, qy) in sitio.values():
+        if (qx, qy) != (px, py):
+            dm.line([(px, py), (qx, qy)], fill=(255, 255, 255, 230), width=2)
+    for (px, py), q in sitio.values():
+        if q != (px, py):
+            dm.ellipse([px - 4, py - 4, px + 4, py + 4], fill=(0, 0, 0, 255), outline=(255, 255, 255, 255))
+    for x in sorted(puntos, key=lambda x: -x["n"]):          # el n.º 1 queda encima
+        qx, qy = sitio[x["n"]][1]
+        col = _COLOR_NIV.get(x.get("nivel_ef"), (120, 120, 120))
+        if x.get("superada_por"):
+            dm.ellipse([qx - 14, qy - 14, qx + 14, qy + 14], fill=(255, 255, 255, 245), outline=col + (255,), width=4)
+            dm.text((qx, qy), str(x["n"]), font=f_n, fill=(20, 24, 31, 255), anchor="mm")
+        else:
+            dm.ellipse([qx - 14, qy - 14, qx + 14, qy + 14], fill=col + (250,), outline=(255, 255, 255, 255), width=2)
+            dm.text((qx, qy), str(x["n"]), font=f_n, fill=(255, 255, 255, 255), anchor="mm", stroke_width=1, stroke_fill=(0, 0, 0, 255))
+    # escala gráfica (abajo a la izquierda) y norte
+    m_px = (mr.X1 - mr.X0) / ancho
+    largo = next((v for v in (100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000) if v / m_px >= ancho * 0.16), 20000)
+    lx = largo / m_px
+    x0, y0 = 24, alto - 30
+    dm.rectangle([x0 - 10, y0 - 34, x0 + lx + 70, y0 + 14], fill=(255, 255, 255, 220))
+    dm.rectangle([x0, y0 - 6, x0 + lx, y0], fill=(20, 24, 31, 255))
+    dm.text((x0 + lx + 8, y0 - 3), f"{largo // 1000} km" if largo >= 1000 else f"{largo} m", font=L._fuente(14, True),
+            fill=(20, 24, 31, 255), anchor="lm")
+    dm.text((x0, y0 - 22), "0", font=L._fuente(13), fill=(20, 24, 31, 255), anchor="lm")
+    nx, ny = ancho - 40, 30
+    dm.polygon([(nx, ny), (nx - 13, ny + 34), (nx, ny + 26), (nx + 13, ny + 34)], fill=(255, 255, 255, 235), outline=(0, 0, 0, 255))
+    dm.text((nx, ny + 50), "N", font=L._fuente(19, True), fill=(255, 255, 255, 255), anchor="mm", stroke_width=3, stroke_fill=(0, 0, 0, 255))
+    return img.convert("RGB")
+
+
+_DONDE = {"lugar nombrado en la misma oración": "misma oración", "lugar nombrado en el mismo párrafo": "mismo párrafo",
+          "lugar nombrado en la misma página": "misma página",
+          "lugar nombrado en la página, donde aflora la unidad": "página; aflora la unidad"}
+_MINUSCULAS = {"de", "del", "la", "las", "los", "el", "y", "e", "en", "a"}
+
+
+def _nombre_lugar(s: str) -> str:
+    """«san juan de mejorada» → «San Juan de Mejorada» (el nomenclátor guarda algunos nombres en minúsculas)."""
+    if s != s.lower():
+        return s
+    return " ".join(w if (i and w in _MINUSCULAS) else w[:1].upper() + w[1:] for i, w in enumerate(s.split()))
+
+
+def _como_ubicado(e: dict) -> str:
+    """Lugar del punto y dónde lo nombra el documento respecto de la mención (misma oración, párrafo o página)."""
+    lug, m = str(e.get("lugar") or ""), str(e.get("metodo") or "")
+    if m.startswith("punto de estudio"):
+        return "punto de estudio del informe técnico"
+    donde = _DONDE.get(m, m.replace("lugar nombrado en ", ""))
+    if lug.upper().startswith("UTM"):
+        return f"UTM escrita en el texto ({donde})"
+    return f"{_recorta(_nombre_lugar(lug), 34)} ({donde})" if lug else donde
+
+
+def _carta_punto(e: dict, frac: float = 0.205) -> str:
+    """Unidad de la carta en el punto (1:50 000 salvo que diga 1:100 000) y si coincide con la que cita el documento,
+    en ≤ 3 líneas de la columna `frac` de la tabla."""
+    if not e.get("carta"):
+        return "sin polígono de la carta en el punto"
+    km = 5 if str(e.get("metodo") or "").startswith("punto de estudio") else 3
+    estado = {"punto": "coincide", "cerca": f"la citada aflora a ≤{_NB}{km}{_NB}km", "no": "no coincide",
+              "sin_carta": "la citada no está en la carta"}.get(e.get("coincide"))
+    return _celda(_corto(e["carta"]), frac, (" (1:100 000)" if e.get("carta_escala") == "100K" else "")
+                  + (f" · {estado}" if estado else ""))
+
+
+def _coord_txt(la: float, lo: float) -> str:
+    """«-12.05000, -76.98333 · 285104 E 8667337 N · zona 18 S»: cada grupo con espacios duros, para que la celda corte
+    entre grupos (grados en una línea, UTM en la siguiente)."""
+    z = int((lo + 180) // 6) + 1
+    E, N = _utm(la, lo, z)
+    return " ".join(g.replace(" ", _NB) for g in (f"{la:.5f}, {lo:.5f}", f"{E:.0f} E", f"{N:.0f} N", f"zona {z} S"))
+
+
+def _celda(texto: str, frac: float, sufijo: str = "") -> str:
+    """Texto de una celda de la tabla compacta (letra 14, columna = `frac` del ancho) en ≤ 3 líneas, que es lo que
+    dibuja `laminas.pagina_texto`: las palabras unidas por guion más anchas que la columna («Granodiorita-Granito»)
+    se dejan cortar después del guion (`laminas._envolver` solo corta en espacios) y, si aun así no cabe, se acorta
+    el texto, nunca el sufijo («(no analizada)», «· coincide»)."""
+    from PIL import Image, ImageDraw
+    d = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    f, ancho = laminas._fuente(14), int(frac * laminas.TEXTO_W) - 14
+
+    def partir(t: str) -> str:
+        return " ".join(w.replace("-", "- ") if "-" in w and d.textlength(w, font=f) > ancho else w for w in t.split(" "))
+    base = str(texto)
+    n, t = len(base), partir(base) + sufijo
+    while n > 10 and len(laminas._envolver(t, f, ancho, d)) > 3:
+        n -= 3
+        t = partir(_recorta(base, n)) + sufijo
+    return t
+
+
+def _nivel_punto(e: dict) -> str:
+    niv = f"{e.get('nivel_ef', '—')}, certeza {e.get('certeza', '—')}"
+    if e.get("superada_por"):
+        return niv + f" · superada: {e['superada_por']}"
+    if e.get("km_area", 0) > 0.05:
+        return niv + f" · fuera, a {_num(e['km_area'], 1)} km"
+    return niv
+
+
+def _secciones_locales(p: dict, loc: dict | None) -> list[dict]:
+    """Secciones «Lo que dicen los estudios locales» de la página de antecedentes."""
+    if loc is None:
+        return []
+    mtxt = _mat_txt(p)
+    titulo = f"Lo que dicen los estudios locales (documentos a ≤ {_num(loc['radio'], 0)} km de la planta)"
+    if not loc["filas"]:
+        if loc["km_planta"] > loc["radio"] + 5:
+            t = (f"El área está a ≈ {_num(loc['km_planta'], 0)} km de la planta, fuera del círculo de {_num(loc['radio'], 0)} km en "
+                 "el que se leyeron los estudios locales.")
+        else:
+            t = f"Ningún documento a ≤ {_num(loc['radio'], 0)} km de la planta ubica menciones de {mtxt} en el área."
+        return [{"titulo": titulo, "parrafos": [t]}]
+    filas, pts = loc["filas"], loc["puntos"]
+    if len(filas) == 1:
+        f = filas[0]
+        par = [f"En el ranking por estudios locales de {mtxt}, la cuadrícula 1:25 000 {f['codigo']} ocupa el puesto "
+               f"{f.get('puesto', '—')} de {f.get('total', '—')}, con nivel «{f.get('nivel', '—')}» y certeza {f.get('certeza', '—')}, "
+               f"a partir de {f.get('n_menciones', 0)} menciones en {len(f.get('docs') or [])} documento"
+               f"{'s' if len(f.get('docs') or []) != 1 else ''}."]
+    else:
+        par = [f"El área toca {len(filas)} cuadrículas 1:25 000 con estudios locales de {mtxt}: "
+               + "; ".join(f"{f['codigo']} (puesto {f.get('puesto', '—')} de {f.get('total', '—')}, nivel «{f.get('nivel', '—')}»)"
+                           for f in filas[:6]) + "."]
+    par.append("Cada mención sale de leer todo el texto de los documentos de INGEMMET y de la biblioteca a ≤ "
+               f"{_num(loc['radio'], 0)} km de la planta (boletines, cartas 1:50 000 de la Serie L, informes técnicos y estudios "
+               f"locales) buscando palabras clave de {mtxt}, y se ubica en el punto que da el propio documento: el lugar que "
+               "nombra (centros poblados, cerros, quebradas, lagunas), el punto de estudio del informe técnico o las coordenadas "
+               "UTM escritas en el texto. Son coordenadas de ese lugar, no de una muestra medida en campo. En cada punto se indica "
+               "la unidad que muestra la carta geológica (1:50 000; 1:100 000 donde no hay hoja 1:50 000) y si coincide con la "
+               "que cita el documento: el punto se mantiene aunque no coincida, porque el estudio local puede describir un "
+               "afloramiento que la carta no separa. Si el documento cita una unidad que no se analiza en este informe, la mención "
+               "se deja fuera cuando la carta muestra esa unidad en el lugar o cerca; si no la muestra, se mantiene, marcada "
+               "«no analizada».")
+    secc = [{"titulo": titulo, "parrafos": par}]
+    if pts:
+        try:
+            img = _plano_locales(loc["pol"], pts, [f["codigo"] for f in filas], 1040, 640)
+            secc.append({"imagenes": [{"img": img, "pie": (
+                f"Puntos de los estudios locales (imagen Esri World Imagery); el número remite a la tabla. Color = nivel para "
+                f"{mtxt}: verde alto, ámbar medio, gris bajo; blanco = cita superada por un estudio más reciente del mismo "
+                "lugar. Borde celeste: área analizada; líneas blancas: cuadrículas 1:25 000.")}], "alto_img": 640})
+        except Exception:  # noqa: BLE001 (sin el satélite el informe sigue con la tabla)
+            pass
+        filas_t = []
+        for e in pts:
+            uni = (_celda(_corto(e["unidad"]), 0.17, " (no analizada)" if e.get("no_analizada") else "") if e.get("unidad")
+                   else "no la nombra")
+            filas_t.append([str(e["n"]), f"{e['doc']} ({e.get('anio') or 's. f.'}), p. {e.get('pagina', '—')}",
+                            _celda(_como_ubicado(e), 0.16), _coord_txt(e["lat"], e["lon"]), uni, _carta_punto(e, 0.205),
+                            _nivel_punto(e)])
+        nota = ("Coordenadas WGS 84: latitud y longitud en grados decimales; UTM sin separador de miles. Son las del lugar que "
+                "nombra el documento (entre paréntesis, si lo nombra en la misma oración, párrafo o página que la mención), las "
+                "UTM que escribe o el punto de estudio del informe técnico (centro del sector que inspeccionó INGEMMET: lo "
+                "descrito puede estar a unos kilómetros). «Carta en el punto» = unidad del polígono de la carta 1:50 000 (o "
+                "1:100 000, si lo dice) en esas coordenadas, y si coincide con la que cita el documento.")
+        if loc["resto"]:
+            nota += f" Hay {loc['resto']} puntos más en el área que no caben en la tabla."
+        secc.append({"titulo": "Puntos de los estudios locales",
+                     "tabla": {"cab": ["N.º", "Documento", "Lugar", "Coordenadas", "Unidad citada", "Carta en el punto", "Nivel"],
+                               "anchos": [0.04, 0.11, 0.16, 0.17, 0.17, 0.205, 0.145], "compacta": True, "filas": filas_t,
+                               "nota": nota}})
+        vin = []
+        for e in pts:
+            if not e.get("cita"):
+                continue
+            t = f"«{_recorta(e['cita'], 300)}»"
+            if e.get("a_favor"):
+                t += f" A favor: {', '.join(e['a_favor'])}."
+            if e.get("en_contra"):
+                t += f" En contra: {', '.join(e['en_contra'])}."
+            t += f" Nivel {e.get('nivel_ef', '—')} (certeza {e.get('certeza', '—')})."
+            if e.get("ocr"):
+                t += " Leído de imagen (OCR)."
+            if e.get("superada_por"):
+                t += f" Superada por {e['superada_por']}, más reciente, en el mismo lugar: vale esa."
+            vin.append(f"N.º {e['n']} · {e['doc']} ({e.get('anio') or 's. f.'}), p. {e.get('pagina', '—')}|: {t}")
+        if vin:
+            secc.append({"titulo": "Qué dicen los documentos en esos puntos", "vinetas": vin})
+    if loc["sin_punto"]:
+        secc.append({"titulo": "Menciones sin punto preciso",
+                     "parrafos": ["La carta local nombra la unidad y la unidad aflora en la cuadrícula, pero el texto no da un "
+                                  "lugar: se ubican por el área donde aflora la unidad, sin coordenadas."],
+                     "vinetas": [f"{e['doc']} ({e.get('anio') or 's. f.'}), p. {e.get('pagina', '—')}|: {_corto(e.get('unidad') or '—')}"
+                                 + (f", {_num(float(e['ha']), 0)} ha en {e['celda']}" if e.get("ha") else f", en {e['celda']}")
+                                 + f". «{_recorta(e.get('cita') or '', 220)}» Nivel {e.get('nivel_ef', '—')}."
+                                 for e in loc["sin_punto"]]})
+    extra = []
+    for f in filas:
+        q = f.get("quimica") or {}
+        if q.get("valores"):
+            extra.append(f"Química citada en {f['codigo']}: " + ", ".join(f"{_ox(k)} {_num(float(v), 2)} %" for k, v in q["valores"].items())
+                         + f" ({q.get('doc', '—')}, p. {q.get('pagina', '—')}); es lo que dice el texto: revisar en el PDF.")
+    if loc["otras"]:
+        n_ = sum(loc["otras"].values())
+        extra.append(f"No se incluyen {n_} mención{'es' if n_ != 1 else ''} de unidades que no se analizan en este informe "
+                     f"({', '.join(list(loc['otras'])[:4])}): la carta las muestra en el lugar citado o cerca, o el texto no "
+                     "da un lugar.")
+    extra.append("Lectura automática del texto: confirmar cada cita en el PDF y su página.")
+    secc.append({"parrafos": extra})
+    return secc
 
 
 # ------------------------------------------------------------------ ANTECEDENTES
@@ -1414,7 +1839,10 @@ def _antecedentes_materia(p: dict) -> bytes:
                                      + (f" y {'la unidad' if len(nombres) == 1 else 'las unidades'} {_y([_corto(n) for n in nombres[:5]])}"
                                         if nombres else "") + ", y revisar cada página en el PDF."]
                                      if _propia(p) else ["No se indicaron unidades para buscar."])})
-    docs = _lista_docs(usados)
+    loc = _locales(p)
+    secc += _secciones_locales(p, loc)
+    usados |= set((loc or {}).get("usados") or ())
+    docs = _lista_docs(usados, (loc or {}).get("docs"))
     if docs:
         secc.append({"titulo": "Documentos citados", "vinetas": docs})
     return laminas.pagina_texto({**_base(p), "titulo": f"Antecedentes bibliográficos · {laminas.nombre_area(c)}",
@@ -1653,14 +2081,18 @@ def antecedentes(p: dict) -> bytes:
                                   "escaneadas leídas con OCR); en los regionales solo cuentan los párrafos que nombran una localidad a "
                                   "≤ 15 km. Es lectura de texto: confirmar cada cita en el PDF."],
                      "vinetas": [f"{_corto(u)}|: {_texto_biblioteca(e, 200, SILICE, u)}" for u, e in orden]})
+    loc = _locales(p)
+    secc += _secciones_locales(p, loc)
+    usados |= set((loc or {}).get("usados") or ())
     if S["fotos"]:
         import supermaduras as sm
         secc.append({"titulo": "Registro fotográfico de las unidades analizadas (boletines de INGEMMET)", "nueva_columna": True,
                      "imagenes": [{"archivo": os.path.join(sm.CARPETA_FOTOS, f["archivo"]),
                                    "pie": f"{_recorta(f.get('leyenda', ''), 150)} ({f['donde']})"} for f in S["fotos"][:2]]})
-    docs = _lista_docs(usados)
+    docs = _lista_docs(usados, (loc or {}).get("docs"))
     if docs:
-        secc.append({"titulo": "Boletines consultados", "nueva_columna": not S["fotos"], "vinetas": docs})
+        secc.append({"titulo": "Boletines y estudios consultados" if (loc or {}).get("usados") else "Boletines consultados",
+                     "nueva_columna": not S["fotos"], "vinetas": docs})
     return laminas.pagina_texto({**_base(p), "titulo": f"Antecedentes bibliográficos · {laminas.nombre_area(c)}",
                                  "fuente": "INGEMMET · boletines Serie A y Serie B", "secciones": secc})
 

@@ -253,6 +253,28 @@ def _misma(unidad: str) -> set[str]:
     return out
 
 
+def tipo_deposito(nombre: str | None) -> str | None:
+    """«Depósitos eólicos» → «eolic»: el tipo de depósito (5 letras: singular y plural son el mismo)."""
+    m = re.search(r"dep[oó]sitos?\s+([a-z]{4,})", plano(nombre or ""))
+    return m.group(1)[:5] if m else None
+
+
+def coincide_unidad(host: str | None, unidad: str | None) -> bool:
+    """¿La unidad «unidad» (la de la carta, o una de las analizadas) es la que nombra el documento («host»)? Mismo nombre
+    propio, grupo ↔ formación del grupo, o el mismo tipo de depósito («Depósitos eólicos» ↔ «Depósito eólico»). La usan
+    el ranking por estudios locales (scripts/ranking_local.py) y el informe (estudios locales de los antecedentes)."""
+    if not host or not unidad:
+        return False
+    import lectura_materias as L
+    if L.misma_unidad(host, unidad):
+        return True
+    kh = L.clave_unidad(host)
+    if kh and " " not in kh and len(kh) >= 4 and kh in _misma(unidad):
+        return True
+    dh = tipo_deposito(host)
+    return bool(dh) and dh == tipo_deposito(unidad)
+
+
 def _otras(tp: str, texto: str, ini: int, misma: set[str]):
     """Menciones de OTRA unidad desde «ini»: prefijo + nombre propio con mayúscula en el texto original («Formación
     Condorsinga», «GRUPO PUCARÁ»); no «esta formación representa», «formación de la…» ni el grupo de la misma unidad."""
