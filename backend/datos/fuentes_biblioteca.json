@@ -1,5 +1,5 @@
 {
-"generado": "2026-12-31T07:53:41+00:00",
+"generado": "2026-12-31T17:19:57+00:00",
 "documentos": [
 {
 "archivo": "Tesis_Cantera_Santa_Rosa_Llocllapampa_2014.pdf",
@@ -83,6 +83,15 @@
 "anio": 2018
 },
 {
+"archivo": "SL-011-geologia_del_cuadrangulo_de_llochegua_hojas_25o1_25o2_25o3_25o4.pdf",
+"codigo": "11-SL",
+"titulo": "Geología del Cuadrángulo de Llochegua Hojas 25o1, 25o2, 25o3, 25o4",
+"paginas": 90,
+"sin_texto": 8,
+"ocr": 26,
+"anio": 2021
+},
+{
 "archivo": "A112-Boletin_Aucayacu-Rio_Santa_Ana....pdf",
 "codigo": "112-A",
 "titulo": "Aucayacu-Rio Santa Ana...",
@@ -135,6 +144,15 @@
 "sin_texto": 1,
 "ocr": 5,
 "anio": 2018
+},
+{
+"archivo": "SL-012-geologia_del_cuadrangulo_de_yauyos_hojas_25l1_25l3_y_25l4.pdf",
+"codigo": "12-SL",
+"titulo": "Geología del Cuadrángulo de Yauyos Hojas 25L1, 25L3 y 25L4",
+"paginas": 53,
+"sin_texto": 3,
+"ocr": 32,
+"anio": 2021
 },
 {
 "archivo": "A122-Boletin_Moyobamba-Saposoa-Juanjui.pdf",
@@ -191,6 +209,15 @@
 "anio": 2021
 },
 {
+"archivo": "SL-014-geologia_del_cuadrangulo_de_chincheros_hojas_28o4.pdf",
+"codigo": "14-SL",
+"titulo": "Geología del cuadrángulo de Chincheros hojas 28o4",
+"paginas": 59,
+"sin_texto": 5,
+"ocr": 20,
+"anio": 2021
+},
+{
 "archivo": "L-15-Palacios_1980_Grupo_Pucara_region_subandina.pdf",
 "codigo": "15-L",
 "titulo": "Palacios 1980 Grupo Pucara region subandina",
@@ -198,6 +225,15 @@
 "sin_texto": 0,
 "ocr": 10,
 "anio": 1980
+},
+{
+"archivo": "SL-015-geologia_del_cuadrangulo_de_huarochiri_hoja_25k.pdf",
+"codigo": "15-SL",
+"titulo": "Geología del Cuadrángulo de Huarochirí Hoja 25k",
+"paginas": 77,
+"sin_texto": 7,
+"ocr": 40,
+"anio": 2021
 },
 {
 "archivo": "L-16-Rosas_2007_Grupo_Pucara_JSAES.pdf",
@@ -236,6 +272,15 @@
 "anio": 2016
 },
 {
+"archivo": "SL-018-geologia_del_cuadrangulo_de_andamarca_hoja_24n.pdf",
+"codigo": "18-SL",
+"titulo": "Geología del Cuadrángulo de Andamarca Hoja 24n",
+"paginas": 113,
+"sin_texto": 6,
+"ocr": 44,
+"anio": 2021
+},
+{
 "archivo": "B019-Boletin-Compendio_rocas_minerales_industriales_Peru.pdf",
 "codigo": "19-B",
 "titulo": "Compendio rocas minerales industriales Peru",
@@ -252,6 +297,15 @@
 "sin_texto": 1,
 "ocr": 29,
 "anio": 2020
+},
+{
+"archivo": "SL-019-geologia_del_cuadrangulo_de_huancayo_hoja_25m.pdf",
+"codigo": "19-SL",
+"titulo": "Geología del Cuadrángulo de Huancayo Hoja 25m",
+"paginas": 58,
+"sin_texto": 2,
+"ocr": 16,
+"anio": 2021
 },
 {
 "archivo": "L-02-Tesis_Estratigrafia_Meseta_de_Bombon_Cerro_de_Pasco.pdf",
@@ -272,6 +326,15 @@
 "anio": 2016
 },
 {
+"archivo": "SL-020-geologia_del_cuadrangulo_de_san_francisco_hoja_26o.pdf",
+"codigo": "20-SL",
+"titulo": "Geología del Cuadrángulo de San Francisco Hoja 26o",
+"paginas": 99,
+"sin_texto": 4,
+"ocr": 12,
+"anio": 2021
+},
+{
 "archivo": "L-21-Tesis_calizas_Pampa_de_La_Culebra_Encanada.pdf",
 "codigo": "21-L",
 "titulo": "Tesis calizas Pampa de La Culebra Encanada",
@@ -279,6 +342,15 @@
 "sin_texto": 0,
 "ocr": 34,
 "anio": 2024
+},
+{
+"archivo": "SL-021-geologia_del_cuadrangulo_de_jaqui_hoja_31n4.pdf",
+"codigo": "21-SL",
+"titulo": "Geología del Cuadrángulo de Jaqui Hoja 31ñ4",
+"paginas": 36,
+"sin_texto": 7,
+"ocr": 12,
+"anio": 2021
 },
 {
 "archivo": "B022-Boletin-Estudio_geologico_economico_rocas_minerales_industriales_Arequipa.pdf",
@@ -297,6 +369,15 @@
 "sin_texto": 0,
 "ocr": 1,
 "anio": 2017
+},
+{
+"archivo": "SL-022-geologia_del_cuadrangulo_de_jauja_hoja_24m.pdf",
+"codigo": "22-SL",
+"titulo": "Geología del Cuadrángulo de Jauja Hoja 24m",
+"paginas": 105,
+"sin_texto": 5,
+"ocr": 49,
+"anio": 2021
 },
 {
 "archivo": "L-23-Tesis_calizas_calcinacion_Calquipa_Junin.pdf",
@@ -380,6 +461,15 @@
 "anio": 2014
 },
 {
+"archivo": "SL-028-geologia_de_los_cuadrangulos_de_tupe_26l2_26l3_26l4_y_conayca_26m2_26m.pdf",
+"codigo": "28-SL",
+"titulo": "Geología de los Cuadrángulos de Tupe (26l2, 26l3, 26l4) y Conayca (26m2, 26m3)",
+"paginas": 80,
+"sin_texto": 5,
+"ocr": 22,
+"anio": 2021
+},
+{
 "archivo": "L-29-Tierras_raras_pegmatitas_Torre_2026.pdf",
 "codigo": "29-L",
 "titulo": "Tierras raras pegmatitas Torre 2026",
@@ -389,6 +479,15 @@
 "anio": 2026
 },
 {
+"archivo": "SL-029-geologia_del_cuadrangulo_de_matucana_hojas_24k2_24k3_y_24k4.pdf",
+"codigo": "29-SL",
+"titulo": "Geología del Cuadrángulo de Matucana Hojas 24k2, 24k3 y 24k4",
+"paginas": 99,
+"sin_texto": 8,
+"ocr": 44,
+"anio": 2021
+},
+{
 "archivo": "L-03-Diaz_Conjugacion_informacion_geologica_economica_RMI.pdf",
 "codigo": "3-L",
 "titulo": "Diaz Conjugacion informacion geologica economica RMI",
@@ -396,6 +495,15 @@
 "sin_texto": 1,
 "ocr": 1,
 "anio": 2010
+},
+{
+"archivo": "SL-003-geologia_del_cuadrangulo_de_la_oroya_24l.pdf",
+"codigo": "3-SL",
+"titulo": "Geología del Cuadrángulo de La Oroya 24l",
+"paginas": 46,
+"sin_texto": 5,
+"ocr": 18,
+"anio": 2021
 },
 {
 "archivo": "B-030-Boletin-Estudio_geologico_economico_de_rocas_y_minerales.pdf",
@@ -414,6 +522,15 @@
 "sin_texto": 0,
 "ocr": 31,
 "anio": 1996
+},
+{
+"archivo": "SL-030-geologia_de_los_cuadrangulos_de_machupicchu_27q2_27q3_pacaypata_27p2_2.pdf",
+"codigo": "30-SL",
+"titulo": "Geología de los cuadrángulos de Machupicchu (27q2, 27q3), Pacaypata (27p2, 27p3, 27p4) y San Miguel (27o1)",
+"paginas": 57,
+"sin_texto": 4,
+"ocr": 22,
+"anio": 2021
 },
 {
 "archivo": "A-031-Boletin_Cajamarca-15f_San_Marcos-15g_Cajabamba-16g.pdf",
@@ -441,6 +558,15 @@
 "sin_texto": 0,
 "ocr": 0,
 "anio": null
+},
+{
+"archivo": "SL-031-geologia_del_cuadrangulo_de_huancapi_hojas_28n.pdf",
+"codigo": "31-SL",
+"titulo": "Geología del cuadrángulo de Huancapi hojas 28ñ",
+"paginas": 73,
+"sin_texto": 9,
+"ocr": 15,
+"anio": 2021
 },
 {
 "archivo": "B-032-Boletin-Estudio_geologico_economico_rocas_minerales_industriales_Madre_de_Dios.pdf",
@@ -477,6 +603,24 @@
 "sin_texto": 0,
 "ocr": 4,
 "anio": 2011
+},
+{
+"archivo": "SL-033-geologia_de_cuadrangulo_de_chancay_24i2.pdf",
+"codigo": "33-SL",
+"titulo": "Geología de Cuadrángulo de Chancay (24i2)",
+"paginas": 53,
+"sin_texto": 9,
+"ocr": 18,
+"anio": 2021
+},
+{
+"archivo": "SL-034-geologia_del_cuadrangulo_de_castrovirreyna_hojas_27m1_27m2_27m3_27m4.pdf",
+"codigo": "34-SL",
+"titulo": "Geología del cuadrángulo de Castrovirreyna (hojas 27m1, 27m2, 27m3, 27m4)",
+"paginas": 86,
+"sin_texto": 7,
+"ocr": 45,
+"anio": 2021
 },
 {
 "archivo": "A-035-Boletin_Chalhuanca-29p_Antabamba-29q_Santo_Tomas-29r.PDF",
@@ -542,6 +686,15 @@
 "anio": 2023
 },
 {
+"archivo": "SL-038-geologia_del_cuadrangulo_de_chosica_hojas_24j1_24j2_24j3_y_24j4.pdf",
+"codigo": "38-SL",
+"titulo": "Geología del Cuadrángulo de Chosica Hojas 24j1 24j2, 24j3 y 24j4",
+"paginas": 83,
+"sin_texto": 8,
+"ocr": 37,
+"anio": 2021
+},
+{
 "archivo": "B-039-Boletin-Prospeccion_recursos_rocas_minerales_industriales_San_Martin.pdf",
 "codigo": "39-B",
 "titulo": "Prospeccion recursos rocas minerales industriales San Martin",
@@ -567,6 +720,24 @@
 "sin_texto": 17,
 "ocr": 32,
 "anio": 2017
+},
+{
+"archivo": "D-041-d41_geologia_del_batolito_de_la_cordillera_oriental_en_el_segmento_de.pdf",
+"codigo": "41-D",
+"titulo": "D41 Geología del Batolito de la Cordillera Oriental en el Segmento de Vilcabamba, sur del Perú",
+"paginas": 184,
+"sin_texto": 9,
+"ocr": 91,
+"anio": 2023
+},
+{
+"archivo": "SL-041-geologia_del_cuadrangulo_de_canaire_25n_y_quiteni_24n3.pdf",
+"codigo": "41-SL",
+"titulo": "Geología del Cuadrángulo de Canaire (25ñ) y Quiteni (24ñ3)",
+"paginas": 67,
+"sin_texto": 8,
+"ocr": 23,
+"anio": 2021
 },
 {
 "archivo": "A-042-Boletin_Condorama_31t-Huancale_31x-Ocuviri_31u.pdf",
@@ -659,6 +830,15 @@
 "anio": 1995
 },
 {
+"archivo": "SL-057-mapa_geologico_del_cuadrangulo_de_lomitas_hoja_30l4.pdf",
+"codigo": "57-SL",
+"titulo": "Mapa geológico del cuadrángulo de Lomitas, hoja 30l4",
+"paginas": 57,
+"sin_texto": 11,
+"ocr": 20,
+"anio": 2024
+},
+{
 "archivo": "A058-Boletin_Velille-30s_Yauri-30t_Ayaviri-30u_Azangaro-30v.PDF",
 "codigo": "58-A",
 "titulo": "Velille-30s Yauri-30t Ayaviri-30u Azangaro-30v",
@@ -749,6 +929,24 @@
 "anio": 1996
 },
 {
+"archivo": "A-072-boletin_de_huanta_26_n_bol_72_a.pdf",
+"codigo": "72-A",
+"titulo": "BOLETIN DE HUANTA (26-Ñ), BOL. 72-A",
+"paginas": 214,
+"sin_texto": 47,
+"ocr": 162,
+"anio": 1996
+},
+{
+"archivo": "A-073-boletin_de_huancavelica_26_n_bol_73_a.pdf",
+"codigo": "73-A",
+"titulo": "BOLETIN DE HUANCAVELICA (26-N), BOL. 73-A",
+"paginas": 180,
+"sin_texto": 32,
+"ocr": 148,
+"anio": 1996
+},
+{
 "archivo": "A074-Boletin_Nuñoa-29u.pdf",
 "codigo": "74-A",
 "titulo": "Nuñoa-29u",
@@ -765,6 +963,15 @@
 "sin_texto": 12,
 "ocr": 232,
 "anio": 1996
+},
+{
+"archivo": "B-076-geoquimica_multiproposito_de_suelos_en_la_zona_jauja_acostambo.pdf",
+"codigo": "76-B",
+"titulo": "Geoquímica Multipropósito de Suelos en la zona Jauja-Acostambo",
+"paginas": 254,
+"sin_texto": 14,
+"ocr": 142,
+"anio": 2022
 },
 {
 "archivo": "A077-Boletin_Ambo-21k_Cerro_de_Pasco-22k_Ondores-23k-1.pdf",
@@ -855,6 +1062,15 @@
 "sin_texto": 0,
 "ocr": 11,
 "anio": 2018
+},
+{
+"archivo": "SL-009-geologia_del_cuadrangulo_de_querobamba.pdf",
+"codigo": "9-SL",
+"titulo": "Geología del cuadrángulo de Querobamba",
+"paginas": 44,
+"sin_texto": 8,
+"ocr": 6,
+"anio": 2021
 },
 {
 "archivo": "A-092-Boletin_Dos_de_Mayo-13m_Orellana_14m.pdf",
@@ -2648,6 +2864,15 @@
 "anio": 2019
 },
 {
+"archivo": "A6905-evaluacion_de_peligros_geologicos_en_el_distrito_de_punta_hermosa_regi.pdf",
+"codigo": "A6905",
+"titulo": "Evaluación de Peligros Geológicos en el distrito de Punta Hermosa, Región Lima, provincia Lima, distrito Punta Hermosa, paraje Punta Hermosa",
+"paginas": 31,
+"sin_texto": 0,
+"ocr": 9,
+"anio": 2019
+},
+{
 "archivo": "A6907-evaluacion_de_peligros_geologicos_ocasionado_por_lluvias_intensas_en.pdf",
 "codigo": "A6907",
 "titulo": "Evaluación de Peligros Geológicos ocasionado por lluvias intensas en los Sectores: Sivia y Tutumbaru, del distrito de Sivia. Región Ayacucho, provincia Huantar, distrito Sivia, paraje Sivia y Tutumbaru",
@@ -3296,6 +3521,60 @@
 "anio": 2022
 },
 {
+"archivo": "A7277-evaluacion_de_peligros_geologicos_por_flujo_de_detritos_en_el_sector_d.pdf",
+"codigo": "A7277",
+"titulo": "Evaluación de peligros geológicos por flujo de detritos en el sector de Uchcurumi [parte urbana I.E. 1116] de la comunidad campesina de Santa Bárbara. (Distrito, provincia y departamento Huancavelica)",
+"paginas": 50,
+"sin_texto": 0,
+"ocr": 22,
+"anio": 2022
+},
+{
+"archivo": "A7278-evaluacion_de_peligros_geologicos_por_deslizamientos_y_derrumbes_en_el.pdf",
+"codigo": "A7278",
+"titulo": "Evaluación de peligros geológicos por deslizamientos y derrumbes en el cerro Ccamana. Departamento Huancavelica, provincia Huancavelica, distrito Acoria, Paraje: Cerro Ccamana.",
+"paginas": 34,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2022
+},
+{
+"archivo": "A7286-evaluacion_de_peligros_geologicos_en_el_sector_cashaucro_departamento.pdf",
+"codigo": "A7286",
+"titulo": "Evaluación de peligros geológicos en el Sector Cashaucro. Departamento Lima, provincia Oyón, distrito Oyón",
+"paginas": 41,
+"sin_texto": 0,
+"ocr": 10,
+"anio": 2022
+},
+{
+"archivo": "A7288-evaluacion_de_peligros_geologicos_por_hundimiento_en_el_barrio_miraflo.pdf",
+"codigo": "A7288",
+"titulo": "Evaluación de peligros geológicos por hundimiento en el barrio Miraflores. Distrito Lircay, provincia Angaraes, departamento Huancavelica",
+"paginas": 60,
+"sin_texto": 0,
+"ocr": 28,
+"anio": 2022
+},
+{
+"archivo": "A7289-evaluacion_de_peligros_geologicos_en_el_sector_de_badopata_distrito_oy.pdf",
+"codigo": "A7289",
+"titulo": "Evaluación de peligros geológicos en el sector de Badopata. Distrito Oyón, provincia Oyón, departamento Lima",
+"paginas": 44,
+"sin_texto": 0,
+"ocr": 13,
+"anio": null
+},
+{
+"archivo": "A7291-evaluacion_por_peligro_de_deslizamientos_recientes_en_el_sector_pucall.pdf",
+"codigo": "A7291",
+"titulo": "Evaluación por peligro de deslizamientos recientes en el sector Pucallpa. Distrito Oyón, provincia Oyón, departamento Lima",
+"paginas": 52,
+"sin_texto": 0,
+"ocr": 16,
+"anio": 2022
+},
+{
 "archivo": "A7296-evaluacion_de_peligros_por_deslizamiento_flujo_en_el_sector.pdf",
 "codigo": "A7296",
 "titulo": "Evaluación de peligros por deslizamiento-flujo en el sector Mamancipajatun. Distrito y provincia Cajatambo, departamento Lima",
@@ -3305,6 +3584,150 @@
 "anio": 2022
 },
 {
+"archivo": "A7318-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_sector.pdf",
+"codigo": "A7318",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el sector de Yanalpan Wasurrumi. Distrito Andajes, provincia Oyón, departamento Lima",
+"paginas": 46,
+"sin_texto": 0,
+"ocr": 24,
+"anio": 2022
+},
+{
+"archivo": "A7324-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_sector.pdf",
+"codigo": "A7324",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el sector Unión Tarancato Alto. Distrito Pichari, provincia La Convención, departamento Cusco",
+"paginas": 30,
+"sin_texto": 0,
+"ocr": 12,
+"anio": 2019
+},
+{
+"archivo": "A7331-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_sector.pdf",
+"codigo": "A7331",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el sector Pajchicucho. Distrito Ongoy, provincia Chincheros, departamento de Apurímac",
+"paginas": 49,
+"sin_texto": 0,
+"ocr": 20,
+"anio": 2022
+},
+{
+"archivo": "A7351-caracterizacion_geologica_hidrogeologica_evaluacion_de_peligros_geolog.pdf",
+"codigo": "A7351",
+"titulo": "Caracterización geológica, hidrogeológica, evaluación de peligros geológicos por movimientos en masa e identificación de zonas de depósitos antropogénicos en la Costa Verde. Distritos Barranco, Chorrillos. Miraflores, San Isidro, Magdalena del Mar, San Miguel, pro",
+"paginas": 356,
+"sin_texto": 0,
+"ocr": 340,
+"anio": null
+},
+{
+"archivo": "A7369-evaluacion_de_peligros_geologicos_en_el_campus_universitario_de_paturp.pdf",
+"codigo": "A7369",
+"titulo": "Evaluación de peligros geológicos en el campus universitario de Paturpampa. Distrito Huancavelica, provincia Huancavelica, departamento Huancavelica",
+"paginas": 32,
+"sin_texto": 0,
+"ocr": 13,
+"anio": 2023
+},
+{
+"archivo": "A7393-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_centro.pdf",
+"codigo": "A7393",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el centro poblado La Perla. Distrito Atavillos Bajo, provincia Huaral, departamento Lima",
+"paginas": 53,
+"sin_texto": 0,
+"ocr": 18,
+"anio": 2023
+},
+{
+"archivo": "A7408-evaluacion_de_peligro_geologico_por_flujo_de_detritos_en_la_urbanizaci.pdf",
+"codigo": "A7408",
+"titulo": "Evaluación de peligro geológico por flujo de detritos en la urbanización El Cuadro. Distrito Chaclacayo, provincia Lima, departamento Lima",
+"paginas": 41,
+"sin_texto": 0,
+"ocr": 18,
+"anio": null
+},
+{
+"archivo": "A7430-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_sector.pdf",
+"codigo": "A7430",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el sector de acceso al anexo Unión Mantus. Distrito Vitoc, provincia Chanchamayo, departamento Junín",
+"paginas": 43,
+"sin_texto": 0,
+"ocr": 16,
+"anio": 2022
+},
+{
+"archivo": "A7437-evaluacion_de_peligros_geologicos_en_los_locales_de_yanacoto_i_y_ii_di.pdf",
+"codigo": "A7437",
+"titulo": "Evaluación de peligros geológicos en los locales de Yanacoto I y II. Distrito Lurigancho, provincia Lima, departamento Lima",
+"paginas": 26,
+"sin_texto": 0,
+"ocr": 9,
+"anio": 2023
+},
+{
+"archivo": "A7442-evaluacion_de_peligros_geologicos_por_caida_de_rocas_en_el_asentamient.pdf",
+"codigo": "A7442",
+"titulo": "Evaluación de peligros geológicos por caída de rocas en el Asentamiento Humano “Diente de Oro”. Distrito Santiago de Surco, provincia Lima, departamento Lima",
+"paginas": 47,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2023
+},
+{
+"archivo": "A7446-evaluacion_del_impacto_ocasionado_por_el_aluvion_del_20_03_2023_en_los.pdf",
+"codigo": "A7446",
+"titulo": "Evaluación del impacto ocasionado por el aluvión del 20/03/2023 en los centros poblados Santa Rosa de Quives, Arahuay, Licahuasi y laguna Yarcán. Distritos Santa Rosa de Quives y Arahuay, provincia Canta, departamento Lima",
+"paginas": 64,
+"sin_texto": 0,
+"ocr": 21,
+"anio": 2023
+},
+{
+"archivo": "A7449-evaluacion_de_peligros_geologicos_por_movimientos_en_masa_en_el_distri.pdf",
+"codigo": "A7449",
+"titulo": "Evaluación de peligros geológicos por movimientos en masa en el distrito San Bartolo, provincia Lima, departamento Lima",
+"paginas": 50,
+"sin_texto": 0,
+"ocr": 16,
+"anio": 2023
+},
+{
+"archivo": "A7451-evaluacion_de_peligros_geologicos_por_deslizamiento_en_la_quebrada_saq.pdf",
+"codigo": "A7451",
+"titulo": "Evaluación de peligros geológicos por deslizamiento en la quebrada Saqramayo entre las A.P.V. El Bosque y Alto San Martín. Distrito Cusco, provincia Cusco departamento Cusco",
+"paginas": 30,
+"sin_texto": 0,
+"ocr": 13,
+"anio": 2023
+},
+{
+"archivo": "A7458-informe_final_evaluacion_de_peligros_geologicos_en_los_locales_de_yana.pdf",
+"codigo": "A7458",
+"titulo": "Informe final: Evaluación de peligros geológicos en los locales de Yanacoto I y II. Distrito Lurigancho-Chosica, provincia Lima, departamento Lima",
+"paginas": 44,
+"sin_texto": 0,
+"ocr": 18,
+"anio": null
+},
+{
+"archivo": "A7463-evaluacion_de_zonas_criticas_por_peligros_geologicos_ante_fenomeno_el.pdf",
+"codigo": "A7463",
+"titulo": "Evaluación de zonas críticas por peligros geológicos ante Fenómeno El Niño 2023-2024 en el departamento de Lima. Tomo II: Lima Provincias",
+"paginas": 240,
+"sin_texto": 0,
+"ocr": 21,
+"anio": 2023
+},
+{
+"archivo": "A7465-evaluacion_de_peligros_geologicos_en_la_comunidad_campesina_de_ayai_di.pdf",
+"codigo": "A7465",
+"titulo": "Evaluación de peligros geológicos en la comunidad campesina de Ayai. Distrito Independencia, provincia Vilcas Huamán, departamento Ayacucho",
+"paginas": 31,
+"sin_texto": 0,
+"ocr": 9,
+"anio": null
+},
+{
 "archivo": "A7469-evaluacion_de_peligros_geologicos_sector_millpo_huancavelica.pdf",
 "codigo": "A7469",
 "titulo": "Evaluación de peligros geológicos por movimientos en masa en el sector Millpo y alrededores. Distrito Cochabamba, provincia Tayacaja, departamento Huancavelica",
@@ -3312,6 +3735,51 @@
 "sin_texto": 0,
 "ocr": 10,
 "anio": 2023
+},
+{
+"archivo": "A7474-evaluacion_de_peligros_geologicos_en_el_centro_poblado_pacchancca_dist.pdf",
+"codigo": "A7474",
+"titulo": "Evaluación de peligros geológicos en el centro poblado Pacchancca. Distrito de Chaca, provincia de Huanta, departamento de Ayacucho",
+"paginas": 34,
+"sin_texto": 0,
+"ocr": 11,
+"anio": 2023
+},
+{
+"archivo": "A7475-evaluacion_de_peligros_geologicos_en_las_quebradas_yana_piruro_yuracc.pdf",
+"codigo": "A7475",
+"titulo": "Evaluación de peligros geológicos en las quebradas Yana Piruro, Yuracc Ccacc y Cachichamna de Pampa Wiruypaccha. Distrito Concepción, provincia Vilcas Huamán, departamento de Ayacucho",
+"paginas": 46,
+"sin_texto": 0,
+"ocr": 18,
+"anio": 2024
+},
+{
+"archivo": "A7480-evaluacion_geologica_por_presencia_de_falla_en_el_centro_poblado_husnu.pdf",
+"codigo": "A7480",
+"titulo": "Evaluación geológica por presencia de falla en el centro poblado Husnupata. Departamento Huancavelica, provincia Huancavelica, distrito Yauli",
+"paginas": 9,
+"sin_texto": 0,
+"ocr": 2,
+"anio": null
+},
+{
+"archivo": "A7487-evaluacion_geologica_del_deslizamiento_de_aurahua_distrito_aurahua_pro.pdf",
+"codigo": "A7487",
+"titulo": "Evaluación geológica del deslizamiento de Aurahuá, distrito Aurahuá, provincia Castrovirreyna, departamento Huancavelica",
+"paginas": 38,
+"sin_texto": 0,
+"ocr": 16,
+"anio": 2024
+},
+{
+"archivo": "Xohioki-SL-geologia_del_cuadrangulo_de_huanta_hoja_26n.pdf",
+"codigo": "Xohioki-SL",
+"titulo": "Geología del Cuadrángulo de Huanta Hoja 26ñ",
+"paginas": 58,
+"sin_texto": 0,
+"ocr": 16,
+"anio": 2019
 }
 ]
 }

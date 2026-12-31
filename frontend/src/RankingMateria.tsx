@@ -13,6 +13,7 @@ import type { CeldaCalor } from "./Ranking";
 import ActualizacionRanking, { type Actualizacion } from "./ActualizacionRanking";
 import { EditorCostos, useCostos } from "./CostoPlanta";
 import { costoPlanta, hayCostos, kmDeRanking, soles } from "./costos";
+import RankingLocal from "./RankingLocal";
 
 type Nivel = "alta" | "media" | "baja" | "no";
 interface Cita { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean; nivel: Nivel; puntaje: number; a_favor: string[]; en_contra: string[];
@@ -73,6 +74,8 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
 }) {
   const [datos, setDatos] = useState<Datos | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // «Estudios locales» primero (31/12/2026, pedido del usuario): lo que dicen los documentos de ese lugar
+  const [vista, setVista] = useState<"loc" | "carta">("loc");
   const [prio, setPrio] = useState<1 | 2 | 3>(2);
   const [dist, setDist] = useState<(typeof DIST)[number]>(0);
   const [soloLibre, setSoloLibre] = useState(false);
@@ -102,11 +105,12 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
   const pag = usePaginas(lista);
 
   useEffect(() => {   // mapa de calor: más fuerte = mejor prioridad y más cerca
+    if (vista === "loc") return;   // lo pinta RankingLocal
     onMapa(lista.slice(0, Math.max(400, pag.fin)).flatMap((f, i) => {
       const c = celda25(f.codigo);
       return c ? [{ codigo: f.codigo, sur: c.sur, oeste: c.oeste, norte: c.norte, este: c.este, puntaje: 4 - f.prioridad, puesto: i + 1 }] : [];
     }));
-  }, [lista, pag.fin, onMapa]);
+  }, [lista, pag.fin, onMapa, vista]);
 
   function csv() {
     const cab = "puesto;prioridad;motivo;cuadricula;km_carretera;km_planta_recta;unidad;carta;roca;lectura_carta;a_favor;en_contra;ha_lectura_alta;ha_lectura_media;ha_lectura_baja;"
@@ -132,6 +136,10 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
   return (
     <div className="panel-ranking">
       <div className="cab-pet"><b><Trophy size={17} /> Ranking · {datos?.nombre ?? material}</b><button onClick={onCerrar} aria-label="Cerrar"><X size={16} /></button></div>
+      <div className="filtros-rk criterio-rk">
+        <label>Criterio</label>{seg(vista, setVista, [["loc", "Estudios locales"], ["carta", "Carta y química (P1–P3)"]])}
+      </div>
+      {vista === "loc" ? <RankingLocal material={material} onIr={onIr} onMapa={onMapa} /> : <>
       <small className="explica"><b>P1</b> = análisis de grado vidrio a ≤ 10 km <b>de una unidad que está en la cuadrícula</b> ·
         <b> P2</b> = análisis «casi apto» de la misma unidad, o la carta o un boletín describen bien la roca · <b>P3</b> = solo la
         nombra. Dentro de cada prioridad, la más cercana a la planta POR CARRETERA. Carta 1:50 000 (la 1:100 000 solo donde no
@@ -263,6 +271,7 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
             muestra cae sobre un depósito, la unidad de la roca más cercana a ≤ 1 km). Censo del {datos.actualizado}.</small>
         </>
       )}
+      </>}
     </div>
   );
 }

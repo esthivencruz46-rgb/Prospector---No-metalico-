@@ -405,3 +405,99 @@ def materia_celda(material: str, codigo: str) -> dict | None:
     if not r:
         return None
     return next(({**f, "total": len(r["filas"])} for f in r["filas"] if f["codigo"] == codigo), None)
+
+
+# ---- RANKING POR ESTUDIOS LOCALES (31/12/2026, pedido del usuario: «ME interesa primero la parte local»):
+# datos/ranking_local.json (scripts/ranking_local.py) = cada mención de la búsqueda por palabras clave en los documentos
+# a <= 300 km de la planta, ubicada en su cuadrícula (lugar nombrado, punto del informe técnico o la unidad en el área
+# de una carta local). Aquí se le une lo de la carta y la ruta AL DÍA (cambian con la actualización del ranking) y se
+# ordena: nivel efectivo (la química citada buena vale como alta) → nivel del texto → química → certeza → documentos
+# que la describen → lectura de la carta → km; cada fila lleva además el % libre y utilizable de la cuadrícula.
+_cache_loc: dict = {"mtime": None, "datos": None}
+_ORD_CARTA = {"alta": 0, "media": 1, "baja": 2, "no": 3}
+
+
+def _local_json() -> dict:
+    ruta = os.path.join(DATOS, "ranking_local.json")
+    try:
+        m = os.path.getmtime(ruta)
+    except OSError:
+        return {}
+    if _cache_loc["mtime"] != m:
+        with open(ruta, encoding="utf-8") as fh:
+            _cache_loc.update(datos=json.load(fh), mtime=m)
+    return _cache_loc["datos"]
+
+
+_cache_libre: dict = {"clave": None, "datos": {}}
+
+
+def _libre_celdas() -> dict:
+    """{cuadrícula: {util_pct, libre_pct}} del catastro de los rankings (censo de libres de la sílice y el de las materias
+    primas): el % libre y utilizable es de la cuadrícula (sin derechos mineros, áreas protegidas, ciudad, chacras ni
+    vías), sirve para cualquier materia prima. Sin dato = la cuadrícula no entró en esos censos."""
+    rutas = [os.path.join(DATOS, n) for n in ("libres_materias.json", "censo_libres.json")]
+    clave = tuple(os.path.getmtime(r) if os.path.exists(r) else 0 for r in rutas)
+    if _cache_libre["clave"] != clave:
+        out = {}
+        try:
+            with open(rutas[0], encoding="utf-8") as fh:
+                for k, v in json.load(fh).items():
+                    if isinstance(v, dict) and v.get("ok") and "|" in k:
+                        out[k.split("|", 1)[1]] = {"util_pct": v.get("util_pct"), "libre_pct": v.get("libre_pct")}
+        except (OSError, ValueError):
+            pass
+        for k, v in _leer("censo_libres.json").items():
+            if isinstance(v, dict) and v.get("ok"):
+                out[k] = {"util_pct": v.get("util_pct_celda"), "libre_pct": v.get("libre_pct_celda")}
+        _cache_libre.update(clave=clave, datos=out)
+    return _cache_libre["datos"]
+
+
+def local(material: str) -> dict | None:
+    d = _local_json()
+    m = (d.get("materias") or {}).get(material)
+    if m is None:
+        return None
+    if material == "arena_silicea":
+        carta = {f["codigo"]: {"nivel": f["nivel"], "unidad": f["unidad"], "puesto": f["puesto"], "km2_libre": f["km2_libre"],
+                               "selva": f["selva"], "ruta": f.get("ruta"), "quimica": f.get("quimica_cerca")}
+                 for f in descripcion()}
+    else:
+        r = materia(material) or {}
+        carta = {f["codigo"]: {"nivel": f["nivel"], "unidad": (f.get("mejor") or {}).get("unidad"), "puesto": f["puesto"],
+                               "prioridad": f["prioridad"], "ruta": f.get("ruta"),
+                               "ha_libre_util": (f.get("libre") or {}).get("ha_interes_util"),
+                               "libre_pct": (f.get("libre") or {}).get("libre_pct")}
+                 for f in r.get("filas") or []}
+    viales = _leer("rutas_ranking.json")
+    libres = _libre_celdas()
+    filas = []
+    for c in m.get("celdas") or []:
+        ca = carta.get(c["codigo"])
+        ruta = (ca or {}).get("ruta") or {k: x for k, x in (viales.get(c["codigo"]) or {}).items() if k != "t"} or None
+        filas.append({**c, "carta": {k: v for k, v in ca.items() if k != "ruta"} if ca else None, "ruta": ruta,
+                      "libre": libres.get(c["codigo"])})
+
+    def km_via(f):
+        return f["ruta"]["km_total"] if f.get("ruta") and f["ruta"].get("km_total") else f["km_fabrica"] * 1.35
+    filas.sort(key=lambda f: (*f["k"], _ORD_CARTA.get((f["carta"] or {}).get("nivel"), 4), km_via(f)))
+    for i, f in enumerate(filas, 1):
+        f["puesto"] = i
+    return {"material": material, "nombre": m.get("nombre"), "generado": d.get("generado"), "lectura": d.get("lectura"),
+            "radio_km": d.get("radio_km"), "sin_ubicar": m.get("sin_ubicar", 0), "documentos": d.get("documentos") or {},
+            "actualizacion": actualizacion(), "filas": filas}
+
+
+def local_celda(material: str, codigo: str) -> dict | None:
+    r = local(material)
+    if not r:
+        return None
+    f = next((x for x in r["filas"] if x["codigo"] == codigo), None)
+    if not f:
+        return None
+    docs = r["documentos"]
+    usados = set(f["docs"]) | {e.get("doc") for e in f.get("antecedentes", [])} \
+        | {(e.get("superada_por") or {}).get("doc") for e in f.get("antecedentes", [])}
+    usados.discard(None)
+    return {**f, "total": len(r["filas"]), "documentos": {c: docs[c] for c in usados if c in docs}}

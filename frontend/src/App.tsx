@@ -28,6 +28,7 @@ import PanelPetitorio, { usePetitorio, type Expediente } from "./Petitorio";
 import { cuadriculas100, etiquetaPet, petitorioPropio, type ResultadoC100 } from "./cuadriculas100";
 import Ranking, { type CeldaCalor } from "./Ranking";
 import RankingMateria, { MATERIAS_CON_RANKING, MateriaCelda } from "./RankingMateria";
+import { LocalCelda, MATERIAS_LOCAL } from "./RankingLocal";
 import EmitCelda, { type CapaEmit, type MineralesEmit } from "./EmitCelda";
 import Biblioteca from "./Biblioteca";
 import Fuentes from "./Fuentes";
@@ -4658,6 +4659,10 @@ export default function App() {
                   <Satellite size={15} /> <span>{modoS2 ? "S2 sí" : "S2 no"}</span>
                 </button>
               </div>
+            )}
+            {celdaArea && MATERIAS_LOCAL.includes(materiaSel?.id ?? "arena_silicea") && (
+              <LocalCelda material={materiaSel?.id ?? "arena_silicea"} codigo={celdaArea.base ?? celdaArea.codigo}
+                onRanking={() => { setVerRanking(true); setVerSuper(false); setVerBarrido(false); setVerPetitorio(false); setVerCapas(false); }} />
             )}
             {celdaArea && conLectura && (
               <MateriaCelda material={materiaSel.id} codigo={celdaArea.base ?? celdaArea.codigo}

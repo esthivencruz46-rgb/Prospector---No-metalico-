@@ -104,11 +104,27 @@ def _anio_de(texto: str) -> int | None:
 
 
 def _link(a: dict) -> str | None:
+    """Enlace del documento. 31/12/2026: las cartas Serie L preliminares se descargan del servidor de archivos de
+    GEOCATMIN con ESPACIOS en la dirección («…/Boletin/Serie L/Boletines/Boletin Serie L 24k -preliminar.pdf»): antes
+    se cortaba en el primer espacio y el enlace quedaba roto; ahora los espacios van como %20."""
     for k in ("REPOSITORIO", "URL_REPOSITORIO", "URL_REPOSI", "URL_WEB", "LINK", "URL"):
         v = str(a.get(k) or "").strip()
         if v.startswith("http") and "metadat" not in v:
-            return v.split()[0]
+            return re.sub(r"\s+", "%20", v)
     return None
+
+
+def codigo_sintetico(d: dict) -> str:
+    """Código propio y estable de un documento que el índice de INGEMMET no numera (31/12/2026: 39 documentos, p. ej.
+    las cartas Serie L preliminares y estudios de peligros de la Serie C sin número): «X» + 6 LETRAS (a–p) sacadas del
+    título y la capa + «-» + su serie («Xkdmpab-SL»). Solo letras para que ningún buscador de códigos lea «…3-C» como
+    el boletín 3-C. Así la biblioteca lo reconoce en el nombre del archivo (biblioteca.codigo_de), la app lo marca como
+    «tengo» y entra en la lectura por palabras clave."""
+    import hashlib
+    hx = hashlib.sha1(f"{d.get('capa')}|{plano(d.get('titulo') or '')}".encode("utf-8")).hexdigest()[:6]
+    h = "".join("abcdefghijklmnop"[int(c, 16)] for c in hx)
+    s = d.get("serie") if d.get("serie") in SERIES and d.get("serie") not in ("?", "IT", "L") else "OT"
+    return f"X{h}-{s}"
 
 
 def serie_de(codigo: str | None) -> str:
@@ -117,6 +133,9 @@ def serie_de(codigo: str | None) -> str:
         return "?"
     if re.fullmatch(r"A\d{4}", codigo):
         return "IT"
+    m = re.fullmatch(r"X[a-p]{6}-([A-Z]{1,2})", codigo)      # código propio (codigo_sintetico)
+    if m:
+        return m.group(1) if m.group(1) in SERIES else "OT"
     m = re.fullmatch(r"\d{1,3}-([A-Z]{1,2})", codigo)
     if not m:
         return "?"
@@ -332,8 +351,33 @@ def _leer_cache(clave: str, ruta: Path, leer):
     return v
 
 
+# Documentos que el índice de INGEMMET NO numera pero cuyo boletín SÍ tiene número (31/12/2026, leído en la portada de
+# los PDF del repositorio): se usan con su número real, así no quedan dos veces (el que bajó el usuario y el del índice).
+ALIAS = {"Xalmfap-SL": "29-SL",     # Geología del cuadrángulo de Matucana, hojas 24k2, 24k3 y 24k4
+         "Xjffnjl-SL": "30-SL",     # Machupicchu (27q2, 27q3), Pacaypata (27p2, 27p3, 27p4) y San Miguel (27o1)
+         "Xdinagm-SL": "31-SL",     # Huancapi, hojas 28ñ
+         "Xeoalnc-SL": "57-SL"}     # el índice trae el «Mapa geológico… Lomitas, hoja 30l4»; su boletín es el L-57 (2024)
+
+
+def _con_codigos(c: dict) -> dict:
+    """Documentos sin número en el índice → código propio (codigo_sintetico) o, si ya se sabe, su número real (ALIAS);
+    enlaces con espacios → %20."""
+    for d in c.get("documentos") or []:
+        if not d.get("codigo"):
+            propio = codigo_sintetico(d)
+            if propio in ALIAS:
+                d["codigo"], d["alias_de"] = ALIAS[propio], propio
+            else:
+                d["codigo"] = propio
+                d["codigo_propio"] = True
+        if d.get("link") and " " in d["link"]:
+            d["link"] = re.sub(r"\s+", "%20", d["link"].strip())
+    return c
+
+
 def catalogo() -> dict:
-    return _leer_cache("catalogo", CATALOGO, lambda p: json.loads(p.read_text(encoding="utf-8"))) or {"documentos": []}
+    return _leer_cache("catalogo", CATALOGO,
+                       lambda p: _con_codigos(json.loads(p.read_text(encoding="utf-8")))) or {"documentos": []}
 
 
 # ---------------------------------------------------------------- 2. biblioteca del usuario

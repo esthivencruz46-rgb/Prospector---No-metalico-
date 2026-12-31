@@ -1,5 +1,5 @@
 {
-"actualizado": "2026-12-31 02:41",
+"actualizado": "2026-12-31 11:59",
 "columnas": [
 {
 "codigo": "31-A",
@@ -1287,6 +1287,416 @@
 "imagen": "A6710-evaluacion_de_peligros_geologicos__p6.jpg",
 "ancho": 1148,
 "alto": 1666
+},
+{
+"codigo": "A7351",
+"archivo": "A7351-caracterizacion_geologica_hidrogeologica_evaluacion_de_peligros_geolog.pdf",
+"pagina": 48,
+"titulo": "Figura 21. Columna estratigráfica medida en la Escalera Tenderini (Chorrillos) frente al Club Regatas",
+"unidades": [],
+"imagen": "A7351-caracterizacion_geologica_hidrogeo_p48.jpg",
+"ancho": 1268,
+"alto": 1545
+},
+{
+"codigo": "A7351",
+"archivo": "A7351-caracterizacion_geologica_hidrogeologica_evaluacion_de_peligros_geolog.pdf",
+"pagina": 49,
+"titulo": "Figura 22. Columna estratigráfica medida en la Escalera Malecón Grau (Chorrillos) donde se",
+"unidades": [],
+"imagen": "A7351-caracterizacion_geologica_hidrogeo_p49.jpg",
+"ancho": 1260,
+"alto": 1786
+},
+{
+"codigo": "A7351",
+"archivo": "A7351-caracterizacion_geologica_hidrogeologica_evaluacion_de_peligros_geolog.pdf",
+"pagina": 50,
+"titulo": "Figura 23. Columna estratigráfica medida en la Escalera Bajada Media Luna (Magdalena) donde se",
+"unidades": [],
+"imagen": "A7351-caracterizacion_geologica_hidrogeo_p50.jpg",
+"ancho": 1258,
+"alto": 1801
+},
+{
+"codigo": "73-A",
+"archivo": "A-073-boletin_de_huancavelica_26_n_bol_73_a.pdf",
+"pagina": 29,
+"titulo": "Fig. 6: Columna estratigrafica generalizada",
+"unidades": [
+"acobamba",
+"aramachay",
+"armbo",
+"caudalosa",
+"chambara",
+"chayllacatana",
+"chulee",
+"chunumayo",
+"condorsinga",
+"excelsior",
+"goyllarisquizga",
+"julcani",
+"litoestratigrafica",
+"mitu",
+"monotona",
+"rumiohaca"
+],
+"imagen": "A-073-boletin_de_huancavelica_26_n_bol_7_p29.jpg",
+"ancho": 1274,
+"alto": 1800
+},
+{
+"codigo": "11-SL",
+"archivo": "SL-011-geologia_del_cuadrangulo_de_llochegua_hojas_25o1_25o2_25o3_25o4.pdf",
+"pagina": 17,
+"titulo": "Figura 1.6 Columna estratigráfica de los cuadrángulos de Llochegua, Río Picha y San Francisco (Monge, R., Valencia, M.,",
+"unidades": [
+"ambo",
+"ananea",
+"cabanillas",
+"chonta",
+"copacabana",
+"mainique",
+"oriente",
+"precambrico",
+"sandia",
+"tarma",
+"vivian",
+"yahuarango"
+],
+"imagen": "SL-011-geologia_del_cuadrangulo_de_lloch_p17.jpg",
+"ancho": 1273,
+"alto": 1800
+},
+{
+"codigo": "11-SL",
+"archivo": "SL-011-geologia_del_cuadrangulo_de_llochegua_hojas_25o1_25o2_25o3_25o4.pdf",
+"pagina": 42,
+"titulo": "Figura 2.9 Columna estratigráfica del Grupo Ambo (parte inferior) ubicada en el afluente del río Mayapo.",
+"unidades": [
+"ambo",
+"shinai",
+"verde"
+],
+"imagen": "SL-011-geologia_del_cuadrangulo_de_lloch_p42.jpg",
+"ancho": 1063,
+"alto": 1398
+},
+{
+"codigo": "14-SL",
+"archivo": "SL-014-geologia_del_cuadrangulo_de_chincheros_hojas_28o4.pdf",
+"pagina": 18,
+"titulo": "Figura 2.3 Columna estratigráfica del Grupo Mitu levantada entre Concepción y Pucará. La base de la",
+"unidades": [
+"mitu"
+],
+"imagen": "SL-014-geologia_del_cuadrangulo_de_chinc_p18.jpg",
+"ancho": 1273,
+"alto": 1800
+},
+{
+"codigo": "18-SL",
+"archivo": "SL-018-geologia_del_cuadrangulo_de_andamarca_hoja_24n.pdf",
+"pagina": 42,
+"titulo": "Figura 2.24 Columna litoestratigráfica de la Formación Santo Domingo, miembro Acobamba. Ubicado al sur del poblado de la Unión y margen",
+"unidades": [
+"acobamba",
+"copacabana",
+"santo"
+],
+"imagen": "SL-018-geologia_del_cuadrangulo_de_andam_p42.jpg",
+"ancho": 1273,
+"alto": 1800
+},
+{
+"codigo": "18-SL",
+"archivo": "SL-018-geologia_del_cuadrangulo_de_andamarca_hoja_24n.pdf",
+"pagina": 44,
+"titulo": "Figura 2.26 Columna litoestratigráfica de la Formación Santo Domingo, miembro Andamarca. Ubicado al sureste del poblado de Andamarca",
+"unidades": [
+"andamarca",
+"antacalla",
+"santo"
+],
+"imagen": "SL-018-geologia_del_cuadrangulo_de_andam_p44.jpg",
+"ancho": 1273,
+"alto": 1800
+},
+{
+"codigo": "20-SL",
+"archivo": "SL-020-geologia_del_cuadrangulo_de_san_francisco_hoja_26o.pdf",
+"pagina": 35,
+"titulo": "Figura 2.2 Columna estratigráfica fraccionada de San Luis-Ubiato (coordenadas de inicio: 8607714N-639037E)",
+"unidades": [],
+"imagen": "SL-020-geologia_del_cuadrangulo_de_san_f_p35.jpg",
+"ancho": 1253,
+"alto": 1644
+},
+{
+"codigo": "20-SL",
+"archivo": "SL-020-geologia_del_cuadrangulo_de_san_francisco_hoja_26o.pdf",
+"pagina": 36,
+"titulo": "Figura 2.3 Columna estratigráfica fraccionada de Monterrico (coordenadas de inicio: 8602374N-624706E)",
+"unidades": [],
+"imagen": "SL-020-geologia_del_cuadrangulo_de_san_f_p36.jpg",
+"ancho": 1103,
+"alto": 1801
+},
+{
+"codigo": "28-SL",
+"archivo": "SL-028-geologia_de_los_cuadrangulos_de_tupe_26l2_26l3_26l4_y_conayca_26m2_26m.pdf",
+"pagina": 21,
+"titulo": "Figura 2.1 Columna estratigráfica generalizada: sectores occidental y oriental del cuadrángulo de Tupe 26l",
+"unidades": [
+"paleoceno"
+],
+"imagen": "SL-028-geologia_de_los_cuadrangulos_de_t_p21.jpg",
+"ancho": 1357,
+"alto": 1485
+},
+{
+"codigo": "28-SL",
+"archivo": "SL-028-geologia_de_los_cuadrangulos_de_tupe_26l2_26l3_26l4_y_conayca_26m2_26m.pdf",
+"pagina": 41,
+"titulo": "Figura 3.1 Columna estratigráfica generalizada del cuadrángulo de Conayca, hojas 26m2, 26m3.",
+"unidades": [
+"chulec"
+],
+"imagen": "SL-028-geologia_de_los_cuadrangulos_de_t_p41.jpg",
+"ancho": 985,
+"alto": 1801
+},
+{
+"codigo": "29-SL",
+"archivo": "SL-029-geologia_del_cuadrangulo_de_matucana_hojas_24k2_24k3_y_24k4.pdf",
+"pagina": 16,
+"titulo": "Figura 2.2 Columna litoestratigráfica generalizada del cuadrángulo de Matucana (Proyecto GR67A).",
+"unidades": [
+"campaniano",
+"casapalca",
+"excelsior",
+"mitu",
+"tarma"
+],
+"imagen": "SL-029-geologia_del_cuadrangulo_de_matuc_p16.jpg",
+"ancho": 1254,
+"alto": 1801
+},
+{
+"codigo": "30-SL",
+"archivo": "SL-030-geologia_de_los_cuadrangulos_de_machupicchu_27q2_27q3_pacaypata_27p2_2.pdf",
+"pagina": 17,
+"titulo": "Figura 2.1 Columna estratigráfica generalizada de los cuadrángulos Machupicchu hojas 27q2, 27q3, Pacaypata hojas 27p2, 27p3,",
+"unidades": [
+"cabanillas",
+"copacabana",
+"infenor",
+"iscaybamba",
+"maras",
+"mitu",
+"munani",
+"ollantaytambo",
+"puno",
+"supenor",
+"tarma",
+"vilquechico"
+],
+"imagen": "SL-030-geologia_de_los_cuadrangulos_de_m_p17.jpg",
+"ancho": 1282,
+"alto": 1452
+},
+{
+"codigo": "30-SL",
+"archivo": "SL-030-geologia_de_los_cuadrangulos_de_machupicchu_27q2_27q3_pacaypata_27p2_2.pdf",
+"pagina": 32,
+"titulo": "Figura 2.7 Columna estratigráfica del Grupo Tarma - Copacabana",
+"unidades": [
+"estructura",
+"tarma"
+],
+"imagen": "SL-030-geologia_de_los_cuadrangulos_de_m_p32.jpg",
+"ancho": 1315,
+"alto": 1801
+},
+{
+"codigo": "33-SL",
+"archivo": "SL-033-geologia_de_cuadrangulo_de_chancay_24i2.pdf",
+"pagina": 20,
+"titulo": "Figura 2.4 Columna litoestratigráfica parcial de la Formación Puente Inga en el margen derecho del río Chillón.",
+"unidades": [
+"puente"
+],
+"imagen": "SL-033-geologia_de_cuadrangulo_de_chanca_p20.jpg",
+"ancho": 1408,
+"alto": 1446
+},
+{
+"codigo": "33-SL",
+"archivo": "SL-033-geologia_de_cuadrangulo_de_chancay_24i2.pdf",
+"pagina": 26,
+"titulo": "Figura 2.9 Columna litoestratigráfica levantada en las laderas de cerro Paredes hasta pampa Piedras",
+"unidades": [
+"atocongo",
+"pamplona"
+],
+"imagen": "SL-033-geologia_de_cuadrangulo_de_chanca_p26.jpg",
+"ancho": 1007,
+"alto": 1801
+},
+{
+"codigo": "34-SL",
+"archivo": "SL-034-geologia_del_cuadrangulo_de_castrovirreyna_hojas_27m1_27m2_27m3_27m4.pdf",
+"pagina": 25,
+"titulo": "Figura 2.5 Columna estratigráfica esquemática de la Formación Tantará. En la base afloran lavas andesíticas violáceas y en",
+"unidades": [
+"tantara"
+],
+"imagen": "SL-034-geologia_del_cuadrangulo_de_castr_p25.jpg",
+"ancho": 1273,
+"alto": 1800
+},
+{
+"codigo": "38-SL",
+"archivo": "SL-038-geologia_del_cuadrangulo_de_chosica_hojas_24j1_24j2_24j3_y_24j4.pdf",
+"pagina": 23,
+"titulo": "Figura 2.7 Columna estratigráfica de la Formación Yangas aflorante en la cercanía del poblado del mismo nombre y cerro El Reloj A)",
+"unidades": [
+"yangas"
+],
+"imagen": "SL-038-geologia_del_cuadrangulo_de_chosi_p23.jpg",
+"ancho": 1105,
+"alto": 1801
+},
+{
+"codigo": "38-SL",
+"archivo": "SL-038-geologia_del_cuadrangulo_de_chosica_hojas_24j1_24j2_24j3_y_24j4.pdf",
+"pagina": 24,
+"titulo": "Figura 2.8 Columnas litoestratigráficas de la Formación Huarangal en el cerro Conde cerca al poblado Huarangal y Tres Unidos A) brechas volcánicas de la base",
+"unidades": [
+"huarangal",
+"quilmana"
+],
+"imagen": "SL-038-geologia_del_cuadrangulo_de_chosi_p24.jpg",
+"ancho": 944,
+"alto": 1801
+},
+{
+"codigo": "38-SL",
+"archivo": "SL-038-geologia_del_cuadrangulo_de_chosica_hojas_24j1_24j2_24j3_y_24j4.pdf",
+"pagina": 29,
+"titulo": "Figura 2.12 Columna litoestratigráfica de la Formación Arahuay entre el puente Autisha y la represa Huinco: A) afloramiento en",
+"unidades": [
+"arahuay",
+"convoluta"
+],
+"imagen": "SL-038-geologia_del_cuadrangulo_de_chosi_p29.jpg",
+"ancho": 1035,
+"alto": 1771
+},
+{
+"codigo": "38-SL",
+"archivo": "SL-038-geologia_del_cuadrangulo_de_chosica_hojas_24j1_24j2_24j3_y_24j4.pdf",
+"pagina": 30,
+"titulo": "Figura 2.13 Columna litoestratigráfica correspondiente a la Formación Arahuay, en los alrededores de la localidad de Pariamarca,",
+"unidades": [
+"arahuay"
+],
+"imagen": "SL-038-geologia_del_cuadrangulo_de_chosi_p30.jpg",
+"ancho": 1239,
+"alto": 1558
+},
+{
+"codigo": "38-SL",
+"archivo": "SL-038-geologia_del_cuadrangulo_de_chosica_hojas_24j1_24j2_24j3_y_24j4.pdf",
+"pagina": 43,
+"titulo": "Figura 2.23 Columna litoestratigráfica de los depósitos de tobas de la meseta de Marcahuasi: A) vista de lavas gris rojizo del Grupo Rímac; B)",
+"unidades": [
+"marcahuasi",
+"rimac"
+],
+"imagen": "SL-038-geologia_del_cuadrangulo_de_chosi_p43.jpg",
+"ancho": 1395,
+"alto": 1666
+},
+{
+"codigo": "41-SL",
+"archivo": "SL-041-geologia_del_cuadrangulo_de_canaire_25n_y_quiteni_24n3.pdf",
+"pagina": 23,
+"titulo": "Figura 2.7 Columna estratigráfica parcial y generalizada del Grupo Cabanillas, medida en ambas márgenes del río Mantaro entre la",
+"unidades": [
+"cabanillas"
+],
+"imagen": "SL-041-geologia_del_cuadrangulo_de_canai_p23.jpg",
+"ancho": 1277,
+"alto": 1678
+},
+{
+"codigo": "41-SL",
+"archivo": "SL-041-geologia_del_cuadrangulo_de_canaire_25n_y_quiteni_24n3.pdf",
+"pagina": 25,
+"titulo": "Figura 2.9 Columna estratigráfica parcial y generalizada del Grupo Ambo, medida medida en la carretera Puerto Ene-Selva de Oro. Hoja",
+"unidades": [
+"ambo"
+],
+"imagen": "SL-041-geologia_del_cuadrangulo_de_canai_p25.jpg",
+"ancho": 1302,
+"alto": 1728
+},
+{
+"codigo": "41-SL",
+"archivo": "SL-041-geologia_del_cuadrangulo_de_canaire_25n_y_quiteni_24n3.pdf",
+"pagina": 29,
+"titulo": "Figura 2.11 Columna estratigráfica parcial y generalizada del Grupo Tarma, medida en la carretera Puerto Ene-Selva de Oro. Hoja 25ñ1.",
+"unidades": [
+"tarma"
+],
+"imagen": "SL-041-geologia_del_cuadrangulo_de_canai_p29.jpg",
+"ancho": 1346,
+"alto": 1777
+},
+{
+"codigo": "41-SL",
+"archivo": "SL-041-geologia_del_cuadrangulo_de_canaire_25n_y_quiteni_24n3.pdf",
+"pagina": 57,
+"titulo": "Figura 2.27 Columna estratigráfica generalizada de la parte SE de la cuenca Ene (hojas 25ñ1, 25ñ2) y",
+"unidades": [
+"ahuarang"
+],
+"imagen": "SL-041-geologia_del_cuadrangulo_de_canai_p57.jpg",
+"ancho": 972,
+"alto": 1801
+},
+{
+"codigo": "57-SL",
+"archivo": "SL-057-mapa_geologico_del_cuadrangulo_de_lomitas_hoja_30l4.pdf",
+"pagina": 17,
+"titulo": "Figura 2.1 Columna estratigráfica de unidades que afloran en el cuadrángulo de Lomitas, hoja 30l4.",
+"unidades": [
+"aporta",
+"chicaltay",
+"chilcatay",
+"choros",
+"columna",
+"identificadas",
+"pisco",
+"valiosa",
+"yumaque"
+],
+"imagen": "SL-057-mapa_geologico_del_cuadrangulo_de_p17.jpg",
+"ancho": 1273,
+"alto": 1800
+},
+{
+"codigo": "57-SL",
+"archivo": "SL-057-mapa_geologico_del_cuadrangulo_de_lomitas_hoja_30l4.pdf",
+"pagina": 27,
+"titulo": "Figura 2.14 Columna estratigráfica medida en la quebrada Perdida.",
+"unidades": [
+"pisco"
+],
+"imagen": "SL-057-mapa_geologico_del_cuadrangulo_de_p27.jpg",
+"ancho": 1190,
+"alto": 1603
 }
 ]
 }

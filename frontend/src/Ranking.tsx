@@ -11,6 +11,7 @@ import Paginador, { usePaginas } from "./Paginador";
 import { guardarArchivo } from "./guardar";
 import ActualizacionRanking, { type Actualizacion } from "./ActualizacionRanking";
 import { EditorCostos, useCostos } from "./CostoPlanta";
+import RankingLocal from "./RankingLocal";
 import { costoPlanta, hayCostos, kmDeRanking, soles } from "./costos";
 
 export interface UnidadRanking { id: string; nombre: string; prioridad: number; rango?: number; km2: number }
@@ -72,7 +73,7 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
 }) {
   const [datos, setDatos] = useState<Datos | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [criterio, setCriterio] = useState<"desc" | "sm" | "vf" | "ab">("desc");
+  const [criterio, setCriterio] = useState<"loc" | "desc" | "sm" | "vf" | "ab">("loc");   // «Estudios locales» primero (31/12/2026)
   const [nivelMin, setNivelMin] = useState<"alta" | "media" | "baja" | "todas">("alta");
   const [soloSinMezcla, setSoloSinMezcla] = useState(false);
   const [soloEstrato, setSoloEstrato] = useState(false);
@@ -101,7 +102,7 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
   const recargar = useCallback(() => setVersion((v) => v + 1), []);
   useEffect(() => {
     pedirCrudo(`${API_URL}/ranking`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Error ${r.status}`))))
-      .then((d: Datos) => { setDatos(d); if (!d.con_descripcion) setCriterio(d.con_supermaduras ? "sm" : "ab"); })
+      .then((d: Datos) => { setDatos(d); if (!d.con_descripcion) setCriterio((c) => (c === "loc" ? c : d.con_supermaduras ? "sm" : "ab")); })
       .catch((e) => setError((e as Error).message));
   }, [version]);
 
@@ -146,6 +147,7 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
   const pagDesc = usePaginas(listaDesc);
 
   useEffect(() => {
+    if (criterio === "loc") return;   // el mapa de calor lo pinta RankingLocal
     if (criterio === "desc") {   // más fuerte = mejor puntaje de la descripción
       onMapa(listaDesc.slice(0, Math.max(400, pagDesc.fin)).flatMap((f, i) => {
         const c = celda25(f.codigo);
@@ -214,6 +216,13 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
   return (
     <div className="panel-ranking">
       <div className="cab-pet"><b><Trophy size={17} /> Ranking nacional</b><button onClick={onCerrar} aria-label="Cerrar"><X size={16} /></button></div>
+      <div className="filtros-rk criterio-rk">
+        <label>Criterio</label>{seg(criterio, setCriterio, [["loc", "Estudios locales"],
+          ...(datos?.con_descripcion ? [["desc", "Descripción (vidrio)"] as ["desc", string]] : []),
+          ...(datos?.con_supermaduras ? [["sm", "Supermaduras"] as ["sm", string]] : []),
+          ...(datos?.con_vidrio ? [["vf", "Vidrio flotado"] as ["vf", string]] : []), ["ab", "A/B silícea (anterior)"]])}
+      </div>
+      {criterio === "loc" ? <RankingLocal material="arena_silicea" onIr={onIr} onMapa={onMapa} /> : <>
       {criterio === "desc" ? (
         <small className="explica"><b>Por descripción</b>: cada cuadrícula según lo que dice INGEMMET de su mejor unidad con área
           libre y utilizable (≥ 0,5 km²). Sube la <b>arena o arenisca cuarzosa</b> blanca, de grano medio a grueso, en estratos potentes;
@@ -240,9 +249,6 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
       {datos && (
         <>
           <div className="filtros-rk">
-            {datos.con_supermaduras && <><label>Criterio</label>{seg(criterio, setCriterio, [
-              ...(datos.con_descripcion ? [["desc", "Descripción (vidrio)"] as ["desc", string]] : []), ["sm", "Supermaduras"],
-              ...(datos.con_vidrio ? [["vf", "Vidrio flotado"] as ["vf", string]] : []), ["ab", "A/B silícea (anterior)"]])}</>}
             {criterio === "desc" && <><label>Aptitud</label>{seg(nivelMin, setNivelMin, [["alta", "Solo apta"], ["media", "Apta + media"], ["baja", "+ baja"], ["todas", "Todas"]])}</>}
             {criterio === "vf" && <><label>Grano</label>{seg(grano, setGrano, [["todos", "Todos"], ["medio", "Medio"], ["medio a grueso", "Medio a grueso"], ["grueso", "Grueso"]])}</>}
             {criterio === "sm" && <><label>Prioridad</label>{seg(prio, setPrio, [[1, "Solo 1"], [2, "1–2"], [3, "1–3"], [5, "Todas"]])}</>}
@@ -408,6 +414,7 @@ export default function Ranking({ onIr, onMapa, onCerrar }: {
           </>)}
         </>
       )}
+      </>}
     </div>
   );
 }

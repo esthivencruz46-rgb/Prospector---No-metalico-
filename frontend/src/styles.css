@@ -1652,3 +1652,14 @@ details.unidades-prio[open] > summary { margin-bottom: 6px; }
 .pop-zonas details q { display: block; margin: 3px 0; font-style: italic; }
 .pop-zonas .pz-nota { display: block; margin-top: 4px; font-size: 10px; color: #94a3b8; }
 .filtro-fotos .sep-filtro { flex-basis: 100%; height: 0; }
+
+/* RANKING POR ESTUDIOS LOCALES (31/12/2026): filtro de texto, citas adicionales plegadas */
+.buscar-rk { width: 100%; margin: 4px 0 2px; padding: 5px 8px; font-size: 12px; border-radius: 7px; }
+.bol-rk .cita-rk.otra-loc { display: block; margin-top: 4px; font-size: 11.5px; color: var(--suave, #94a3b8); }
+.bol-rk .cita-rk .qrk { margin-left: 4px; font-size: 11px; }
+.bol-rk .cita-rk .qrk.buena { color: #22c55e; }
+.bol-rk .cita-rk .qrk.regular { color: #f59e0b; }
+.bol-rk .cita-rk .qrk.baja { color: #94a3b8; }
+.mas-loc { margin-top: 3px; }
+.mas-loc > summary { cursor: pointer; font-size: 11px; color: var(--acento, #5aa9e6); }
+.criterio-rk { margin: 2px 0 4px; }

@@ -480,6 +480,28 @@ def ranking_materia(material: str):
     return r
 
 
+@app.get("/ranking/local")
+def ranking_local(materia: str = "arena_silicea"):
+    """RANKING POR ESTUDIOS LOCALES (31/12/2026): cuadrículas ordenadas por lo que dicen los documentos de INGEMMET y los
+    estudios locales a <= 300 km de la planta sobre ESE lugar (datos/ranking_local.json de scripts/ranking_local.py);
+    la carta y la ruta, al día, solo desempatan."""
+    import ranking
+    r = ranking.local(materia)
+    if r is None:
+        raise HTTPException(404, f"Sin ranking por estudios locales para «{materia}»")
+    return r
+
+
+@app.get("/ranking/local/celda/{codigo}")
+def ranking_local_celda(codigo: str, materia: str = "arena_silicea"):
+    """Lo que dicen los estudios locales de UNA cuadrícula (hoja de resultados) o 404."""
+    import ranking
+    f = ranking.local_celda(materia, codigo)
+    if f is None:
+        raise HTTPException(404, "Ningún estudio local describe esa cuadrícula para esa materia prima")
+    return f
+
+
 class ZonaLectura(BaseModel):
     id: str
     unidad: str = ""

@@ -199,3 +199,180 @@ def test_lectura_por_palabras_ubica_la_roca_y_su_unidad():
     r = lp.resumen([{"doc": "A9999", "archivo": "A9999.pdf", "paginas": 1, "km": 50, "alcance": "local (punto)",
                      "descartados_fuera_300km": fuera}], hall)
     assert r["A9999"]["materias"]["silice"]["mejor"] in ("alta", "media") and r["A9999"]["menciones"] == len(hall)
+
+
+def test_documentos_sin_numero_tienen_codigo_propio(datos, monkeypatch):
+    """31/12/2026: el índice de INGEMMET no numera 39 documentos (cartas Serie L preliminares, peligros Serie C…):
+    reciben un código propio y estable, SOLO DE LETRAS (que ningún buscador lea «…3-C» como el boletín 3-C); la
+    biblioteca lo reconoce en el nombre del archivo y la app lo marca como «tengo». El enlace con espacios ya no se corta."""
+    import re
+
+    import biblioteca
+    import fuentes
+    monkeypatch.setattr(biblioteca, "_TITULOS", None)       # títulos oficiales: del índice de prueba
+    cat = json.loads((datos / "fuentes_catalogo.json").read_text(encoding="utf-8"))
+    cat["documentos"].append({"codigo": None, "serie": "SL", "tipo": "Carta geológica 1:50 000 (Serie L)", "capa": 12,
+                              "titulo": "Geología del Cuadrángulo de Huanta Hoja 26ñ", "anio": 2019,
+                              "link": "https://geocatminapp.ingemmet.gob.pe/complementos/Descargas/Boletin/Serie L/Boletines/"
+                                      "Boletin Serie L 26ñ -preliminar.pdf",
+                              "punto": None, "lugar": None, "autor": None, "geom": _poligono(-74.5, -13, -74, -12.5),
+                              "bbox": [-74.5, -13, -74, -12.5], "km2": 3000, "centro": [-12.75, -74.25]})
+    (datos / "fuentes_catalogo.json").write_text(json.dumps(cat), encoding="utf-8")
+    fuentes._cache.clear()
+    d = next(x for x in fuentes.catalogo()["documentos"] if "Huanta" in x["titulo"])
+    cod = d["codigo"]
+    assert re.fullmatch(r"X[a-p]{6}-SL", cod) and d["codigo_propio"]
+    assert cod == fuentes.codigo_sintetico(d)                       # estable: sale del título y la capa
+    assert fuentes.serie_de(cod) == "SL" and not fuentes._codigos_en(f"ver {cod} y {cod[:-2]}C")
+    assert " " not in d["link"] and d["link"].endswith("Boletin%20Serie%20L%2026ñ%20-preliminar.pdf")
+    assert fuentes._link({"LINK": "https://x/Serie L/a b.pdf"}) == "https://x/Serie%20L/a%20b.pdf"
+    nombre = f"{cod}-geologia_del_cuadrangulo_de_huanta_hoja_26n.pdf"
+    assert biblioteca.codigo_de(nombre) == cod
+    assert biblioteca._titulo_de(nombre, "") == "Geología del Cuadrángulo de Huanta Hoja 26ñ"   # el título oficial
+    # en la biblioteca → «tengo»
+    foto = json.loads((datos / "fuentes_biblioteca.json").read_text(encoding="utf-8"))
+    foto["documentos"].append({"archivo": nombre, "codigo": cod, "titulo": "Huanta", "paginas": 58})
+    (datos / "fuentes_biblioteca.json").write_text(json.dumps(foto), encoding="utf-8")
+    fuentes._cache.clear()
+    x = next(x for x in fuentes.documentos()["documentos"] if x["codigo"] == cod)
+    assert x["descargado"] and x["serie"] == "SL"
+
+
+def test_descarga_asistida_reconoce_solo_los_faltantes(tmp_path):
+    """31/12/2026: el vigilante de Descargas toma SOLO los PDF que reconoce como uno de los faltantes (por el código del
+    nombre, el código o el título de sus primeras páginas) y los nombra para que la biblioteca los entienda."""
+    import importlib.util
+    from pathlib import Path
+
+    import fitz
+
+    import biblioteca
+    ruta = Path(__file__).resolve().parents[1] / "scripts" / "descarga_asistida.py"
+    spec = importlib.util.spec_from_file_location("descarga_asistida", ruta)
+    da = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(da)
+    docs = [{"codigo": "A7449", "titulo": "Evaluación de peligros geológicos por movimientos en masa en Pampas"},
+            {"codigo": "11-H", "titulo": "Hidrogeología de la cuenca del río Lurín"},
+            {"codigo": "43-A", "titulo": "BOLETIN DE CHANCAY (24-I) Y CHOSICA (24-J), LIMA (25-I) Y LURIN (25-J)"},
+            {"codigo": "Xabcdef-SL", "titulo": "Geología del Cuadrángulo de Huanta Hoja 26ñ"},
+            {"codigo": "19-SL", "titulo": "Geología del Cuadrángulo de Huancayo Hoja 25m"},
+            {"codigo": "22-SL", "titulo": "Geología del Cuadrángulo de Jauja Hoja 24m"}]
+
+    def pdf(nombre, texto):
+        d = fitz.open()
+        d.new_page().insert_text((50, 80), texto, fontsize=11)
+        d.save(tmp_path / nombre)
+        return tmp_path / nombre
+
+    casos = {pdf("descarga(3).pdf", "Informe Tecnico N A7449\nEvaluacion de peligros"): "A7449",
+             pdf("Boletin_xyz.pdf", "INGEMMET\nHidrogeologia de la cuenca del rio Lurin\nSerie H"): "11-H",
+             pdf("A-043-Boletin_Chancay.pdf", "x"): "43-A",
+             pdf("proyecto.pdf", "Proyecto de Boletin Serie L\nGeologia del cuadrangulo de Huanta Hoja 26ñ"): "Xabcdef-SL",
+             pdf("Memoria_descriptiva.pdf", "INGEMMET Boletin N° 19, Serie L: Carta Geologica Nacional"): "19-SL",
+             pdf("jauja.pdf", "Geologia del Cuadrangulo de Jauja (24m)"): "22-SL",
+             pdf("estado_cuenta.pdf", "BCP Estado de cuenta soles"): None,
+             pdf("Geologia_Lima.pdf", "Geologia del cuadrangulo de Lima"): None}
+    for p, esperado in casos.items():
+        d = da.identificar(p, docs, set())
+        assert (d or {}).get("codigo") == esperado, p.name
+        if d:
+            assert biblioteca.codigo_de(da.nombre_archivo(d["codigo"], d["titulo"])) == esperado
+    assert da.identificar(tmp_path / "descarga(3).pdf", docs, {"A7449"}) is None      # ya importado
+    # dos informes casi gemelos: el que ya se copió NO se vuelve a tomar como el otro por el parecido del título
+    gemelos = docs + [{"codigo": "A7463", "titulo": "Evaluación de zonas críticas por peligros geológicos ante el Fenómeno El Niño 2023-2024 Lima provincias"},
+                      {"codigo": "A7459", "titulo": "Evaluación de zonas críticas por peligros geológicos ante el Fenómeno El Niño 2023-2024 Lima"}]
+    p = pdf("A7463-Evaluacion_El_Nino_2023-2024-Lima_provincias.pdf",
+            "Informe Tecnico N A7463\nEvaluacion de zonas criticas por peligros geologicos ante el Fenomeno El Nino 2023-2024 Lima provincias")
+    assert da.identificar(p, gemelos, set())["codigo"] == "A7463"
+    assert da.identificar(p, gemelos, {"A7463"}) is None
+    p2 = pdf("descarga(9).pdf", "Informe Tecnico N A7463\nEvaluacion de zonas criticas por peligros geologicos ante el Fenomeno El Nino 2023-2024 Lima")
+    assert da.identificar(p2, gemelos, {"A7463"}) is None
+
+
+def test_descarga_asistida_marca_leido_solo_lo_que_esta_en_el_indice(tmp_path, monkeypatch):
+    """31/12/2026: si otra lectura estaba en curso, el pedido del vigilante solo queda en cola; no debe dar por leído
+    lo que todavía no está en el índice de la biblioteca."""
+    import importlib.util
+    import os
+    import sqlite3
+    import time
+    from pathlib import Path
+
+    ruta = Path(__file__).resolve().parents[1] / "scripts" / "descarga_asistida.py"
+    spec = importlib.util.spec_from_file_location("descarga_asistida", ruta)
+    da = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(da)
+    est = {"importados": {"A7487": {"archivo": "A7487-aurahua.pdf"},
+                          "A7449": {"archivo": "A7449-san_bartolo.pdf"},
+                          "Xohioki-SL": {"archivo": "Xohioki-SL-huanta.pdf", "leido": True}}}
+    monkeypatch.setattr(da, "INDICE", tmp_path / "biblioteca.sqlite")
+    assert da.marcar_leidos(est) == []                  # sin índice: nada cambia
+    con = sqlite3.connect(tmp_path / "biblioteca.sqlite")
+    con.execute("CREATE TABLE boletines (archivo TEXT PRIMARY KEY, codigo TEXT)")
+    con.execute("INSERT INTO boletines VALUES ('A7487-aurahua.pdf', 'A7487')")
+    con.commit()
+    con.close()
+    assert da.marcar_leidos(est) == ["A7487"]
+    assert est["importados"]["A7487"]["leido"] is True
+    assert not est["importados"]["A7449"].get("leido")    # aún en cola: no se da por leído
+    assert da.marcar_leidos(est) == []
+    # por leer: solo si el archivo sigue en «boletines» y no se pidió ya INTENTOS veces (un PDF dañado no repite sin fin)
+    monkeypatch.setattr(da, "BOL", tmp_path)
+    assert da.por_leer(est) == []
+    (tmp_path / "A7449-san_bartolo.pdf").write_bytes(b"%PDF-1.4")
+    assert da.por_leer(est) == ["A7449"]
+    est["importados"]["A7449"]["intentos"] = da.INTENTOS
+    assert da.por_leer(est) == []
+    # cerrojo de la lectura: vigente si es reciente; uno de más de 8 h es de un proceso que se cortó
+    monkeypatch.setattr(da, "CERROJO", tmp_path / "procesar_biblioteca.lock")
+    assert da.lectura_en_curso() is False
+    da.CERROJO.write_text("123 2026-12-31 09:42:25")
+    assert da.lectura_en_curso() is True
+    viejo = time.time() - 9 * 3600
+    os.utime(da.CERROJO, (viejo, viejo))
+    assert da.lectura_en_curso() is False
+
+
+def test_nombres_y_portadas_del_repositorio():
+    """31/12/2026: el repositorio nombra la Serie L sin guion («L019-…») y sus portadas ponen la serie ANTES del número
+    («Boletín Serie L: Actualización…, N° 19, 2021»); el vigilante no los reconocía. Los estudios locales del usuario
+    siguen con guion («L-19-…» = «19-L»)."""
+    import importlib.util
+    from pathlib import Path
+
+    import biblioteca
+    import fuentes
+    casos = {"L019-Geologia_cuadrangulo_Huancayo.pdf": "19-SL", "L03-Geologia_cuadrangulo_La_Oroya.pdf": "3-SL",
+             "L057-Cuadrangulo_de_Lomitas.pdf": "57-SL", "SL-029-geologia_matucana.pdf": "29-SL",
+             "L-19-Tesis_carbonato_calcio_Apan_Alto_Hualgayoc.pdf": "19-L", "E017-Actividad_minera_region_Arequipa.pdf": "17-E",
+             "H-010-hidrogeologia.pdf": "10-H", "D041-Geologia_Batolito_Cordillera_Oriental.pdf": "41-D",
+             "A073-Boletin_Huancavelica-26n.pdf": "73-A", "A7277-Eval.peligros_Uchcurumi.pdf": "A7277",
+             "Informe_proyecto.pdf": None}
+    for nombre, cod in casos.items():
+        assert biblioteca.codigo_de(nombre) == cod, nombre
+    assert biblioteca._titulo_de("L019-Geologia_cuadrangulo_Huancayo.pdf").lower().startswith("geologia")
+    ruta = Path(__file__).resolve().parents[1] / "scripts" / "descarga_asistida.py"
+    spec = importlib.util.spec_from_file_location("descarga_asistida", ruta)
+    da = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(da)
+    portadas = {
+        "Geología del cuadrángulo de Huancayo (hojas 25m1, 25m2, 25m3, 25m4) INGEMMET, Boletín Serie L: Actualización "
+        "Carta Geológica Nacional (Escala 1: 50 000), N° 19, 2021": ["19-SL"],
+        "Geología del cuadrángulo de Lomitas hoja 30l4 INGEMMET, Boletín Serie L: Actualización Carta Geológica "
+        "Nacional (Escala 1: 50 000),\nn. 57, 2024": ["57-SL"],
+        "Geología del cuadrángulo de Huarochirí (hojas 25k1, 25k2) - [Boletín L 15] INGEMMET": ["15-SL"],
+        "Geología del cuadrángulo de La Oroya Boletín Geológico, Serie L: Actualización Carta Geológica Nacional "
+        "(Escala 1: 50 000), N° 3": ["3-SL"],
+        "INGEMMET, Boletín, Serie L: Actualización Carta Geológica Nacional (Escala 1: 50 000), N° 41 | 2021": ["41-SL"],
+        "INGEMMET, Boletín Serie D: Estudios Regionales;n° 41 | may-2023": ["41-D"],
+        "INGEMMET Boletín N° 19, Serie L: Carta Geológica Nacional": ["19-SL"],
+        "Evaluación de peligros geológicos, Informe Técnico N° A7277, julio 2022": []}
+    for texto, cods in portadas.items():
+        assert da.codigos_de_portada(texto) == cods, texto
+    # documentos que el índice no numera pero su boletín sí: con su número real (no quedan dos veces)
+    c = fuentes._con_codigos({"documentos": [
+        {"capa": 12, "serie": "SL", "titulo": "Geología del Cuadrángulo de Matucana Hojas 24k2, 24k3 y 24k4"},
+        {"capa": 12, "serie": "SL", "titulo": "Geología del Cuadrángulo de Huanta Hoja 26ñ"}]})
+    mat, hua = c["documentos"]
+    assert (mat["codigo"], mat.get("alias_de"), mat.get("codigo_propio")) == ("29-SL", "Xalmfap-SL", None)
+    assert hua["codigo"].startswith("X") and hua["codigo_propio"] is True

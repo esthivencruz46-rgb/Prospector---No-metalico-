@@ -150,10 +150,15 @@ def _transformador(zona: int):
 def _pares_utm(tp: str) -> tuple:
     """Pares (posición, lat, lon, rótulo) de coordenadas UTM escritas en la página (una vez por página). Se prueban la
     zona de la página y las vecinas; se guardan todas las lecturas posibles."""
-    es = [(m.start(), int(re.sub(r"\D", "", m.group(1)))) for m in _RE_E.finditer(tp)]
+    ns_m = list(_RE_N.finditer(tp))
+    # un Este no puede estar DENTRO de un Norte ya leído: «8 428 445 N» no es además el Este «428 445» (31/12/2026: ese
+    # par falso, en las 3 zonas, era el 7 % de las localidades UTM de la evidencia y el 30 % de la lectura por palabras)
+    dentro_n = [m.span(1) for m in ns_m]
+    es = [(m.start(), int(re.sub(r"\D", "", m.group(1)))) for m in _RE_E.finditer(tp)
+          if not any(a <= m.start(1) < z for a, z in dentro_n)]
     if not es:
         return ()
-    ns = [(m.start(), int(re.sub(r"\D", "", m.group(1)))) for m in _RE_N.finditer(tp)]
+    ns = [(m.start(), int(re.sub(r"\D", "", m.group(1)))) for m in ns_m]
     out = []
     for pe, e in es:
         for pn, n in ns:

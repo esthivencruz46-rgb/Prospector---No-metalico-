@@ -56,3 +56,4 @@ backend/datos/procesar_biblioteca.lock
 backend/datos/procesar_biblioteca.pendiente
 backend/datos/biblioteca.indexando
 backend/datos/lectura_palabras.json
+backend/datos/descarga_asistida.json

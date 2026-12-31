@@ -233,11 +233,21 @@ def codigo_de(nombre: str) -> str | None:
     artículos, informes; su área en evidencia_bib.COBERTURA_LOCAL). 28/12/2026 (índice completo de SERV_BOLETINES,
     fuentes.py): «A7173.pdf» → «A7173» (informe técnico de peligros: así lo nombra INGEMMET), «SL-007-…» → «7-SL»
     (Serie L de INGEMMET, cartas 1:50 000; distinta de la «L» de los estudios locales) y «H-021-…», «I-…», «N-…»,
-    «E-…» al INICIO del nombre → «21-H»… («C-0NN» y «D-0NN» ya entraban por la regla general)."""
+    «E-…» al INICIO del nombre → «21-H»… («C-0NN» y «D-0NN» ya entraban por la regla general).
+    31/12/2026: «Xkdmpab-SL-…» → «Xkdmpab-SL» = código propio de un documento que el índice de INGEMMET no numera
+    (fuentes.codigo_sintetico: cartas Serie L preliminares, peligros de la Serie C sin número…)."""
+    m = re.match(r"(X[a-p]{6}-(?:SL|OT|[A-Z]))(?![A-Za-z0-9])", nombre)
+    if m:
+        return m.group(1)
     m = re.match(r"L-0*(\d{1,3})-", nombre)
     if m:
         return f"{int(m.group(1))}-L"
     m = re.match(r"SL-?0*(\d{1,3})(?!\d)", nombre, flags=re.I)
+    if m:
+        return f"{int(m.group(1))}-SL"
+    # 31/12/2026: el repositorio de INGEMMET nombra la Serie L SIN guion («L019-Geologia_cuadrangulo_Huancayo.pdf»,
+    # «L03-…La_Oroya») y las series E, H, I, N igual («E017-…»): son de INGEMMET, no estudios locales («L-19-…»)
+    m = re.match(r"L(\d{1,3})(?!\d)[-_ .]", nombre)
     if m:
         return f"{int(m.group(1))}-SL"
     m = re.match(r"(A\d{4})(?![\dA-Za-z])", nombre)
@@ -246,7 +256,7 @@ def codigo_de(nombre: str) -> str | None:
     m = re.search(r"(?<![A-Za-z])([ABCD])-?0*(\d{1,3})(?!\d)", nombre)
     if m:
         return f"{int(m.group(2))}-{m.group(1)}"
-    m = re.match(r"([EHIN])-0*(\d{1,3})(?!\d)", nombre)
+    m = re.match(r"([EHIN])-?0*(\d{1,3})(?!\d)[-_ .]", nombre)
     return f"{int(m.group(2))}-{m.group(1)}" if m else None
 
 
@@ -309,9 +319,10 @@ def _titulo_indice(codigo: str | None) -> str | None:
     if not codigo:
         return None
     if _TITULOS is None:
-        try:
-            docs = json.loads((AQUI / "datos" / "fuentes_catalogo.json").read_text(encoding="utf-8")).get("documentos") or []
-        except (OSError, ValueError, AttributeError):
+        try:        # por fuentes.catalogo(): trae también los códigos propios de los documentos sin número
+            import fuentes
+            docs = fuentes.catalogo().get("documentos") or []
+        except Exception:  # noqa: BLE001
             docs = []
         _TITULOS = {}
         for d in docs:
@@ -329,7 +340,7 @@ def _titulo_de(nombre: str, primera: str = "") -> str:
     t = re.sub(r"\.pdf$", "", nombre, flags=re.I)
     # el código al inicio: «A-014-», «A044-», «A7181-» (informe técnico), «SL-028-», «C-085-», «H-010-»… (29/12/2026: un
     # informe técnico «A7181-…» quedaba «1-…»)
-    t = re.sub(r"^(?:A\d{4}|SL-?\d{1,3}|[ABCDLEHIN]-?\d{1,3})(?!\d)-?", "", t)
+    t = re.sub(r"^(?:X[a-p]{6}-(?:SL|OT|[A-Z])|A\d{4}|SL-?\d{1,3}|[ABCDLEHIN]-?\d{1,3})(?!\d)-?", "", t)
     t = re.sub(r"[_]+", " ", t).replace("Boletin-", "").replace("Boletin ", "").strip(" -")
     # bajado por la app (GEODOC) o importado de Descargas: el nombre va en minúsculas sin tildes → el título oficial
     if cod and (not t or t == t.lower()):

@@ -68,19 +68,49 @@ def bundle_ca() -> str:
     sin el intermedio "Sectigo Public Server Authentication CA OV R36".
     Windows/navegadores lo descargan solos (AIA); Python/requests no, y falla
     con CERTIFICATE_VERIFY_FAILED → todas las búsquedas "no respondieron".
-    Se valida igual (no se desactiva la verificación): solo se completa la cadena."""
-    import certifi
-    import tempfile
+    Se valida igual (no se desactiva la verificación): solo se completa la cadena.
 
-    destino = os.path.join(tempfile.gettempdir(), "prospector_rmi_ca.pem")
+    31/12/2026: antes se REESCRIBÍA el mismo archivo en cada consulta; con varios programas a la vez (servidor, lectura
+    de la biblioteca, índice de documentos, vigilante de Descargas) uno lo leía a medio escribir y fallaba con
+    «[X509] PEM lib» (así falló la capa 12 del índice). Ahora el nombre lleva la huella del contenido, se escribe UNA
+    vez (archivo temporal + reemplazo) y cada proceso lo recuerda."""
+    global _CA
+    if _CA and os.path.exists(_CA):
+        return _CA
+    import certifi
+    import hashlib
+    import tempfile
+    import uuid
+
     intermedio = os.path.join(os.path.dirname(os.path.abspath(__file__)), "certs", "sectigo_ov_r36.pem")
     with open(certifi.where(), "rb") as f:
         raices = f.read()
     with open(intermedio, "rb") as f:
         extra = f.read()
-    with open(destino, "wb") as f:
-        f.write(raices + b"\n" + extra)
+    contenido = raices + b"\n" + extra
+    destino = os.path.join(tempfile.gettempdir(), f"prospector_rmi_ca_{hashlib.sha1(contenido).hexdigest()[:12]}.pem")
+
+    def listo() -> bool:
+        return os.path.exists(destino) and os.path.getsize(destino) == len(contenido)
+
+    if not listo():
+        tmp = f"{destino}.{uuid.uuid4().hex}.tmp"
+        with open(tmp, "wb") as f:
+            f.write(contenido)
+        try:
+            os.replace(tmp, destino)
+        except OSError:          # otro proceso lo dejó listo al mismo tiempo (Windows no reemplaza un archivo abierto)
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            if not listo():
+                raise
+    _CA = destino
     return destino
+
+
+_CA: str | None = None
 
 
 # ---------------------------------------------------------------- SERVIDOR DE RESPALDO (26/12/2026)
