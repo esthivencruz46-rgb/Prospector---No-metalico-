@@ -257,3 +257,22 @@ def test_calificativo_de_su_roca_cotas_sueltas_tabla_de_varias_muestras_y_cal(mo
     assert lp.quimica(lp.pp("son de baja pureza, con valores de CaO de 49.08 % y 48.62 %")) == {"CaO": 49.08}
     baja = [x for x, r in lp.MAT["caliza"]["rx_b"] if r.search(lp.pp("calizas en estratos muy delgados, de baja pureza"))]
     assert len(baja) == 2 and rl.etiqueta(baja[0]) == "estratos delgados"
+
+
+def test_caliza_silicificada_queda_en_media(monkeypatch):
+    """31/12/2026, decisión del usuario («las de Atocongo ponlos como media»; A6964: calizas «altamente silicificadas
+    por metamorfismo termal»): la caliza silicificada no pasa de media; si lo silicificado es otra roca de la oración,
+    la caliza no se topa."""
+    import lectura_palabras as lp
+    monkeypatch.setattr(lp, "lugares", lambda tp, dentro, ref: [])
+    texto = "\n\n".join([
+        "En el cerro afloran calizas de color gris clara a beige, masivas, altamente silicificadas por metamorfismo "
+        "termal.",
+        "En la quebrada aflora una secuencia de calizas blancas, masivas, en bancos gruesos, y encima areniscas "
+        "silicificadas."])
+    h, _ = lp.analizar("A9997", "A9997.pdf", [(3, texto, "texto")], {"alcance": "local (punto)", "km": 20})
+    por = {(x["materia"], x["cita"][:12]): x for x in h}
+    silicif = por[("caliza", "En el cerro ")]
+    assert silicif["puntos"] >= 4 and silicif["nivel"] == "media"     # sin el tope sería «alta»
+    otra = por[("caliza", "En la quebra")]
+    assert otra["puntos"] >= 4 and otra["nivel"] == "alta"            # lo silicificado son las areniscas

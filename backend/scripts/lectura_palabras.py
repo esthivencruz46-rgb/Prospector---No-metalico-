@@ -25,7 +25,8 @@ Método (aprobado por el usuario; SIN sulfato de sodio ni yeso, que el usuario r
   la página no ubica tablas ni documentos nacionales. Segunda pasada (con los 26 documentos nuevos): cada calificativo
   es de la roca a la que acompaña (ROCA_N: la última nombrada antes o, si no hay, la primera después); dos o más cotas
   sueltas = leyenda de columna; la química de una tabla con varias muestras en la fila no se toma; «cal» suelta es débil;
-  a la sílice le restan «oscuro» y «sucio».
+  a la sílice le restan «oscuro» y «sucio». La caliza silicificada (la silicificación es de la caliza, no de otra roca
+  de la oración) queda como máximo en media: decisión del usuario por las calizas de Atocongo (A6964).
 """
 import collections
 import json
@@ -188,6 +189,7 @@ ROCA_N = re.compile(
     r"dioritas?|gabros?|sienitas?|pegmatitas?|aplitas?|adamelitas?|yesos?|anhidritas?|evaporitas?|chert|silex|"
     r"silexitas?|cuarzo|feldespatos?|plagioclasas?|ortosa|albita|microclina|biotita|muscovita|hornblenda|calcita)"
     r"(?![a-z])")
+SILICIF = re.compile(r"silicific")
 
 # texto que no es prosa (leyenda de mapa, tabla volcada en una línea, resumen en inglés): más de la mitad de las palabras
 # con mayúscula inicial, casi sin palabras de enlace o muy repetido; solo cuenta si trae el análisis químico de la
@@ -647,6 +649,10 @@ def analizar(cod, arch, pags, f_inv):
                         pts += 2 if q["Na2O"] >= 8 else 1 if q["Na2O"] >= 6 else 0
                     if "Fe2O3" in q:
                         pts += 1 if q["Fe2O3"] <= 0.3 else -1 if q["Fe2O3"] > 1 else 0
+                    # caliza silicificada: como máximo media (decisión del usuario, 31/12/2026: «las de Atocongo
+                    # ponlos como media»; A6964: «calizas de color gris clara a beige, altamente silicificadas por
+                    # metamorfismo termal»); solo si la silicificación es de la caliza y no de otra roca de la oración
+                    tope = mid == "caliza" and any(de_la_roca(m_.start()) for m_ in SILICIF.finditer(to))
                     lugar = None
                     if not local:
                         if tp_pag is None:
@@ -686,7 +692,8 @@ def analizar(cod, arch, pags, f_inv):
                         "terminos": tf or td, "fuerza": "fuerte" if tf else "débil + calificativo",
                         "host": host, "host_fuente": fuente, "host_tipo": tipo_host(host, o) if host else "sin unidad",
                         "sube": sube, "baja": baja, "quimica": q, "uso": bool(USO.search(to)), "metalico": met,
-                        "puntos": pts, "nivel": ("media" if nivel(pts, met) == "alta" else nivel(pts, met)) if tabla else nivel(pts, met),
+                        "puntos": pts, "nivel": ("media" if nivel(pts, met) == "alta" else nivel(pts, met))
+                        if (tabla or tope) else nivel(pts, met),
                         "tabla": tabla, "cita": o.strip()[:600],
                         "lugar": lugar[0] if lugar else None, "km": round(lugar[1], 1) if lugar else f_inv.get("km"),
                         "sitio": sitio,
