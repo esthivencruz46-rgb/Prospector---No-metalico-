@@ -225,6 +225,36 @@ export interface Tonelaje {
   densidad_t_m3: number; potencia_max_m: number | null; potencia_manto_m: number;
   cota_min_m: number; cota_max_m: number; dem: string; nota: string;
 }
+/** TONELAJE POR SECCIONES de una concesión (backend/cubicacion.py): m³ sobre el nivel 0 (cota de la vía más cercana);
+ *  las toneladas las calcula la app con el peso específico que pone el usuario. */
+export interface SeccionCub { n: number; posicion_m: number; area_m2: number; ancho_m: number; alto_max_m: number }
+export interface TramoCub { de: number; a: number; d_m: number; a1_m2: number; a2_m2: number; dif_pct: number; formula: string; volumen_m3: number }
+export interface ParteCub {
+  clave: string; n: number; area_ha: number; centro: [number, number];
+  nivel0: { cota: number; origen: "vía" | "manual" | "sin vía"; m: number | null; punto_via?: { lat: number; lon: number };
+    via: { fuente?: string; tipo?: string; nombre?: string; superficie?: string } | null };
+  estructura: { rumbo: number; buz: number; dir_az: number; dir: string; n: number; origen: string; coherencia: number; usada: boolean } | null;
+  piso: string; d_m: number; espaciado_pedido_m: number; n_secciones: number; largo_m: number;
+  secciones: SeccionCub[]; tramos: TramoCub[]; volumen_m3: number; volumen_prismas_m3: number; dif_pct: number;
+  area_sobre_nivel0_ha: number; area_muestreada_ha: number; cota_min: number | null; cota_max: number | null;
+  alto_max_m: number; espesor_medio_m: number; prohibido_m3: number; restringido_m3: number; avisos: string[];
+}
+export interface UnidadCub {
+  unidad: string; escala: string; tipo: string; tipo_txt: string; espesor_m: number | null; espesor_origen: string | null;
+  area_ha: number; volumen_m3: number; volumen_prismas_m3: number; partes: ParteCub[]; omitidas_ha: number; avisos: string[];
+}
+export interface Cubicacion {
+  concesion: { codigo?: string | null; nombre?: string | null; area_ha: number };
+  unidades: UnidadCub[];
+  total: { volumen_m3: number; volumen_prismas_m3: number; area_ha: number; prohibido_m3: number; restringido_m3: number;
+    areas_prohibidas: string[]; areas_restringidas: string[] };
+  metodo: string; formulas: string; nota: string; avisos: string[]; fuentes: string[]; segundos: number;
+}
+export interface PeticionCubicacion {
+  concesion: { codigo?: string; nombre?: string; geometria: unknown };
+  zonas: Record<string, unknown>[];
+  espaciado?: number; nivel0?: Record<string, number>; espesor?: Record<string, number>;
+}
 export interface Curvas { png: string; sur: number; oeste: number; norte: number; este: number; intervalo_m: number; cota_min: number; cota_max: number }
 
 /** Tipo de tramo de una ruta: pista asfaltada · trocha/afirmado (carro) · a pie (sin vía para carro). */
@@ -650,6 +680,7 @@ export const api = {
   barridoCancelar: (id: string) => fetch(`${API_URL}/barrido/${id}`, { method: "DELETE" }).catch(() => undefined),
   curvas: (b: { sur: number; oeste: number; norte: number; este: number }, intervalo = 0) =>
     pedir<Curvas>(`/curvas?sur=${b.sur}&oeste=${b.oeste}&norte=${b.norte}&este=${b.este}&intervalo=${intervalo}`, undefined, 300000),
+  cubicacion: (q: PeticionCubicacion) => pedir<Cubicacion>("/cubicacion", q, 300000),
   tonelaje: (a: Afloramiento, opciones: { libre?: unknown; densidad?: number; potencia_manto?: number; potencia_max?: number } = {}) =>
     pedir<Tonelaje>("/tonelaje", {
       geometria: a.geometria, libre: opciones.libre ?? null, densidad: opciones.densidad ?? null,

@@ -42,6 +42,7 @@ import CostoPlanta from "./CostoPlanta";
 import PanelConcesion, { CLAVE_CONCESION, colorUnidad, concesionGuardada, csvGeologia, csvTitular, tocaCelda } from "./Concesiones";
 import PanelVigilancia, { useVigilancia } from "./Vigilancia";
 import Respaldo, { respaldoPendiente } from "./Respaldo";
+import CubicacionConcesion from "./Cubicacion";
 import PerfilGeologico, { AJUSTES_PERFIL, guardarPerfil, lineaEnArea, perfilGuardado, type AjustesPerfil } from "./PerfilGeologico";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
@@ -4829,6 +4830,7 @@ export default function App() {
                     </details>
                   );
                 })()}
+                {celdaArea?.escala === "CONC" && <CubicacionConcesion key={celdaArea.codigo} area={celdaArea} zonas={zonasElegidas} />}
                 {prioLibre ? (() => {
                   const pl = prioLibre;
                   const lr = pl.haLibreRestr ?? 0, nr = pl.haNegRestr ?? 0;

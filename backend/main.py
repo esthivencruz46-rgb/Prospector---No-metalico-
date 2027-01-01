@@ -1784,6 +1784,31 @@ def tonelaje(p: PeticionTonelaje):
         raise HTTPException(status_code=502, detail=f"No se pudo calcular el tonelaje ({type(e).__name__}).") from e
 
 
+class PeticionCubicacion(BaseModel):
+    concesion: dict                                          # {codigo, nombre, geometria}: polígono de la concesión o petitorio
+    zonas: list[dict] = Field(..., min_length=1, max_length=120)   # zonas de las unidades elegidas (geometria, unidad, escala…)
+    espaciado: float = Field(0, ge=0, le=500)                # m entre secciones (0 = automático: 25, 50 o 100)
+    nivel0: dict[str, float] = Field(default_factory=dict)   # {clave de la parte: cota (m)} puesto a mano
+    espesor: dict[str, float] = Field(default_factory=dict)  # {unidad: espesor verdadero (m)} opcional
+
+
+@app.post("/cubicacion")
+def cubicacion_secciones(p: PeticionCubicacion):
+    """TONELAJE POR SECCIONES (31/12/2026): m³ de las unidades elegidas dentro de UNA concesión, sobre el nivel 0
+    (cota de la vía más cercana), por secciones perpendiculares al rumbo y las fórmulas de áreas medias / tronco de
+    pirámide. Las toneladas las calcula la app con el peso específico que pone el usuario (ver cubicacion.py)."""
+    import cubicacion
+    import perfil
+    try:
+        return cubicacion.calcular(p.concesion, p.zonas, p.espaciado, p.nivel0, p.espesor)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    except perfil.SinRespuesta as e:
+        raise HTTPException(424, str(e)) from e
+    except Exception as e:  # noqa: BLE001  (424: la app no reintenta)
+        raise HTTPException(424, f"No se pudo calcular el tonelaje por secciones: {type(e).__name__}") from e
+
+
 @app.get("/ruta")
 def ruta(lat1: float, lon1: float, lat2: float, lon2: float):
     """Distancia y tiempo POR CARRETERA de la fábrica (lat1, lon1) a un punto (lat2, lon2)."""

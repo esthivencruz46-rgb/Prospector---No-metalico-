@@ -1036,3 +1036,45 @@ details.obs-celda summary b svg { vertical-align: -2px; color: #fb7185; }
 .popup-obs > div { margin-top: 2px; }
 .popup-obs .eti { margin-right: 4px; }
 .mi-punto.obs span { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
+
+/* TONELAJE POR SECCIONES (31/12/2026): bloque plegable del análisis de una concesión, acento cobre */
+details.cubicacion.plegable { border-left: 3px solid var(--cobre); }
+.cubicacion .cub-unidades { display: grid; gap: 8px; margin: 4px 0 8px; }
+.cubicacion .cub-unidad { display: grid; gap: 4px; padding: 7px 8px; border: 1px solid var(--linea); border-radius: 8px; }
+.cubicacion .cub-nom { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12.5px; }
+.cubicacion .cub-nom small { color: var(--suave); font-weight: 400; font-family: var(--mono); }
+.cubicacion .badge { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; font-size: 11px; font-weight: 700; color: #111; }
+.cubicacion label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--suave); }
+.cubicacion .cub-campo { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 11.5px; color: var(--suave); }
+.cubicacion .cub-campo input { width: 74px; padding: 3px 6px; font-family: var(--mono); font-size: 12px; text-align: right; }
+.cubicacion .cub-campo input.mal { border-color: #f87171; }
+.cubicacion .cub-campo.n0 { margin-left: 8px; }
+.cubicacion .cub-campo.n0 input { width: 64px; }
+.cubicacion .cub-fila { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.cubicacion .cub-fila select { margin-left: 6px; }
+.cubicacion .cub-fila button { display: inline-flex; align-items: center; gap: 6px; }
+.cubicacion .cub-nota, .cubicacion .cub-metodo { display: block; color: var(--suave); font-size: 11px; line-height: 1.45; margin: 3px 0; }
+.cubicacion .cub-error { display: flex; gap: 5px; align-items: flex-start; color: #fca5a5; font-size: 11.5px; margin: 4px 0; }
+.cubicacion .cub-aviso { display: flex; gap: 5px; align-items: flex-start; color: #fcd34d; font-size: 11px; line-height: 1.4; margin: 3px 0; }
+.cubicacion .cub-aviso svg, .cubicacion .cub-error svg { flex: none; margin-top: 2px; }
+.cubicacion .cub-res { margin-top: 8px; border-top: 1px solid var(--linea); padding-top: 8px; }
+.cubicacion .cub-res.vieja > :not(.cub-aviso) { opacity: .55; }
+.cubicacion .cub-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
+.cubicacion .cub-kpis > span { display: flex; flex-direction: column; gap: 1px; }
+.cubicacion .cub-cifra { font-family: var(--mono); font-size: 19px; font-weight: 700; color: #f3d2a8; }
+.cubicacion .cub-kpis small { color: var(--suave); font-size: 11px; }
+.cubicacion .cub-u { margin: 10px 0 4px; }
+.cubicacion .cub-u-tit { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+.cubicacion .cub-u-cifras { font-family: var(--mono); font-size: 12px; color: #f3d2a8; white-space: nowrap; }
+.cubicacion .cub-u-sub { display: block; color: var(--suave); font-size: 11px; margin: 2px 0 4px; }
+.cubicacion .cub-parte { border-left: 2px solid rgba(211, 156, 95, .35); padding: 2px 0 4px 8px; margin: 6px 0; }
+.cubicacion .cub-p-tit { font-size: 11.5px; }
+.cubicacion .cub-dato { display: grid; grid-template-columns: 62px 1fr; gap: 6px; font-size: 11.5px; line-height: 1.45; margin: 2px 0; }
+.cubicacion .cub-dato > span:first-child { color: var(--suave); }
+.cubicacion details.cub-tablas { margin-top: 4px; }
+.cubicacion details.cub-tablas > summary { cursor: pointer; font-size: 11px; color: var(--acento); }
+.cubicacion .cub-scroll { max-height: 260px; overflow: auto; }
+.tabla-cub { width: 100%; border-collapse: collapse; font-size: 11px; margin: 6px 0; }
+.tabla-cub th { text-align: right; font-weight: 600; color: var(--suave); padding: 2px 4px; border-bottom: 1px solid var(--borde); position: sticky; top: 0; background: var(--sup-1); }
+.tabla-cub td { text-align: right; padding: 2px 4px; font-family: var(--mono); border-bottom: 1px solid rgba(100, 116, 139, .15); }
+.tabla-cub td.nom { text-align: left; font-family: inherit; white-space: nowrap; }
