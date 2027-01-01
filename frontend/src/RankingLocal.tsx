@@ -10,9 +10,13 @@ import { API_URL, pedirCrudo } from "./api";
 import { celda25 } from "./geo";
 import Paginador, { usePaginas } from "./Paginador";
 import { guardarArchivo } from "./guardar";
+import { EtiquetaObs, MisObservacionesRanking, obsPorCelda } from "./ObservacionCampo";
+import { usePuntosLeidos } from "./PuntosGuardados";
 import type { CeldaCalor } from "./Ranking";
 import { EditorCostos, useCostos } from "./CostoPlanta";
 import { costoPlanta, hayCostos, kmDeRanking, soles } from "./costos";
+import { CAB_CSV_CONTACTO, csvContacto, EtiquetaContacto, MATERIAS_CONTACTO, OPCIONES_CONTACTO, pasaContacto,
+  type ContactoResumen, type FiltroContacto } from "./ContactoIgneo";
 
 type NivelL = "alta" | "media" | "baja" | "débil";
 type Cert = "alta" | "media" | "baja";
@@ -33,6 +37,7 @@ interface FilaLocal {
   ruta?: { km_total: number; km_pista: number; km_trocha: number; km_a_pie: number; km_recta?: number; metodo?: string;
     km_sin_via?: number } | null;
   libre?: { util_pct: number | null; libre_pct: number | null } | null;
+  contacto?: ContactoResumen | null;        // dolomita y caliza: ígnea MÁS JOVEN junto al carbonato (31/12/2026)
 }
 interface DocLocal { archivo?: string; titulo?: string; anio?: number | null; serie?: string; alcance?: string; km?: number }
 interface DatosLocal {
@@ -60,6 +65,8 @@ export default function RankingLocal({ material, onIr, onMapa }: {
   const [soloVarios, setSoloVarios] = useState(false);
   const [soloLibre, setSoloLibre] = useState(false);
   const [texto, setTexto] = useState("");
+  const [filtroContacto, setFiltroContacto] = useState<FiltroContacto>("");
+  const conContacto = MATERIAS_CONTACTO.includes(material);
   const pc = useCostos(material);
   const conCostos = hayCostos(pc);
   const costoDe = (f: FilaLocal) => costoPlanta(kmDeRanking(f.ruta, f.km_fabrica), pc);
@@ -79,10 +86,15 @@ export default function RankingLocal({ material, onIr, onMapa }: {
     return (datos?.filas ?? []).filter((f) => (nivelMin === "todas" || R_NIV[f.nivel] <= R_NIV[nivelMin])
       && (certMin === "todas" || R_CERT[f.certeza] <= R_CERT[certMin]) && (!carretera || kmVia(f) <= carretera)
       && (!soloQuimica || !!f.grado_quimica) && (!soloVarios || f.n_docs >= 2) && (!soloLibre || (f.libre?.util_pct ?? 0) >= 1)
+      && (!conContacto || pasaContacto(f.contacto, filtroContacto))
       && (!t || [f.codigo, ...f.unidades, ...f.lugares, ...f.docs, f.carta?.unidad ?? ""].join(" ").toLowerCase()
         .normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(t)));
-  }, [datos, nivelMin, certMin, carretera, soloQuimica, soloVarios, soloLibre, texto]);
+  }, [datos, nivelMin, certMin, carretera, soloQuimica, soloVarios, soloLibre, texto, filtroContacto, conContacto]);
   const pag = usePaginas(lista);
+  // observaciones de campo del geólogo (31/12/2026): etiqueta en su fila y bloque arriba; no cambian el orden
+  const puntosCampo = usePuntosLeidos();
+  const obsCelda = useMemo(() => obsPorCelda(puntosCampo, material), [puntosCampo, material]);
+  const codigosRk = useMemo(() => (datos?.filas ?? []).map((f) => f.codigo), [datos]);
 
   useEffect(() => {   // mapa de calor: más fuerte = mejor nivel (y si varios documentos coinciden)
     onMapa(lista.slice(0, Math.max(400, pag.fin)).flatMap((f, i) => {
@@ -103,14 +115,16 @@ export default function RankingLocal({ material, onIr, onMapa }: {
     const t = (s: unknown) => String(s ?? "").replace(/[;\r\n]+/g, " ");
     const n = (v: number | null | undefined) => (v == null ? "" : String(Math.round(v * 10) / 10).replace(".", ","));
     const cab = "puesto;cuadricula;nivel_estudios;certeza_ubicacion;documentos_alta_media;menciones;quimica_citada;quimica;unidades;lugares;"
-      + "mejor_cita;documento;pagina;como_se_ubico;lugar;otros_documentos;antecedentes;carta_lectura;carta_unidad;libre_utilizable_pct;km_carretera;km_recta;costo_puesto_planta_soles_t";
+      + "mejor_cita;documento;pagina;como_se_ubico;lugar;otros_documentos;antecedentes;carta_lectura;carta_unidad;libre_utilizable_pct;km_carretera;km_recta;costo_puesto_planta_soles_t"
+      + (conContacto ? ";" + CAB_CSV_CONTACTO : "");
     const filas = lista.map((f, i) => {
       const e = f.evidencias[0];
       return [i + 1, f.codigo, f.nivel, f.certeza, f.n_docs, f.n_menciones, f.grado_quimica ?? "", f.quimica ? `${textoQ(f.quimica.valores)} (${f.quimica.doc} p. ${f.quimica.pagina})` : "",
         f.unidades.join(", "), f.lugares.join(", "), e?.cita ?? "", e ? `${e.doc}${e.anio ? ` (${e.anio})` : ""}` : "", e?.pagina ?? "", e?.metodo ?? "", e?.lugar ?? "",
         f.docs.filter((d) => d !== e?.doc).join(", "),
         f.antecedentes.map((a) => `${ref(a)}${a.superada_por ? ` → vale ${a.superada_por.doc} (${a.superada_por.anio})` : ""}`).join(" | "),
-        f.carta?.nivel ?? "", f.carta?.unidad ?? "", n(f.libre?.util_pct), f.ruta ? n(f.ruta.km_total) : "", f.km_fabrica, conCostos ? n(costoDe(f).total) : ""].map(t).join(";");
+        f.carta?.nivel ?? "", f.carta?.unidad ?? "", n(f.libre?.util_pct), f.ruta ? n(f.ruta.km_total) : "", f.km_fabrica, conCostos ? n(costoDe(f).total) : "",
+        ...(conContacto ? csvContacto(f.contacto) : [])].map(t).join(";");
     });
     void guardarArchivo(new Blob(["\ufeff" + [cab, ...filas].join("\r\n")], { type: "text/csv" }), `ranking_estudios_locales_${material}.csv`);
   }
@@ -155,6 +169,11 @@ export default function RankingLocal({ material, onIr, onMapa }: {
             <label>Ubicación</label>{seg(certMin, setCertMin, [["alta", "Segura"], ["media", "Segura + media"], ["todas", "Todas"]])}
             <label>Carretera</label>{seg(carretera, setCarretera, CARRETERA.map((d) => [d, d ? `≤ ${d} km` : "Todo"] as [typeof d, string]))}
           </div>
+          {conContacto && (
+            <div className="filtros-rk" title="Carbonato a ≤ 1 km de una roca ígnea MÁS JOVEN (posible dolomitización o mármol de contacto). No cambia el orden.">
+              <label>Ígnea más joven a ≤ 1 km</label>{seg(filtroContacto, setFiltroContacto, OPCIONES_CONTACTO)}
+            </div>
+          )}
           <div className="checks-vf">
             <label className="exactas-rk"><input type="checkbox" checked={soloQuimica} onChange={(e) => setSoloQuimica(e.target.checked)} />
               Solo con análisis químico citado en el documento</label>
@@ -176,6 +195,7 @@ export default function RankingLocal({ material, onIr, onMapa }: {
             <span><b>{lista.filter((f) => !!f.grado_quimica).length}</b><small>con química</small></span>
             <button onClick={csv} title="Descargar la lista filtrada"><Download size={14} /> CSV</button>
           </div>
+          <MisObservacionesRanking puntos={puntosCampo} material={material} codigos={codigosRk} onIr={onIr} />
           <Paginador p={pag} />
           <ol className="lista-rk lista-desc" ref={pag.ref} start={pag.inicio + 1}>
             {pag.items.map((f, i) => {
@@ -228,6 +248,8 @@ export default function RankingLocal({ material, onIr, onMapa }: {
                       )}
                     </small>
                   )}
+                  {conContacto && <EtiquetaContacto c={f.contacto} material={material} />}
+                  {obsCelda.has(f.codigo) && <EtiquetaObs obs={obsCelda.get(f.codigo)!} />}
                   {f.lugares.length > 0 && <small className="otras-mt">Lugares nombrados: {f.lugares.join(" · ")}</small>}
                 </li>
               );

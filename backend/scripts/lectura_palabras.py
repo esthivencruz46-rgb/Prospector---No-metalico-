@@ -252,6 +252,11 @@ QUIM = {k: re.compile(r"(?<![a-z])" + v + r"\s*(?:de\s+)?[:=(%)\s]*\s*(\d{1,2}(?
 # dolomita MgO 21,9; microclina K2O 16,9; albita Na2O 11,8) que algunos boletines ponen en tablas de referencia
 RANGO = {"SiO2": (40, 100), "CaO": (20, 56.0), "MgO": (5, 21.9), "K2O": (2, 16.0), "Na2O": (2, 11.5), "Fe2O3": (0, 30)}
 TEORICA = re.compile(r"formula|teoric|composicion ideal|fuente: carr")
+# química de AGUAS e inclusiones fluidas: no describe la roca (31/12/2026: A6867 p. 63, «las aguas de tres lagunas están
+# elevadamente sobresaturadas… con respecto a los minerales de clorita, crisotilo, dolomita…» salía como dolomita «media»)
+HIDRO = re.compile(r"sobresaturad|subsaturad|insaturad|indices? de saturacion|saturad[oa]s? (?:con )?respecto|"
+                   r"con respecto a (?:los |las )?minerales|inclusion(?:es)? fluidas?|hidroquimic|hidrogeoquimic|"
+                   r"(?:aguas?|fluidos?|soluciones?|salmueras?) (?:[a-z]+ ){0,5}(?:saturad|en equilibrio con)")
 # otra columna con número detrás del valor = tabla de varias muestras: no se sabe de cuál es (31/12/2026: «La Mona … Cantera
 # El Viejo … CaO 53.58 52.45 51.80 55.70» le daba a El Viejo el CaO de La Mona)
 _OTRA_COLUMNA = re.compile(r"\s*%?\s+\d{1,3}(?:[.,]\d+)?(?!\d)")
@@ -584,7 +589,7 @@ def analizar(cod, arch, pags, f_inv):
             us_par = unidades_en(p)
             for o_ini, o in oraciones(p):
                 to = pp(o)
-                if len(to) < 25:
+                if len(to) < 25 or HIDRO.search(to):
                     continue
                 es_prosa = prosa(o)
                 for mid, M in MAT.items():

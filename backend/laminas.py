@@ -1922,13 +1922,26 @@ def pagina_texto(p: dict) -> bytes:
             y += IL
         return True
 
+    def fila0_tabla(tb) -> int:
+        """Alto de la primera fila de una tabla (hasta 3 líneas por celda), para no dejar solo el encabezado (o el título
+        de una sección que es solo tabla) al pie de la hoja."""
+        compacta = bool(tb.get("compacta"))
+        f_m, al_l = (_fuente(14), 21) if compacta else (_fuente(16), 25)
+        an = tb.get("anchos") or [1 / len(tb["cab"])] * len(tb["cab"])
+        if not tb.get("filas"):
+            return al_l + 12
+        return al_l * max(len(_envolver(str(c_), f_m, int(an[j] * colw) - 14, d)[:3]) or 1
+                          for j, c_ in enumerate(tb["filas"][0])) + 10
+
     for sec in p.get("secciones") or []:
         if lleno:
             break
         if sec.get("nueva_pagina") and y > y0 + 2 and not nueva_hoja():
             break
         if sec.get("titulo"):
-            if not espacio(64 + 2 * IL):            # el título no queda solo al pie de la hoja
+            solo_tabla = sec.get("tabla") and not any(sec.get(k) for k in ("parrafos", "vinetas", "datos", "indice"))
+            minimo = ((34 if sec["tabla"].get("titulo") else 0) + 36 + fila0_tabla(sec["tabla"])) if solo_tabla else 2 * IL
+            if not espacio(64 + minimo):            # el título no queda solo al pie de la hoja
                 break
             d.rectangle([X, y + 8, X + 7, y + 34], fill=COBRE)
             d.text((X + 20, y + 21), _cortar(d, sec["titulo"], f_s, colw - 24), font=f_s, fill=TINTA, anchor="lm")
@@ -2073,7 +2086,7 @@ def pagina_texto(p: dict) -> bytes:
                     d.text((X + xs_[j] + 8, y + 18), _cortar(d, c_, f_c, an[j] * colw - 12), font=f_c, fill=BLANCO, anchor="lm")
                 y += 36
 
-            if not espacio(36 + al_l + 12):
+            if not espacio(36 + fila0_tabla(tb)):       # el encabezado no queda solo al pie de la hoja
                 break
             cabecera_tabla()
             for r, fila in enumerate(tb["filas"]):

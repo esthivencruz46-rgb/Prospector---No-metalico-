@@ -14,6 +14,8 @@ import os
 import re
 import unicodedata
 
+import contacto
+
 DATOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos")
 FABRICA = (-13.0808, -76.3877)
 ALFABETO = "abcdefghijklmnñopqrstuvxyz"
@@ -394,7 +396,12 @@ def materia(material: str) -> dict | None:
                    "antecedentes": e.get("antecedentes") or [], "otras_citas": e.get("otras_citas") or [],
                    "boletines": e.get("boletines"), "quimica": (e.get("quimica") or [])[:3],
                    "espesor": (es.get("espesor") or [])[:2], "contacto": (es.get("contacto") or [])[:1]}
-        filas.append({**{k: v for k, v in f.items() if k != "evid"}, "boletin": bol})
+        fila = {**{k: v for k, v in f.items() if k != "evid"}, "boletin": bol}
+        if material in contacto.MATERIAS:
+            # ¿ígnea MÁS JOVEN junto a su carbonato? (posible dolomitización o mármol/skarn de contacto; no cambia P1–P3)
+            fila["contacto"] = contacto.resumen(f["codigo"], [(f.get("mejor") or {}).get("unidad")]
+                                                + [o.get("unidad") for o in f.get("otras") or []], material)
+        filas.append(fila)
     return {"material": material, "nombre": m["nombre"], "actualizado": d.get("actualizado"), "actualizacion": actualizacion(),
             "filas": filas}
 
@@ -477,9 +484,12 @@ def local(material: str) -> dict | None:
         ca = carta.get(c["codigo"])
         ruta = (ca or {}).get("ruta") or {k: x for k, x in (viales.get(c["codigo"]) or {}).items() if k != "t"} or None
         # «puntos» (todas las menciones con coordenadas) solo van en local_celda(): la lista entera no los necesita
-        filas.append({**{k: v for k, v in c.items() if k != "puntos"},
-                      "carta": {k: v for k, v in ca.items() if k != "ruta"} if ca else None, "ruta": ruta,
-                      "libre": libres.get(c["codigo"])})
+        fila = {**{k: v for k, v in c.items() if k != "puntos"},
+                "carta": {k: v for k, v in ca.items() if k != "ruta"} if ca else None, "ruta": ruta,
+                "libre": libres.get(c["codigo"])}
+        if material in contacto.MATERIAS:
+            fila["contacto"] = contacto.resumen(c["codigo"], list(c.get("unidades") or []) + [(ca or {}).get("unidad")], material)
+        filas.append(fila)
 
     def km_via(f):
         return f["ruta"]["km_total"] if f.get("ruta") and f["ruta"].get("km_total") else f["km_fabrica"] * 1.35

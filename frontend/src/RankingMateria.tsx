@@ -14,6 +14,10 @@ import ActualizacionRanking, { type Actualizacion } from "./ActualizacionRanking
 import { EditorCostos, useCostos } from "./CostoPlanta";
 import { costoPlanta, hayCostos, kmDeRanking, soles } from "./costos";
 import RankingLocal from "./RankingLocal";
+import { EtiquetaObs, MisObservacionesRanking, obsPorCelda } from "./ObservacionCampo";
+import { usePuntosLeidos } from "./PuntosGuardados";
+import { CAB_CSV_CONTACTO, csvContacto, EtiquetaContacto, MATERIAS_CONTACTO, OPCIONES_CONTACTO, pasaContacto,
+  type ContactoResumen, type FiltroContacto } from "./ContactoIgneo";
 
 type Nivel = "alta" | "media" | "baja" | "no";
 interface Cita { texto: string; codigo: string; archivo: string; pagina: number; ocr: boolean; nivel: Nivel; puntaje: number; a_favor: string[]; en_contra: string[];
@@ -42,6 +46,7 @@ export interface FilaMateria {
     n_concesiones: number; ha_interes: number; ha_interes_util: number; restricciones: { nombre: string; tipo: string; nivel: string }[] } | null;
   boletin: { n_paginas: number; niveles: Partial<Record<Nivel, number>>; cita: Cita | null; boletines: string[]; antecedentes?: Cita[]; otras_citas?: Cita[];
     quimica: Record<string, number | string | boolean>[]; espesor: Estrato[]; contacto: Estrato[] } | null;
+  contacto?: ContactoResumen | null;        // dolomita y caliza: ígnea MÁS JOVEN junto al carbonato (31/12/2026)
 }
 interface Datos { material: string; nombre: string; actualizado: string; actualizacion?: Actualizacion | null; filas: FilaMateria[] }
 
@@ -81,6 +86,8 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
   const [soloLibre, setSoloLibre] = useState(false);
   const [soloBoletin, setSoloBoletin] = useState(false);
   const [soloQuimica, setSoloQuimica] = useState(false);
+  const [filtroContacto, setFiltroContacto] = useState<FiltroContacto>("");
+  const conContacto = MATERIAS_CONTACTO.includes(material);
   // COSTO PUESTO EN PLANTA (26/12/2026): roca (dolomía, caliza, feldespato) con la ruta de la fila (o la recta × 1,35)
   const pc = useCostos(material);
   const conCostos = hayCostos(pc);
@@ -99,10 +106,14 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
 
   const lista = useMemo(() => (datos?.filas ?? []).filter((f) => f.prioridad <= prio && (!dist || kmVia(f) <= dist)
     && (!soloLibre || (f.libre?.ha_interes_util ?? 0) > 0) && (!soloQuimica || f.quimica.length > 0)
-    && (!soloBoletin || (!!f.boletin?.cita && R_NIVEL[f.boletin.cita.nivel] <= 1)))
+    && (!soloBoletin || (!!f.boletin?.cita && R_NIVEL[f.boletin.cita.nivel] <= 1)) && (!conContacto || pasaContacto(f.contacto, filtroContacto)))
     .map((f) => ({ f, c: porCosto ? costoDe(f).total : 0 })).sort((a, b) => a.c - b.c).map((x) => x.f), // eslint-disable-line react-hooks/exhaustive-deps
-  [datos, prio, dist, soloLibre, soloBoletin, soloQuimica, porCosto, pc]);
+  [datos, prio, dist, soloLibre, soloBoletin, soloQuimica, porCosto, pc, filtroContacto, conContacto]);
   const pag = usePaginas(lista);
+  // observaciones de campo del geólogo (31/12/2026): etiqueta en su fila y bloque arriba; no cambian el orden
+  const puntosCampo = usePuntosLeidos();
+  const obsCelda = useMemo(() => obsPorCelda(puntosCampo, material), [puntosCampo, material]);
+  const codigosRk = useMemo(() => (datos?.filas ?? []).map((f) => f.codigo), [datos]);
 
   useEffect(() => {   // mapa de calor: más fuerte = mejor prioridad y más cerca
     if (vista === "loc") return;   // lo pinta RankingLocal
@@ -114,7 +125,8 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
 
   function csv() {
     const cab = "puesto;prioridad;motivo;cuadricula;km_carretera;km_planta_recta;unidad;carta;roca;lectura_carta;a_favor;en_contra;ha_lectura_alta;ha_lectura_media;ha_lectura_baja;"
-      + "boletin_lectura;boletin_cita;boletin_pagina;quimica_cercana;libre_pct;utilizable_pct;ha_interes_libre_utilizable;concesiones;areas_restringidas;descripcion;costo_puesto_planta_soles_t";
+      + "boletin_lectura;boletin_cita;boletin_pagina;quimica_cercana;libre_pct;utilizable_pct;ha_interes_libre_utilizable;concesiones;areas_restringidas;descripcion;costo_puesto_planta_soles_t"
+      + (conContacto ? ";" + CAB_CSV_CONTACTO : "");
     const t = (s: unknown) => String(s ?? "").replace(/[;\r\n]+/g, " ");
     const n = (v: number | null | undefined) => (v == null ? "" : String(Math.round(v * 10) / 10).replace(".", ","));
     const filas = lista.map((f, i) => [i + 1, f.prioridad, f.motivo, f.codigo, f.ruta ? n(f.ruta.km_total) : "", f.km_fabrica, f.mejor.unidad, f.mejor.escala === "100K" ? "1:100 000" : "1:50 000",
@@ -123,7 +135,8 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
       f.boletin?.cita ? `${f.boletin.cita.codigo} p. ${f.boletin.cita.pagina}${f.boletin.cita.lugar ? ` (cerca de ${f.boletin.cita.lugar})` : ""}` : "",
       f.quimica.map((q) => `${q.sitio} (${q.km} km, ${q.grado}, ${q.unidad ?? "—"}): ${textoQuimica(material, q)}`).join(" | "),
       n(f.libre?.libre_pct), n(f.libre?.util_pct), n(f.libre?.ha_interes_util), f.libre?.n_concesiones ?? "",
-      (f.libre?.restricciones ?? []).map((r) => r.nombre).join(", "), f.mejor.descripcion, conCostos ? n(costoDe(f).total) : ""].map(t).join(";"));
+      (f.libre?.restricciones ?? []).map((r) => r.nombre).join(", "), f.mejor.descripcion, conCostos ? n(costoDe(f).total) : "",
+      ...(conContacto ? csvContacto(f.contacto) : [])].map(t).join(";"));
     void guardarArchivo(new Blob(["﻿" + [cab, ...filas].join("\r\n")], { type: "text/csv" }), `ranking_${material}.csv`);
   }
 
@@ -153,6 +166,11 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
             <label>Prioridad</label>{seg(prio, setPrio, [[1, "Solo P1"], [2, "P1–P2"], [3, "Todas"]])}
             <label>Carretera</label>{seg(dist, setDist, DIST.map((d) => [d, d ? `≤ ${d} km` : "Todo"] as [typeof d, string]))}
           </div>
+          {conContacto && (
+            <div className="filtros-rk" title="Carbonato a ≤ 1 km de una roca ígnea MÁS JOVEN (posible dolomitización o mármol de contacto). No cambia P1–P3.">
+              <label>Ígnea más joven a ≤ 1 km</label>{seg(filtroContacto, setFiltroContacto, OPCIONES_CONTACTO)}
+            </div>
+          )}
           <div className="checks-vf">
             <label className="exactas-rk"><input type="checkbox" checked={soloLibre} onChange={(e) => setSoloLibre(e.target.checked)} />
               Solo con terreno libre y utilizable (catastro consultado)</label>
@@ -174,6 +192,7 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
             <span><b>{lista.filter((f) => f.prioridad === 2).length}</b><small>P2</small></span>
             <button onClick={csv} title="Descargar la lista filtrada"><Download size={14} /> CSV</button>
           </div>
+          <MisObservacionesRanking puntos={puntosCampo} material={material} codigos={codigosRk} onIr={onIr} />
           <Paginador p={pag} />
           <ol className="lista-rk lista-desc" ref={pag.ref} start={pag.inicio + 1}>
             {pag.items.map((f, i) => {
@@ -205,6 +224,8 @@ export default function RankingMateria({ material, onIr, onMapa, onCerrar }: {
                       {f.mejor.contra.length > 0 && <>En contra: {f.mejor.contra.join(" · ")}</>}
                     </small>
                   )}
+                  {conContacto && <EtiquetaContacto c={f.contacto} material={material} />}
+                  {obsCelda.has(f.codigo) && <EtiquetaObs obs={obsCelda.get(f.codigo)!} />}
                   {f.quimica.length > 0 && (
                     <small className="quim-mt">
                       {f.quimica.slice(0, 3).map((q, k) => (

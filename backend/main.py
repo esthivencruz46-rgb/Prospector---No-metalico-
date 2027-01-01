@@ -542,6 +542,58 @@ def ranking_materia_celda(material: str, codigo: str):
     return f
 
 
+@app.get("/contacto/celda/{codigo}")
+def contacto_celda(codigo: str, materia: str = "dolomita"):
+    """CONTACTO ÍGNEO (31/12/2026): unidades carbonatadas de la cuadrícula 1:25 000 con las ígneas MÁS JÓVENES a <= 3 km
+    (tipo, código, edad, distancia), las hectáreas a <= 1 km (aureola) y las ígneas más antiguas descartadas
+    (datos/contacto_igneo.json de scripts/contacto_igneo.py; sin GEOCATMIN). Sin carbonato en la carta: lista vacía."""
+    import contacto
+    if not contacto.disponible():
+        raise HTTPException(404, "Este servidor no tiene el análisis de contacto ígneo")
+    c = contacto.celda(codigo) or {"codigo": codigo, "unidades": [], "categoria": "", "carbonato_ha": 0,
+                                   "aureola_ha": {k: 0 for k in contacto.CLASES}, "alteracion_ha": 0}
+    # copias (los datos leídos quedan en memoria para la próxima consulta); las ígneas en el orden de la categoría
+    us = [{**u, "categoria": contacto._cat_unidad(u),
+           "igneas": sorted(({**i, "texto": contacto.texto_ignea(i)} for i in u.get("igneas") or []), key=contacto.orden_ignea),
+           "antiguas": [{**i, "texto": contacto.texto_ignea(i)} for i in u.get("antiguas") or []]}
+          for u in c.get("unidades") or []]
+    return {**c, "unidades": us, "aviso": contacto.AVISO.get(materia, ""), "metodo": contacto.metodo()}
+
+
+@app.get("/contacto/celdas")
+def contacto_celdas():
+    """[código, categoría A/B/C, ha de aureola intrusiva, ha de carbonato] de cada cuadrícula (mapa con zoom lejano)."""
+    import contacto
+    return {"celdas": contacto.celdas_resumen(), "metodo": contacto.metodo()}
+
+
+@app.get("/contacto/zonas")
+def contacto_zonas(sur: float, oeste: float, norte: float, este: float):
+    """Aureolas de contacto (carbonato a <= 1 km de una ígnea más joven) que tocan el recuadro, con su carbonato y sus
+    ígneas (anillos en polilínea de Google). Para la capa «Aureolas de contacto» del mapa."""
+    import contacto
+    if not (-19 <= sur < norte <= 0.5 and -82 <= oeste < este <= -68):
+        raise HTTPException(422, "El recuadro debe estar en el Perú")
+    if (norte - sur) * (este - oeste) > 16:
+        raise HTTPException(422, "Recuadro demasiado grande: acerca el mapa")
+    return contacto.zonas(sur, oeste, norte, este)
+
+
+class PeticionContactoArea(BaseModel):
+    geometria: dict
+
+
+@app.post("/contacto/area")
+def contacto_area(p: PeticionContactoArea):
+    """Aureolas de contacto DENTRO de un área (concesión, petitorio): hectáreas por unidad carbonatada y sus ígneas."""
+    import contacto
+    from shapely.errors import ShapelyError
+    try:
+        return contacto.en_area(p.geometria)
+    except (ValueError, TypeError, KeyError, AttributeError, ShapelyError) as e:
+        raise HTTPException(422, f"Geometría inválida ({e})") from e
+
+
 @app.get("/supermaduras")
 def supermaduras_todo():
     """Unidades supermaduras (fichas, citas de boletines, cuadrículas 1:25 000), química de canteras y ocurrencias."""
@@ -1041,11 +1093,15 @@ class PeticionLamina(BaseModel):
     geologia_resumen: list[dict] = []  # [{unidad, clase, ha, escala}] de la carta en el área
     extra: dict = {}                   # {filtros, carta, km_fabrica, fuente_s2, sin_satelite, unidades_elegidas}
     perfil: dict | None = None         # lámina «perfil»: {linea, ev, profundidad, corredor, letra, concesion} (perfil.py)
+    # página «campo» (31/12/2026): observaciones de campo del usuario [{n, lat, lon, fecha, prec, materia, roca, unidad,
+    # unidad_carta, estado, muestra, quimica{óxido: %}, refractarios, laboratorio, fotos[data URL]}]. Son datos del geólogo:
+    # viven en su dispositivo y solo viajan en esta petición (no se guardan en el servidor).
+    observaciones: list[dict] = []
 
 
 # Páginas de texto del informe (hojas A4 verticales, pueden ocupar varias hojas: ver laminas.pagina_texto)
 TIPOS_TEXTO = {"texto", "portada", "antecedentes", "unidades", "estratigrafia", "figuras", "resumen", "introduccion",
-               "metodos", "referencias", "coordenadas", "analisis", "social"}
+               "metodos", "referencias", "coordenadas", "analisis", "social", "contacto", "campo"}
 
 
 PROYECTO_SILICE = "Prospección de arena silícea para vidrio flotado"      # proyecto por defecto de la app (sílice)
@@ -1073,7 +1129,7 @@ def _lamina_png(q: dict) -> bytes:
              "figuras": informe.figuras, "resumen": informe.resumen, "introduccion": informe.introduccion,
              "metodos": informe.metodos, "referencias": informe.referencias, "coordenadas": informe.coordenadas,
              "analisis": informe.analisis, "vista3d": laminas.vista3d_pagina,
-             "social": informe.social}.get(q.get("tipo"), laminas.generar)
+             "social": informe.social, "contacto": informe.contacto, "campo": informe.campo}.get(q.get("tipo"), laminas.generar)
     if q.get("tipo") == "perfil":
         import perfil
         armar = perfil.lamina

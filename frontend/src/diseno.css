@@ -939,3 +939,100 @@ details.emit-celda summary b svg { color: #a78bfa; vertical-align: -2px; }
   .series-fuentes::-webkit-scrollbar { display: none; }
   .series-fuentes button { flex: none; }
 }
+
+/* CONTACTO CON ROCAS ÍGNEAS MÁS JÓVENES (31/12/2026): A = intrusivo más joven (verde), B = posiblemente más joven (ámbar),
+   C = solo volcánico más joven (violeta); los mismos colores que la capa «Aureolas de contacto» (aureolas.ts) */
+.contacto-rk { display: block; margin-top: 3px; font-size: 11.5px; line-height: 1.4; color: var(--suave, #94a3b8); }
+.contacto-rk svg { vertical-align: -1px; }
+.contacto-rk b { font-weight: 600; }
+.contacto-rk.cat-A, .contacto-rk.cat-A b { color: #4ade80; }
+.contacto-rk.cat-B, .contacto-rk.cat-B b { color: #fbbf24; }
+.contacto-rk.cat-C, .contacto-rk.cat-C b { color: #c4b5fd; }
+.aviso-contacto { color: #fca5a5; }
+.aviso-contacto.bloque { display: block; margin: 8px 0 4px; padding: 5px 8px; border-left: 2px solid #f87171;
+  background: rgba(248, 113, 113, 0.08); border-radius: 4px; line-height: 1.45; }
+details.contacto-celda.plegable { border-left-color: #64748b; }
+details.contacto-celda.plegable.cat-A { border-left-color: #16a34a; }
+details.contacto-celda.plegable.cat-B { border-left-color: #f59e0b; }
+details.contacto-celda.plegable.cat-C { border-left-color: #a78bfa; }
+details.contacto-celda summary b svg { vertical-align: -2px; }
+details.contacto-celda.cat-A summary b { color: #4ade80; }
+details.contacto-celda.cat-B summary b { color: #fbbf24; }
+details.contacto-celda.cat-C summary b { color: #c4b5fd; }
+.contacto-celda summary small { display: block; margin-top: 2px; color: var(--suave, #94a3b8); font-size: 11.5px; }
+.unidad-contacto { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--linea, #1e293b); }
+.aur-contacto { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin: 4px 0; font-size: 11px;
+  color: var(--suave, #94a3b8); }
+.aur-contacto span { padding: 1px 7px; border: 1px solid var(--linea, #1e293b); border-radius: 999px; }
+.aur-contacto span.cat-A { border-color: rgba(34, 197, 94, 0.5); color: #4ade80; }
+.aur-contacto span.cat-B { border-color: rgba(245, 158, 11, 0.5); color: #fbbf24; }
+.aur-contacto span.cat-C { border-color: rgba(167, 139, 250, 0.5); color: #c4b5fd; }
+.ign-contacto { display: block; margin: 3px 0 0 6px; padding-left: 8px; border-left: 2px solid var(--linea, #1e293b);
+  font-size: 11.5px; line-height: 1.4; }
+.ign-contacto.cat-A { border-left-color: #16a34a; }
+.ign-contacto.cat-B { border-left-color: #f59e0b; }
+.ign-contacto.cat-C { border-left-color: #a78bfa; }
+.popup-aureola { font-size: 12px; line-height: 1.45; }
+.popup-aureola > div { margin-top: 4px; }
+.popup-aureola ul { margin: 2px 0 0; padding-left: 16px; }
+.popup-aureola .eti { margin-right: 4px; }
+.popup-aureola .aviso-contacto { padding: 4px 7px; border-left: 2px solid #f87171; background: rgba(248, 113, 113, 0.08);
+  border-radius: 4px; }
+.popup-aureola small { display: block; margin-top: 6px; color: var(--tenue, #64748b); line-height: 1.4; }
+
+/* ================= OBSERVACIONES DE CAMPO (31/12/2026): formulario en «Mis puntos de campo», etiquetas en los rankings,
+   tira de la hoja de resultados y ficha del marcador. Acento rosado del botón «Guardar mi punto». */
+.coord-punto { display: flex; gap: 6px; }
+.coord-punto input { flex: 1; min-width: 0; font-family: var(--mono, "JetBrains Mono", monospace); font-size: 12px; }
+.coord-punto button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; font-size: 12.5px; white-space: nowrap; }
+.resumen-obs { display: block; line-height: 1.45; color: var(--texto, #e2e8f0); }
+.resumen-obs svg { vertical-align: -2px; color: #fb7185; }
+.grado-obs { display: inline-block; margin-left: 6px; padding: 0 7px; border: 1px solid currentColor; border-radius: 999px;
+  font-size: 11px; font-weight: 700; line-height: 17px; white-space: nowrap; background: rgba(15, 23, 42, 0.35); }
+.form-obs { display: flex; flex-direction: column; gap: 7px; margin-top: 4px; padding: 9px 10px; border-radius: 10px;
+  border: 1px solid var(--linea, #1e293b); border-left: 3px solid #fb7185; background: rgba(251, 113, 133, 0.04); }
+.form-obs label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--suave, #94a3b8); }
+.form-obs input, .form-obs select, .form-obs textarea { width: 100%; font-size: 13px; color: var(--texto, #e2e8f0); }
+.form-obs textarea { resize: vertical; min-height: 44px; font-family: inherit; }
+.fila-obs { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 6px; }
+.carta-obs { display: block; padding: 5px 8px; border-left: 2px solid var(--acento, #4fb3ff); border-radius: 4px;
+  background: rgba(79, 179, 255, 0.06); font-size: 11.5px; line-height: 1.45; color: var(--suave, #94a3b8); }
+.carta-obs svg { vertical-align: -2px; }
+.carta-obs b { color: var(--texto, #e2e8f0); }
+.carta-obs .enlace { margin-left: 6px; font-size: 11px; }
+.fotos-obs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.foto-obs { position: relative; display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 8px;
+  overflow: hidden; border: 1px solid var(--linea, #1e293b); background: rgba(15, 23, 42, 0.6); color: var(--suave, #94a3b8); }
+.foto-obs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.foto-obs button { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px;
+  padding: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.65); color: #fff; border: 0; }
+.boton-foto { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 5px; padding: 6px 10px;
+  border-radius: 8px; border: 1px dashed var(--linea, #334155); cursor: pointer; font-size: 12.5px !important;
+  color: var(--texto, #e2e8f0) !important; }
+.boton-foto:hover { border-color: #fb7185; }
+.quim-obs { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 7px 9px 9px; border: 1px solid var(--linea, #1e293b);
+  border-radius: 8px; }
+.quim-obs legend { padding: 0 4px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--suave, #94a3b8); }
+.ox-obs { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 5px; }
+.ox-obs label { font-family: var(--mono, "JetBrains Mono", monospace); }
+.ox-obs input { text-align: right; font-family: var(--mono, "JetBrains Mono", monospace); }
+.grado-vivo { display: block; font-size: 12.5px; }
+.obs-rk { display: block; margin-top: 3px; padding-left: 7px; border-left: 2px solid #fb7185; font-size: 11.5px; line-height: 1.45;
+  color: var(--texto, #e2e8f0); }
+.obs-rk svg { vertical-align: -2px; color: #fb7185; }
+details.mis-obs-rk.plegable { margin: 6px 0 8px; border-left-color: #fb7185; }
+details.mis-obs-rk summary small { display: block; margin-top: 2px; color: var(--suave, #94a3b8); font-size: 11.5px; }
+details.mis-obs-rk summary b svg { vertical-align: -2px; color: #fb7185; }
+.mis-obs-rk ul { list-style: none; margin: 6px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.mis-obs-rk li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 5px 7px; border-radius: 6px;
+  border: 1px solid var(--linea, #1e293b); cursor: pointer; font-size: 12px; }
+.mis-obs-rk li:hover { border-color: #fb7185; }
+.mis-obs-rk li .mono { font-family: var(--mono, "JetBrains Mono", monospace); color: var(--acento, #4fb3ff); }
+details.obs-celda.plegable { border-left-color: #fb7185; }
+details.obs-celda summary b svg { vertical-align: -2px; color: #fb7185; }
+.obs-celda .fotos-obs { margin: 4px 0; }
+.obs-celda .foto-obs { width: 72px; height: 72px; }
+.popup-obs { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.35); font-size: 12px; line-height: 1.45; }
+.popup-obs > div { margin-top: 2px; }
+.popup-obs .eti { margin-right: 4px; }
+.mi-punto.obs span { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }

@@ -1,8 +1,10 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import L from "leaflet";
 import { CapaEstructuras } from "./estructuras";
-import { CapaFotos } from "./fotosMapa";
+import { CapaFotos, COLOR_MATERIA } from "./fotosMapa";
+import { COLOR_NIVEL, gradoCampo, textoQuimica, type Observacion } from "./campo";
 import { CapaZonas } from "./zonasEstudio";
+import { CapaAureolas } from "./aureolas";
 import "leaflet/dist/leaflet.css";
 import "./esriParche"; // evita errores al apagar capas GEOCATMIN mientras cargan
 import { CapaGeoHibrida, CapaGeoLocalHuecos } from "./geologiaLocal";
@@ -55,7 +57,7 @@ export type IdCapa =
   | "areas_libres" | "catastro_nm" | "comunidades"
   | "resultados" | "s2_arcillas"
   | "s2_prioridad_libre" | "s2_prioridad_ndvi" | "s2_natural" | "s2_swir" | "s2_ndvi" | "s2_bsi" | "s2_ferruginosas"
-  | "fabrica" | "cuadricula" | "fotos_doc" | "zonas_est";
+  | "fabrica" | "cuadricula" | "fotos_doc" | "zonas_est" | "aureolas";
 
 /** Capas con interruptor, agrupadas por la pregunta que responden (las de Sentinel-2 se eligen
  *  aparte: ver App.tsx VISTAS_S2). */
@@ -64,6 +66,7 @@ export const CAPAS: { id: IdCapa; nombre: string; nota?: string; grupo: "geo" | 
   { id: "geo50_si", nombre: "Rocas silíceas · 1:50 000", nota: "cuarcita, arenisca y arena cuarzosa · donde no hay hoja 1:50 000, la 1:100 000", grupo: "geo" },
   { id: "geo100_si", nombre: "Rocas silíceas · 1:100 000", nota: "toda la 1:100 000, también bajo la 1:50 000 (para comparar)", grupo: "geo" },
   { id: "estructuras", nombre: "Rumbo y buzamiento · fallas", nota: "estratos de la carta 1:50 000 · zoom ≥ 11", grupo: "geo" },
+  { id: "aureolas", nombre: "Aureolas de contacto", nota: "carbonato a ≤ 1 km de una ígnea MÁS JOVEN · verde = intrusivo · ámbar = posiblemente más joven · violeta = solo volcánico", grupo: "geo" },
   { id: "geo50", nombre: "Mapa geológico completo · 1:50 000", nota: "todas las rocas (contexto)", grupo: "geo" },
   { id: "geo100", nombre: "Mapa geológico completo · 1:100 000", grupo: "geo" },
   { id: "areas_libres", nombre: "Áreas libres", nota: "verde = se puede pedir · celeste = extinguida, falta publicarse · ámbar = libre pero chacra, pueblo, vía o río", grupo: "derechos" },
@@ -373,7 +376,7 @@ interface Props {
    *  cada lado) y las medidas de rumbo y buzamiento que usó el corte, numeradas como en su tabla */
   perfil?: { puntos: number[][]; corredor: number; medidas: { n: number; lat: number; lon: number; origen: string; texto: string }[] } | null;
   /** puntos de campo guardados por el usuario (20/12/2026) */
-  puntosGuardados?: { lat: number; lon: number; fecha: string; nota: string; analizado?: string }[];
+  puntosGuardados?: { lat: number; lon: number; fecha: string; nota: string; analizado?: string; obs?: Observacion }[];
   puntosBoletin?: { n: number; clase: string; nombre: string; lat: number; lon: number; nivel: string | null; unidad: string;
     detalle: string; ref: string; cita: string }[];
   /** concesiones elegidas por el usuario (03/12/2026): solo el borde, cian, con su nombre */
@@ -544,6 +547,7 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     m.createPane("fotosDoc").style.zIndex = "642";
     m.createPane("zonasEst").style.zIndex = "387";
     m.createPane("zonasEstMk").style.zIndex = "641";
+    m.createPane("aureolas").style.zIndex = "356";     // aureolas de contacto: encima de la geología, debajo de la grilla
 
     bases.current.satelite = L.layerGroup([
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Esri World Imagery" }),
@@ -678,6 +682,7 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
       estructuras: new CapaEstructuras(),
       fotos_doc: new CapaFotos(),
       zonas_est: new CapaZonas(),
+      aureolas: new CapaAureolas(),
       restringidas: restringidasYForestales,
       comunidades,
       areas_libres: new CapaLibres(),
@@ -966,10 +971,20 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     const g = L.layerGroup();
     const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
     pts.forEach((q, i) => {
+      // observación de campo (31/12/2026): color de su materia prima, anillo del grado químico y ficha con lo observado
+      const o = q.obs;
+      const gr = o ? gradoCampo(o.materia, o.quimica, o.refractarios) : null;
+      const estilo = o ? ` style="background:${COLOR_MATERIA[o.materia] ?? "#c08a4a"};${gr ? `box-shadow:0 0 0 3px ${COLOR_NIVEL[gr.nivel]},0 2px 6px rgba(0,0,0,.5)` : ""}"` : "";
+      const ficha = o ? `<div class="popup-obs"><b>Observación de campo</b> · ${esc(o.materia.replace(/_/g, " "))}`
+        + (o.roca ? `<div>${esc(o.roca)}</div>` : "")
+        + (o.unidad ? `<div><span class="eti">Unidad</span> ${esc(o.unidad)}${o.unidadCarta && o.unidadCarta !== o.unidad ? ` (carta: ${esc(o.unidadCarta)})` : ""}</div>` : "")
+        + (o.quimica ? `<div>${esc(textoQuimica(o.materia, o.quimica))}</div>` : "")
+        + (gr ? `<div style="color:${COLOR_NIVEL[gr.nivel]}">Grado: <b>${esc(gr.grado)}</b>${gr.nota ? ` · ${esc(gr.nota)}` : ""}</div>` : "")
+        + (o.fotos?.length ? `<div class="tenue">${o.fotos.length} foto${o.fotos.length > 1 ? "s" : ""} (en Mis puntos de campo)</div>` : "") + "</div>" : "";
       L.marker([q.lat, q.lon], {
         pane: "misPuntos", keyboard: false,
-        icon: L.divIcon({ className: `mi-punto ${q.analizado ? "hecho" : ""}`, html: `<span>${pts.length - i}</span>`, iconSize: [26, 26], iconAnchor: [13, 26] }),
-      }).bindPopup(`<b>Punto ${pts.length - i}</b><br/>${q.lat.toFixed(6)}, ${q.lon.toFixed(6)}<br/><small>${new Date(q.fecha).toLocaleString("es-PE")}</small>${q.nota ? `<br/>${esc(q.nota)}` : ""}`)
+        icon: L.divIcon({ className: `mi-punto ${q.analizado ? "hecho" : ""} ${o ? "obs" : ""}`, html: `<span${estilo}>${pts.length - i}</span>`, iconSize: [26, 26], iconAnchor: [13, 26] }),
+      }).bindPopup(`<b>Punto ${pts.length - i}</b><br/>${q.lat.toFixed(6)}, ${q.lon.toFixed(6)}<br/><small>${new Date(q.fecha).toLocaleString("es-PE")}</small>${q.nota ? `<br/>${esc(q.nota)}` : ""}${ficha}`, { maxWidth: 320 })
         .addTo(g);
     });
     g.addTo(m);
@@ -1271,6 +1286,7 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     c.geo100_si?.setFiltroLocal?.(silice ? null : p.sqlInteres?.sql100 ?? null);
     c.fotos_doc?.setActiva?.(p.sqlInteres?.id);
     c.zonas_est?.setActiva?.(p.sqlInteres?.id);
+    c.aureolas?.setActiva?.(p.sqlInteres?.id);
   }, [p.sqlInteres?.sql50, p.sqlInteres?.sql100, p.sqlInteres?.id]);
 
   // ---- fotos de los documentos: botones de materia prima del panel de capas

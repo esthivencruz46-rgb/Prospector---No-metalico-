@@ -29,6 +29,9 @@ import { cuadriculas100, etiquetaPet, petitorioPropio, type ResultadoC100 } from
 import Ranking, { type CeldaCalor } from "./Ranking";
 import RankingMateria, { MATERIAS_CON_RANKING, MateriaCelda } from "./RankingMateria";
 import { LocalCelda, MATERIAS_LOCAL } from "./RankingLocal";
+import { ContactoCelda, MATERIAS_CONTACTO } from "./ContactoIgneo";
+import { ObservacionesCelda } from "./ObservacionCampo";
+import { observaciones as obsDePuntos } from "./campo";
 import EmitCelda, { type CapaEmit, type MineralesEmit } from "./EmitCelda";
 import Biblioteca from "./Biblioteca";
 import Fuentes from "./Fuentes";
@@ -101,7 +104,7 @@ const CORTO_TRAMO: Record<TipoTramo, string> = { pista: "pista", trocha: "trocha
 // = la app abre y se mueve más rápido). Al analizar se encienden solas las zonas, la geología de interés y la
 // Prioridad libre (mostrarResultado / verVistaPorDefecto); lo demás, desde el panel de capas.
 const CAPAS_INICIALES: Record<IdCapa, boolean> = {
-  resultados: false, geo50: false, geo100: false, geo50_si: false, geo100_si: false, estructuras: false, fotos_doc: false, zonas_est: false, catastro: false,
+  resultados: false, geo50: false, geo100: false, geo50_si: false, geo100_si: false, estructuras: false, fotos_doc: false, zonas_est: false, aureolas: false, catastro: false,
   areas_libres: false, catastro_nm: false, restringidas: false, comunidades: false, s2_arcillas: false,
   s2_prioridad_libre: false, s2_prioridad_ndvi: false, s2_natural: false, s2_swir: false, s2_ndvi: false, s2_bsi: false, s2_ferruginosas: false,
   fabrica: true, cuadricula: true,
@@ -3607,6 +3610,8 @@ export default function App() {
           analisis3d={obtenerAnalisis} geologia3d={geoConcVigente?.estado === "ok" ? geoConcVigente.datos : undefined} res={res} s2={s2Laminas} materia={materiaSel.nombre} materiaId={materiaSel.id}
           ambitoUnidades={indicesPorUnidad && capasUnidad ? [...unidadesPrio] : null} fabrica={fabrica} opacidades={opac}
           emit={emitRes?.codigo === celdaArea.codigo ? emitRes.m : null}
+          observaciones={obsDePuntos(misPuntos.puntos)}
+          nombreMateria={(id) => materiales.find((m) => m.id === id)?.nombre ?? id}
           mejorZona={(() => {
             if (!prioLibre) return null;
             const m = res.afloramientos.filter((a) => a.clase !== "C").map((a) => ({ unidad: a.unidad, ha: prioLibre.porZona[a.id]?.haLibre ?? 0 }))
@@ -3723,6 +3728,8 @@ export default function App() {
       )}
       {verPuntos && (
         <PanelPuntosGuardados puntos={misPuntos.puntos} enLinea={enLinea} guardando={leyendoGps}
+          materiales={materiales} materiaActiva={materiaSel.id}
+          onAgregar={(lat, lon, nota) => misPuntos.agregar({ lat, lon, nota, origen: "escrito" })}
           onGuardarAqui={() => void guardarPuntoAqui()} onIr={irAPuntoGuardado} onAnalizar={analizarPuntoGuardado}
           onCambiar={misPuntos.cambiar} onQuitar={misPuntos.quitar}
           onCopiar={(tx) => void copiarTexto(tx).then((ok) => setAviso(ok ? "Coordenadas copiadas." : "No se pudo copiar."))}
@@ -4346,7 +4353,7 @@ export default function App() {
           {/* geología */}
           <div className="seccion-capa">
             <div className="grupo"><span className="paso">1</span> {esSilice ? "¿Dónde hay roca silícea?" : `¿Dónde hay ${materiaSel.nombre.toLowerCase()}?`}</div>
-            {CAPAS.filter((c) => c.grupo === "geo").map((c) => (
+            {CAPAS.filter((c) => c.grupo === "geo" && (c.id !== "aureolas" || MATERIAS_CONTACTO.includes(materiaSel?.id ?? ""))).map((c) => (
               <div key={c.id}>
                 <div className="fila-capa">
                   <label>
@@ -4667,6 +4674,14 @@ export default function App() {
             {celdaArea && conLectura && (
               <MateriaCelda material={materiaSel.id} codigo={celdaArea.base ?? celdaArea.codigo}
                 onRanking={() => { setVerRanking(true); setVerSuper(false); setVerBarrido(false); setVerPetitorio(false); setVerCapas(false); }} />
+            )}
+            {celdaArea && MATERIAS_CONTACTO.includes(materiaSel?.id ?? "") && (
+              <ContactoCelda codigo={celdaArea.base ?? celdaArea.codigo} material={materiaSel.id}
+                poligono={celdaArea.escala === "CONC" ? celdaArea.poligono : null} />
+            )}
+            {celdaArea && (
+              <ObservacionesCelda puntos={misPuntos.puntos} codigo={celdaArea.codigo} materiales={materiales}
+                poligono={celdaArea.escala === "CONC" ? celdaArea.poligono : null} onIr={irAPuntoGuardado} />
             )}
             {celdaArea && (
               <EmitCelda sur={celdaArea.sur} oeste={celdaArea.oeste} norte={celdaArea.norte} este={celdaArea.este}

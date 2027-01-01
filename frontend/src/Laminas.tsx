@@ -11,19 +11,21 @@ const leyendaClases = (p0: number, menos: string, mas: string) => CLASES_COLOR.m
   return { color, texto: `Clase ${i + 1} · P${a}–P${b}${i === 0 ? ` (${menos})` : i === 9 ? ` (${mas})` : ""}` };
 });
 import { api, API_URL, despertarServidor, pedirCrudo, type Afloramiento, type ConcesionElegida, type GeologiaConcesion, type ResultadoBusqueda, type ResultadoSentinel, type Ruta } from "./api";
-import { gms, utm, type Celda } from "./geo";
+import { gms, puntoYPoligono, utm, type Celda } from "./geo";
 import { costoPlanta, hayCostos, leerCostos, soles, textoParametros } from "./costos";
 import { etiquetaPet, type ResultadoC100 } from "./cuadriculas100";
 import { guardarArchivo, pantallaEncendida, recordarInforme, tomarInforme } from "./guardar";
 import { enfoqueEmit, nombreCorto, type ClaseEmit, type MineralesEmit } from "./EmitCelda";
 import { filtrarPng, leerSel } from "./emitFiltro";
+import type { ObsUbicada } from "./campo";
+import { leerAdjunto } from "./almacen";
 
 type Tipo = "natural" | "swir" | "ndvi" | "bsi" | "ferruginosas" | "arcillas" | "emit_g2" | "emit_g1" | "protegidas" | "concesiones" | "libres"
   | "geologia_completa" | "geologia_desc" | "topografia" | "vista3d" | "carta_nacional" | "geologia_libre" | "prioridad" | "prioridad_ndvi" | "petitorio" | "petitorio_vertices" | "ruta" | "antecedentes" | "unidades" | "lugares" | "estratigrafia" | "figuras" | "analisis" | "geologia"
-  | "introduccion" | "metodos" | "referencias" | "coordenadas" | "social" | "perfil";
+  | "introduccion" | "metodos" | "referencias" | "coordenadas" | "social" | "perfil" | "contacto" | "campo";
 /** páginas de texto del informe (pie «Página N de T» y título de capítulo); las demás son LÁMINAS con cajetín */
 const TEXTO = new Set<Tipo>(["introduccion", "metodos", "coordenadas", "petitorio_vertices", "antecedentes", "unidades", "estratigrafia",
-  "figuras", "analisis", "referencias", "social"]);
+  "figuras", "analisis", "referencias", "social", "contacto", "campo"]);
 /** solo tienen sentido dentro del informe (no como lámina suelta) */
 const SOLO_INFORME = new Set<Tipo>(["introduccion", "metodos", "referencias"]);
 /** INFORME DE INVESTIGACIÓN (25/12/2026, pedido del usuario: «más presentable, que sea de investigación»): capítulos en
@@ -32,7 +34,8 @@ const CAPITULOS: { titulo: string; subs: { titulo?: string; tipos: Tipo[] }[] }[
   { titulo: "Introducción y área de estudio", subs: [{ tipos: ["introduccion", "carta_nacional", "coordenadas", "ruta"] }] },
   { titulo: "Materiales y métodos", subs: [{ tipos: ["metodos"] }] },
   { titulo: "Resultados", subs: [
-    { titulo: "Geología y relieve", tipos: ["geologia_completa", "geologia_desc", "perfil", "topografia", "vista3d"] },
+    { titulo: "Geología y relieve", tipos: ["geologia_completa", "geologia_desc", "contacto", "perfil", "topografia", "vista3d"] },
+    { titulo: "Observaciones de campo", tipos: ["campo"] },
     { titulo: "Teledetección Sentinel-2", tipos: ["natural", "swir", "ndvi", "bsi", "ferruginosas", "arcillas", "emit_g2", "emit_g1"] },
     { titulo: "Condición legal y social del área", tipos: ["protegidas", "concesiones", "libres", "social"] },
     { titulo: "Áreas prioritarias y petitorio", tipos: ["geologia_libre", "prioridad", "prioridad_ndvi", "petitorio", "petitorio_vertices"] }] },
@@ -47,6 +50,8 @@ const TITULO_TEXTO: Partial<Record<Tipo, string>> = {
   figuras: "Figuras y tablas de los documentos", analisis: "Síntesis, conclusiones y recomendaciones", referencias: "Referencias",
   petitorio_vertices: "Petitorio: cuadrículas y vértices UTM",
   social: "Condición social: comunidades y conflictos",
+  contacto: "Carbonatos junto a rocas ígneas más jóvenes",
+  campo: "Observaciones de campo y química",
 };
 /** nombre de cada lámina en el índice del informe */
 const TITULO_LAMINA: Partial<Record<Tipo, string>> = {
@@ -107,7 +112,28 @@ interface Props {
   fabrica: [number, number];
   /** mapa de minerales EMIT (NASA) ya leído en la hoja de resultados (27/12/2026): láminas «emit_g2» / «emit_g1» */
   emit?: MineralesEmit | null;
+  /** observaciones de campo del dispositivo (31/12/2026): la página «campo» usa las que caen dentro del área */
+  observaciones?: ObsUbicada[];
+  nombreMateria?: (id: string) => string;
   onCerrar: () => void;
+}
+
+/** Foto de una observación para el informe: JPEG de máx. 1100 px (el original puede pesar varios MB). */
+async function fotoInforme(id: string): Promise<string | null> {
+  const b = await leerAdjunto(id);
+  if (!b) return null;
+  try {
+    const img = await createImageBitmap(b);
+    const k = Math.min(1, 1100 / Math.max(img.width, img.height, 1));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.width * k));
+    c.height = Math.max(1, Math.round(img.height * k));
+    c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+    img.close();
+    return c.toDataURL("image/jpeg", 0.72);
+  } catch {
+    return null;   // formato que el navegador no sabe dibujar (p. ej. HEIC en Windows)
+  }
 }
 
 const CLAVE_AUTOR = "prospector-rmi:autor";
@@ -158,6 +184,8 @@ const NOMBRES: Record<Tipo, string> = {
   libres: "Zonas libres para petitorio y aptas para cantera",
   social: "Condición social: comunidades campesinas y nativas, pueblos indígenas y conflictos", geologia_completa: "Mapa geológico de la cuadrícula",
   geologia_desc: "Descripción de las unidades geológicas", topografia: "Mapa topográfico",
+  contacto: "Carbonatos junto a rocas ígneas más jóvenes (aureolas de contacto, edades y qué verificar)",
+  campo: "Observaciones de campo (tus puntos: roca, unidad, química del laboratorio y fotos)",
   vista3d: "Vista 3D de la concesión (relieve con la geología y las capas del visor)",
   perfil: "Perfil geológico A–A' (corte con buzamiento aparente, fallas e intrusivos)",
   geologia_libre: "Geología elegida en zonas libres (sin filtros satelitales)",
@@ -175,7 +203,7 @@ const NOMBRES: Record<Tipo, string> = {
   geologia: "Geología de interés (zonas A/B/C)",
 };
 
-export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, concesion, res, s2, materia, materiaId, prioridadLibre, prioridadNdvi, geologiaLibre, petitorio100, perfil, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, emit, onCerrar }: Props) {
+export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, concesion, res, s2, materia, materiaId, prioridadLibre, prioridadNdvi, geologiaLibre, petitorio100, perfil, ruta, rutaAuto, guardar, destino, fabrica, opacidades, informe, mejorZona, unidadesPrio, ambitoUnidades, emit, observaciones, nombreMateria, onCerrar }: Props) {
   const porUnidad = !!ambitoUnidades?.length;
   const listaUds = (ambitoUnidades ?? []).map((u) => u.replace(/^Grupo [^-]+ - /, "")).join(", ");
   const [autor, setAutor] = useState(() => { try { return localStorage.getItem(CLAVE_AUTOR) ?? ""; } catch { return ""; } });
@@ -217,6 +245,10 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
       propio: !!x.propio, zona: petitorio100!.zona, vertices: x.vertices, libre: x.libre, libreR: x.libreR, conc: x.conc,
       cuadriculas: x.cuadriculas.map((c) => ({ e: c.e, n: c.n, libre: c.libre, libreR: c.libreR, conc: c.conc })) })),
   ];
+  // observaciones de campo dentro del área analizada (cuadrícula o polígono de la concesión)
+  const obsArea = (observaciones ?? []).filter((x) => (celda.escala === "CONC" && celda.poligono && celda.poligono.length >= 3
+    ? puntoYPoligono(x.punto.lat, x.punto.lon, { type: "Polygon", coordinates: [celda.poligono] }).dentro
+    : x.punto.lat >= celda.sur && x.punto.lat <= celda.norte && x.punto.lon >= celda.oeste && x.punto.lon <= celda.este));
   const disponible: Record<Tipo, string | null> = {
     introduccion: res.soloSatelite ? "necesita la geología" : null, metodos: null, referencias: null,
     coordenadas: objetosCoord.length ? null : "elige una concesión o arma un petitorio (cuadrículas de 100 ha)",
@@ -239,6 +271,10 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
     protegidas: null, concesiones: null, social: null,          // los consulta el servidor en GEOCATMIN
     geologia_completa: res.soloSatelite ? "necesita la geología" : null,
     geologia_desc: res.soloSatelite ? "necesita la geología" : null,
+    // contacto con rocas ígneas más jóvenes (31/12/2026): solo dolomita y caliza (datos precalculados en el servidor)
+    contacto: materiaId !== "dolomita" && materiaId !== "caliza" ? "solo con dolomita o caliza"
+      : res.soloSatelite ? "necesita la geología" : null,
+    campo: obsArea.length ? null : "no hay observaciones de campo en el área («Mis puntos de campo» → Registrar observación)",
     topografia: null, carta_nacional: null,
     perfil: perfil ? null : "traza el perfil A–A' (botón «Perfil geológico» de la concesión o en «Más»)",
     vista3d: concesion3d && analisis3d ? null : "elige una concesión (el 3D es de la concesión)",     // la Carta Nacional la baja el servidor de GEOCATMIN
@@ -390,6 +426,10 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
         unidades_elegidas: (unidadesPrio ?? []).map((u) => u.nombre),
         // el perfil geológico en métodos y referencias, solo si su lámina va en el informe (28/12/2026)
         perfil: perfil && elegidas.has("perfil") ? { linea: perfil.linea, corredor: perfil.corredor, ev: perfil.ev } : null,
+        // contacto con rocas ígneas más jóvenes en métodos y referencias, solo si su página va en el informe
+        contacto: elegidas.has("contacto") && (materiaId === "dolomita" || materiaId === "caliza"),
+        // observaciones de campo del geólogo (31/12/2026) en métodos, solo si su página va en el informe
+        campo: elegidas.has("campo") && obsArea.length > 0,
         // EMIT (NASA) en métodos y referencias, solo si sus láminas van en el informe
         emit: emit && (elegidas.has("emit_g2") || elegidas.has("emit_g1"))
           ? { fecha: emit.fecha_utc.slice(0, 10).split("-").reverse().join("/"), nubes: emit.nubes_escena, area: emit.area } : null } };
@@ -628,6 +668,30 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
       case "protegidas":
         return { ...base, titulo: "Áreas protegidas y restringidas para concesiones",
           datos: datosBase.slice(0, 2), fuente: "INGEMMET · áreas reservadas (GEOCATMIN) · SERNANP" };
+      case "campo": {
+        // observaciones de campo (31/12/2026): las del área, con hasta 2 fotos cada una y 6 en total (JPEG reducido)
+        let nf = 0;
+        const obs = [];
+        for (const x of obsArea.slice(0, 12)) {
+          const fotos: string[] = [];
+          for (const f of (x.obs.fotos ?? []).slice(0, 2)) {
+            if (nf >= 6) break;
+            const u = await fotoInforme(f.id);
+            if (u) { fotos.push(u); nf++; }
+          }
+          obs.push({ n: x.n, lat: x.punto.lat, lon: x.punto.lon, fecha: x.punto.fecha, prec: x.punto.prec ?? null, alt: x.punto.alt ?? null,
+            materia: x.obs.materia, materia_nombre: nombreMateria?.(x.obs.materia) ?? x.obs.materia, roca: x.obs.roca,
+            unidad: x.obs.unidad ?? "", unidad_carta: x.obs.unidadCarta ?? "", escala_carta: x.obs.escalaCarta ?? "",
+            descripcion: x.obs.descripcion ?? "", estado: x.obs.estado, muestra: x.obs.muestra ?? "", quimica: x.obs.quimica ?? {},
+            laboratorio: x.obs.laboratorio ?? "", fecha_analisis: x.obs.fechaAnalisis ?? "", refractarios: x.obs.refractarios ?? "",
+            grado: x.grado ? { grado: x.grado.grado, nivel: x.grado.nivel, nota: x.grado.nota ?? "" } : null, fotos });
+        }
+        return { ...base, observaciones: obs };
+      }
+      case "contacto":
+        // carbonatos junto a rocas ígneas MÁS JÓVENES (31/12/2026, informe.contacto): las unidades analizadas
+        return { ...base, unidades: (unidadesPrio?.length ? unidadesPrio.map((u) => u.nombre)
+          : [...new Set(res.afloramientos.map((z) => z.unidad))]).map((nombre) => ({ nombre })) };
       case "social":
         // condición social (26/12/2026): el servidor consulta comunidades, pueblos, PIACI y conflictos (informe.social)
         return { ...base, zonas: res.afloramientos.map((z) => ({ clase: z.clase, unidad: z.unidad, geometria: z.geometria })) };
@@ -945,6 +1009,7 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
 
   const ocupado = Object.values(estado).includes("generando") || !!fase;
   const fila = (t: Tipo) => {
+    if (t === "contacto" && !carbonato) return null;        // solo dolomita y caliza
     const no = disponible[t];
     const st = estado[t];
     const n = t === "coordenadas" && !no ? objetosCoord.length : 1;

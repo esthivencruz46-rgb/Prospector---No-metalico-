@@ -36,6 +36,7 @@ backend/datos/sidemcat_cache.json
 frontend/public/geologia/
 backend/datos/geologia_codi.json
 backend/datos/geologia_colores.json
+backend/datos/geologia_edades.json
 
 analisis_dolomita/
 analisis_materias_primas/

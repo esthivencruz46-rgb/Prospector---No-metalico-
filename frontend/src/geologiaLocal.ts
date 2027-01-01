@@ -35,7 +35,7 @@ function leerHoja(escala: string, h: string): Promise<Hoja | null> {
   return p;
 }
 
-function decodificar(s: string): L.LatLngTuple[] {
+export function decodificar(s: string): L.LatLngTuple[] {
   const out: L.LatLngTuple[] = [];
   let i = 0, lat = 0, lon = 0;
   while (i < s.length) {

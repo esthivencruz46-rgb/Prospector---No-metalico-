@@ -86,14 +86,18 @@ OXIDOS = {"arena_silicea": ("SiO2", "Fe2O3", "Al2O3", "TiO2"), "dolomita": ("MgO
           "caliza": ("CaO", "MgO", "Fe2O3", "SiO2"), "feldespato_k": ("K2O", "Na2O", "Al2O3", "Fe2O3"),
           "feldespato_na": ("Na2O", "K2O", "Al2O3", "Fe2O3")}
 GRADOS = {
-    "dolomita": "Grado: vidrio = MgO ≥ 19 %, Fe₂O₃ ≤ 0,10 % y SiO₂ ≤ 2 %; casi = MgO ≥ 18 % y Fe₂O₃ ≤ 0,30 %; dolomítica = "
-                "MgO ≥ 18 %; dolomítica baja = MgO de 15 a 18 %.",
-    "caliza": "Grado: vidrio = CaO ≥ 54,5 %, MgO ≤ 1,5 %, Fe₂O₃ ≤ 0,05 % y sin Cr, Zr ni TiO₂; luego casi, con beneficio, "
-              "beneficio fuerte y no apta, según el hierro y los refractarios.",
-    "feldespato_k": "Grado: apta con beneficio > prometedora (tipo aplita) > regular (beneficio fuerte) > baja, según el K₂O, "
-                    "el Na₂O y el hierro; para vidrio se busca K₂O alto con Fe₂O₃ muy bajo.",
-    "feldespato_na": "Grado: apta con beneficio > prometedora (tipo aplita) > regular (beneficio fuerte) > baja, según el Na₂O, "
-                     "el K₂O y el hierro; para vidrio se busca Na₂O alto con Fe₂O₃ muy bajo."}
+    # reglas verificadas con las muestras de datos/quimica_materias.json (31/12/2026; réplica en grado_campo y campo.ts)
+    "arena_silicea": "Grado: buena = SiO₂ ≥ 95 % y Fe₂O₃ ≤ 0,30 %; regular = SiO₂ ≥ 90 %; si no, baja.",
+    "dolomita": "Grado: vidrio = MgO ≥ 19 %, Fe₂O₃ ≤ 0,10 % y SiO₂ ≤ 2 %; casi = MgO ≥ 18 %, Fe₂O₃ ≤ 0,30 % y SiO₂ ≤ 5 %; "
+                "dolomítica = MgO ≥ 18 %; dolomítica baja = MgO de 15 a 18 %; caliza dolomítica = MgO < 15 %.",
+    "caliza": "Grado según el Fe₂O₃: vidrio ≤ 0,05 % con CaO ≥ 53,2 % (CaCO₃ ≥ 95 %), MgO ≤ 1,5 % y sin indicios de Cr, Zr ni "
+              "TiO₂; casi ≤ 0,10 %; con beneficio ≤ 0,30 %; beneficio fuerte ≤ 0,50 % (o CaO < 50 %); no apta > 0,50 %.",
+    "feldespato_k": "Grado: apta con beneficio = K₂O + Na₂O ≥ 12 %, Al₂O₃ ≥ 17 % y Fe₂O₃ ≤ 0,5 %; prometedora (tipo aplita) = "
+                    "álcalis ≥ 8,5 % y Fe₂O₃ ≤ 0,5 %; regular (beneficio fuerte) = álcalis ≥ 8 % y Fe₂O₃ ≤ 1,5 %; si no, baja. "
+                    "Para vidrio se busca K₂O alto con Fe₂O₃ muy bajo.",
+    "feldespato_na": "Grado: apta con beneficio = Na₂O + K₂O ≥ 12 %, Al₂O₃ ≥ 17 % y Fe₂O₃ ≤ 0,5 %; prometedora (tipo aplita) = "
+                     "álcalis ≥ 8,5 % y Fe₂O₃ ≤ 0,5 %; regular (beneficio fuerte) = álcalis ≥ 8 % y Fe₂O₃ ≤ 1,5 %; si no, baja. "
+                     "Para vidrio se busca Na₂O alto con Fe₂O₃ muy bajo."}
 ORDEN_GRADO = {"vidrio": 0, "apta con beneficio": 0, "casi": 1, "prometedora (tipo aplita)": 1, "dolomítica": 2,
                "con beneficio": 2, "regular (beneficio fuerte)": 2, "beneficio fuerte": 3,
                "dolomítica baja (15–18 % MgO)": 3}
@@ -776,6 +780,10 @@ def metodos(p: dict) -> bytes:
                                     "vegetación y las nubes tapan la señal."]})
     if pf.get("linea"):
         secc.append({"titulo": "Perfil geológico A–A'", "parrafos": [_metodo_perfil(pf)]})
+    if ex.get("contacto"):
+        secc.append({"titulo": "Contacto con rocas ígneas más jóvenes", "parrafos": [METODO_CONTACTO]})
+    if ex.get("campo"):
+        secc.append({"titulo": "Observaciones de campo", "parrafos": [METODO_CAMPO]})
     secc.append({"titulo": "Condición legal y uso del suelo", "nueva_columna": True,
                  "parrafos": ["El catastro minero (titulados, en trámite, extinguidos) y las áreas reservadas se consultan en vivo en "
                               "GEOCATMIN. Las áreas prohibidas (ANP de uso indirecto, zonas arqueológicas, defensa…) se excluyen; las "
@@ -949,6 +957,8 @@ def referencias(p: dict) -> bytes:
             "Interpretation (2.ª ed.). Berlín: Springer.",
             "Ragan, D. M. (2009). Structural Geology: An Introduction to Geometrical Techniques (4.ª ed.). Cambridge: "
             "Cambridge University Press."])
+    if (p.get("extra") or {}).get("contacto"):
+        metodos_ = sorted(metodos_ + REF_CONTACTO)
     norma = ["Decreto Supremo N.º 014-92-EM (1992). Texto Único Ordenado de la Ley General de Minería. Lima: Ministerio de Energía y Minas.",
              "Decreto Supremo N.º 020-2020-EM (2020). Reglamento de Procedimientos Mineros. Lima: Ministerio de Energía y Minas."]
     try:
@@ -1523,24 +1533,7 @@ def _plano_locales(pol, puntos: list[dict], celdas: list[str], ancho: int, alto:
     dm.line(contorno, fill=(0, 0, 0, 255), width=7)
     dm.line(contorno, fill=(34, 211, 238, 255), width=3)
     f_n = L._fuente(14, True)
-    # sitio de cada número: el n.º 1 en su punto; el que taparía a otro (< 30 px) va al primer sitio libre en anillos
-    # alrededor de SU punto, con una línea guía (antes se tapaban los puntos cercanos pero no idénticos)
-    puestos: list = []
-    sitio: dict = {}
-    for x in sorted(puntos, key=lambda x: x["n"]):
-        px, py = mr.geo_px(x["lon"], x["lat"])
-        cand = [(px, py)] + [(px + r * math.cos(math.radians(a)), py + r * math.sin(math.radians(a)))
-                             for r in (34, 62, 90, 118) for a in range(-90, 270, 30)]
-        cand = [q for q in cand if 16 <= q[0] <= ancho - 16 and 16 <= q[1] <= alto - 16] or [(px, py)]
-        q = next((q for q in cand if all(math.hypot(q[0] - u, q[1] - v) >= 30 for u, v in puestos)), cand[-1])
-        puestos.append(q)
-        sitio[x["n"]] = ((px, py), q)
-    for (px, py), (qx, qy) in sitio.values():
-        if (qx, qy) != (px, py):
-            dm.line([(px, py), (qx, qy)], fill=(255, 255, 255, 230), width=2)
-    for (px, py), q in sitio.values():
-        if q != (px, py):
-            dm.ellipse([px - 4, py - 4, px + 4, py + 4], fill=(0, 0, 0, 255), outline=(255, 255, 255, 255))
+    sitio = _sitios_sin_tapar(dm, [(x["n"], *mr.geo_px(x["lon"], x["lat"])) for x in puntos], ancho, alto)
     for x in sorted(puntos, key=lambda x: -x["n"]):          # el n.º 1 queda encima
         qx, qy = sitio[x["n"]][1]
         col = _COLOR_NIV.get(x.get("nivel_ef"), (120, 120, 120))
@@ -1550,9 +1543,37 @@ def _plano_locales(pol, puntos: list[dict], celdas: list[str], ancho: int, alto:
         else:
             dm.ellipse([qx - 14, qy - 14, qx + 14, qy + 14], fill=col + (250,), outline=(255, 255, 255, 255), width=2)
             dm.text((qx, qy), str(x["n"]), font=f_n, fill=(255, 255, 255, 255), anchor="mm", stroke_width=1, stroke_fill=(0, 0, 0, 255))
-    # escala gráfica (abajo a la izquierda) y norte
+    _escala_norte(dm, mr, ancho, alto)
+    return img.convert("RGB")
+
+
+def _sitios_sin_tapar(dm, items: list, ancho: int, alto: int) -> dict:
+    """Sitio de cada número de un plano: el n.º 1 en su punto; el que taparía a otro (< 30 px) va al primer sitio libre
+    en anillos alrededor de SU punto, con una línea guía y un puntito en el lugar real (antes se tapaban los puntos
+    cercanos pero no idénticos). `items` = [(n, px, py)] → {n: ((px, py), (qx, qy))}."""
+    puestos: list = []
+    sitio: dict = {}
+    for n, px, py in sorted(items, key=lambda t: t[0]):
+        cand = [(px, py)] + [(px + r * math.cos(math.radians(a)), py + r * math.sin(math.radians(a)))
+                             for r in (34, 62, 90, 118) for a in range(-90, 270, 30)]
+        cand = [q for q in cand if 16 <= q[0] <= ancho - 16 and 16 <= q[1] <= alto - 16] or [(px, py)]
+        q = next((q for q in cand if all(math.hypot(q[0] - u, q[1] - v) >= 30 for u, v in puestos)), cand[-1])
+        puestos.append(q)
+        sitio[n] = ((px, py), q)
+    for (px, py), (qx, qy) in sitio.values():
+        if (qx, qy) != (px, py):
+            dm.line([(px, py), (qx, qy)], fill=(255, 255, 255, 230), width=2)
+    for (px, py), q in sitio.values():
+        if q != (px, py):
+            dm.ellipse([px - 4, py - 4, px + 4, py + 4], fill=(0, 0, 0, 255), outline=(255, 255, 255, 255))
+    return sitio
+
+
+def _escala_norte(dm, mr, ancho: int, alto: int) -> None:
+    """Escala gráfica (abajo a la izquierda) y flecha del norte de un plano satelital (`laminas.satelite`)."""
+    L = laminas
     m_px = (mr.X1 - mr.X0) / ancho
-    largo = next((v for v in (100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000) if v / m_px >= ancho * 0.16), 20000)
+    largo = next((v for v in (50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000) if v / m_px >= ancho * 0.16), 20000)
     lx = largo / m_px
     x0, y0 = 24, alto - 30
     dm.rectangle([x0 - 10, y0 - 34, x0 + lx + 70, y0 + 14], fill=(255, 255, 255, 220))
@@ -1563,7 +1584,6 @@ def _plano_locales(pol, puntos: list[dict], celdas: list[str], ancho: int, alto:
     nx, ny = ancho - 40, 30
     dm.polygon([(nx, ny), (nx - 13, ny + 34), (nx, ny + 26), (nx + 13, ny + 34)], fill=(255, 255, 255, 235), outline=(0, 0, 0, 255))
     dm.text((nx, ny + 50), "N", font=L._fuente(19, True), fill=(255, 255, 255, 255), anchor="mm", stroke_width=3, stroke_fill=(0, 0, 0, 255))
-    return img.convert("RGB")
 
 
 _DONDE = {"lugar nombrado en la misma oración": "misma oración", "lugar nombrado en el mismo párrafo": "mismo párrafo",
@@ -2787,3 +2807,681 @@ def social(p: dict) -> bytes:
         secc.append({"titulo": "Avisos", "vinetas": [f"No disponible|: {a}" for a in r["avisos"]]})
     return laminas.pagina_texto({**b, "titulo": f"Condición social · {area}",
                                  "fuente": "INGEMMET (COFOPRI-MIDAGRI · Cultura · Defensoría)", "secciones": secc})
+
+
+# ------------------------------------------------------------------ CONTACTO CON ROCAS ÍGNEAS MÁS JÓVENES (31/12/2026)
+# Pedido del usuario: la dolomía puede formarse por metasomatismo «siempre y cuando la roca volcánica o ígnea haya sido
+# DESPUÉS de la carbonatada». Datos precalculados (contacto.py ← scripts/contacto_igneo.py): no consulta GEOCATMIN.
+COLOR_CONTACTO = {"seg": (22, 163, 74), "pos": (245, 158, 11), "vol": (167, 139, 250)}
+METODO_CONTACTO = (
+    "Para cada polígono carbonatado de la carta (caliza, dolomía o mármol; la 1:100 000 solo donde no hay hoja 1:50 000) "
+    "se buscan las rocas ígneas —intrusivas, subvolcánicas y volcánicas— a ≤ 3 km y se compara su edad con la del "
+    "carbonato, ambas de la carta de INGEMMET (edad mínima y máxima de cada polígono; si la hoja no la trae, la del código "
+    "de la unidad). Solo cuentan las ígneas MÁS JÓVENES: con certeza, si su edad máxima es menor o igual que la mínima del "
+    "carbonato; posiblemente, si los rangos se superponen pero la ígnea puede ser más joven. Las más antiguas no pudieron "
+    "alterar al carbonato y se descartan. La aureola es el carbonato a ≤ 1 km de una ígnea más joven: ahí los fluidos del "
+    "magma pueden dolomitizarlo (dolomita hidrotermal, controlada por fallas y contactos; Davies y Smith, 2006), "
+    "recristalizarlo (mármol) o convertirlo en skarn (Meinert et al., 2005). Es un indicio para orientar el muestreo, no "
+    "una prueba: la dolomita de contacto suele ser ferrosa y la dolomía del Grupo Pucará es sedimentaria.")
+REF_CONTACTO = [
+    "Davies, G. R. y Smith, L. B., Jr. (2006). Structurally controlled hydrothermal dolomite reservoir facies: An overview. "
+    "AAPG Bulletin, 90(11), 1641–1690.",
+    "Meinert, L. D., Dipple, G. M. y Nicolescu, S. (2005). World skarn deposits. Economic Geology 100th Anniversary Volume, "
+    "299–336.",
+]
+
+
+def _celdas_contacto(pol) -> list[str]:
+    """Cuadrículas 1:25 000 que el área toca con superficie (una cuadrícula: ella misma)."""
+    from shapely.geometry import box
+    import concesion as cn
+    o, s, e, n = pol.bounds
+    out = []
+    for ix in range(math.floor((o + 81.5) / 0.125), math.floor((e + 81.5) / 0.125) + 1):
+        for iy in range(math.floor(-n / 0.125), math.floor(-s / 0.125) + 1):
+            caja = box(-81.5 + ix * 0.125, -(iy + 1) * 0.125, -81.5 + (ix + 1) * 0.125, -iy * 0.125)
+            if caja.intersects(pol) and caja.intersection(pol).area > 1e-7:
+                cod = cn.celda(-(iy + 0.5) * 0.125, -81.5 + (ix + 0.5) * 0.125)
+                if cod:
+                    out.append(cod)
+    return out
+
+
+def _contacto_unidades(cods: list[str]) -> list[dict]:
+    """Unidades carbonatadas de esas cuadrículas, juntas por nombre (ha, aureola, ígneas y descartadas)."""
+    import contacto as ct
+    por: dict[str, dict] = {}
+    for cod in cods:
+        d = ct.celda(cod)
+        for u in (d or {}).get("unidades") or []:
+            x = por.setdefault(u["unidad"], {"unidad": u["unidad"], "codigos": set(), "edad": u.get("edad"), "ha": 0.0,
+                                             "aureola": {k: 0.0 for k in ct.CLASES}, "alteracion_ha": 0.0, "igneas": {},
+                                             "antiguas": {}, "huellas": set(), "pucara": False, "dolomia": False, "escala": set()})
+            x["ha"] += u.get("ha") or 0
+            x["codigos"].update(c.strip() for c in (u.get("codigo") or "").replace("…", "").split(", ") if c.strip())
+            for k in ct.CLASES:
+                x["aureola"][k] += (u.get("aureola") or {}).get(k) or 0
+            x["alteracion_ha"] += u.get("alteracion_ha") or 0
+            x["huellas"].update(u.get("huellas") or [])
+            x["pucara"] = x["pucara"] or bool(u.get("pucara"))
+            x["dolomia"] = x["dolomia"] or bool(u.get("dolomia_carta"))
+            x["escala"].add(u.get("escala") or "50K")
+            for lista, dest in ((u.get("igneas") or [], x["igneas"]), (u.get("antiguas") or [], x["antiguas"])):
+                for i in lista:
+                    k = (i.get("unidad"), i.get("clase") or i.get("relacion"), i.get("codigo") if ct._SIN_NOMBRE.search(i.get("unidad") or "") else "")
+                    if k not in dest or (i.get("m") or 0) < (dest[k].get("m") or 0):
+                        dest[k] = i
+    out = []
+    for x in por.values():
+        x["igneas"] = sorted(x["igneas"].values(), key=ct.orden_ignea)
+        x["antiguas"] = sorted(x["antiguas"].values(), key=lambda i: i.get("m") or 0)
+        out.append(x)
+    out.sort(key=lambda x: (-(x["aureola"]["seg"] + x["aureola"]["pos"]), -x["aureola"]["vol"], -x["ha"]))
+    return out
+
+
+def _plano_contacto(pol, ancho: int, alto: int, punto: dict | None = None, analizadas: list[str] | None = None):
+    """Satélite del área con las aureolas de contacto (verde = intrusivo más joven, ámbar = posiblemente más joven,
+    violeta = solo volcánico; las de carbonatos que no se analizan, solo con borde) y el borde del área.
+    Devuelve (imagen, ¿hay aureolas?, ¿se dibujó el punto?, ¿hay aureolas atenuadas?)."""
+    import evidencia_bib as ev
+    from PIL import ImageDraw
+    import contacto as ct
+    L = laminas
+    o, s, e, n = pol.bounds
+    img, mr = L.satelite(o, s, e, n, ancho, alto, margen=0.18)
+    mx, my = (e - o) * 0.25, (n - s) * 0.25
+    # las aureolas se superponen (una por carbonato y clase): se unen por clase antes de pintarlas, si no la
+    # transparencia se acumula y el satélite queda tapado
+    from PIL import Image
+    from shapely.ops import unary_union
+    grupos: dict = {}
+    for z in ct.zonas(s - my, o - mx, n + my, e + mx)["zonas"]:
+        g = ct._geom_zona(z)
+        if g is None or g.is_empty:
+            continue
+        cb = (z.get("carbonato") or {}).get("unidad") or ""
+        fuera = bool(analizadas) and not any(ev.coincide_unidad(nm, cb) or ev.coincide_unidad(cb, nm) for nm in analizadas)
+        grupos.setdefault((z["clase"], fuera), []).append(g)
+    img = img.convert("RGBA")
+    hay = tenue = False
+    bordes = []
+    for clase in ("vol", "pos", "seg"):
+        for fuera in (True, False):
+            gs = grupos.get((clase, fuera))
+            if not gs:
+                continue
+            col = COLOR_CONTACTO.get(clase, (120, 120, 120))
+            u = unary_union(gs)
+            pols_ = [x for x in getattr(u, "geoms", [u]) if x.geom_type == "Polygon"]
+            if not fuera:
+                mascara = Image.new("L", img.size, 0)
+                md = ImageDraw.Draw(mascara)
+                for pz in pols_:
+                    md.polygon([mr.geo_px(x, y) for x, y in pz.exterior.coords], fill=255)
+                    for h in pz.interiors:
+                        md.polygon([mr.geo_px(x, y) for x, y in h.coords], fill=0)
+                a = 95 if clase != "vol" else 55
+                capa = Image.new("RGBA", img.size, col + (0,))
+                capa.putalpha(mascara.point(lambda v, a=a: a if v else 0))
+                img = Image.alpha_composite(img, capa)
+                hay = True
+            else:
+                tenue = True
+            for pz in pols_:
+                for anillo in [pz.exterior, *pz.interiors]:
+                    bordes.append(([mr.geo_px(x, y) for x, y in anillo.coords], col, fuera, clase))
+    dm = ImageDraw.Draw(img, "RGBA")
+    for pts_, col, fuera, clase in bordes:
+        dm.line(pts_, fill=col + (235 if not fuera else 200,), width=1 if (fuera or clase == "vol") else 2)
+    pts = [mr.geo_px(x, y) for x, y in pol.exterior.coords]
+    dm.line(pts, fill=(0, 0, 0, 255), width=7)
+    dm.line(pts, fill=(34, 211, 238, 255), width=3)
+    puesto = False
+    if punto:
+        x, y = mr.geo_px(punto["lon"], punto["lat"])
+        if 14 <= x <= ancho - 14 and 14 <= y <= alto - 14:
+            L.dibujar_punto_ruta(dm, x, y, r=13)
+            puesto = True
+    nx, ny = ancho - 40, 30
+    dm.polygon([(nx, ny), (nx - 13, ny + 34), (nx, ny + 26), (nx + 13, ny + 34)], fill=(255, 255, 255, 235), outline=(0, 0, 0, 255))
+    dm.text((nx, ny + 50), "N", font=L._fuente(19, True), fill=(255, 255, 255, 255), anchor="mm", stroke_width=3, stroke_fill=(0, 0, 0, 255))
+    return img.convert("RGB"), hay or tenue, puesto, tenue
+
+
+def _cod1(codigo: str | None) -> str:
+    """Primer código de facies («Ks-t1-gd,tn, Ks-t1-mgr …» → «Ks-t1-gd,tn …»)."""
+    cs = [c.strip() for c in (codigo or "").replace("…", "").split(", ") if c.strip()]
+    return (cs[0] + (" …" if len(cs) > 1 else "")) if cs else "—"
+
+
+def contacto(p: dict) -> bytes:
+    """Carbonatos del área junto a rocas ígneas MÁS JÓVENES (posible dolomitización o mármol/skarn de contacto): resumen,
+    plano de las aureolas, unidades carbonatadas, ígneas más jóvenes y descartadas, química del hierro y qué verificar."""
+    import contacto as ct
+    import evidencia_bib as ev
+    from shapely.geometry import mapping
+    b = _base(p)
+    c = p["celda"]
+    pol = _poligono_area(c)
+    area = laminas.nombre_area(c)
+    mat = _material(p)
+    es_conc = bool(c.get("poligono")) or c.get("escala") == "CONC"
+    met = ct.metodo()
+    todas = _contacto_unidades(_celdas_contacto(pol))
+    analizadas = _nombres_unidades(p)
+    elegidas = [u for u in todas if any(ev.coincide_unidad(nm, u["unidad"]) or ev.coincide_unidad(u["unidad"], nm)
+                                        for nm in analizadas)] if analizadas else list(todas)
+    usadas = elegidas or todas
+    otras = [u for u in todas if u not in usadas]
+    donde = "de la concesión" if es_conc else "de la cuadrícula"
+
+    def edad(e):
+        return ct.edad_txt(e) if e else "sin edad"
+
+    def nom_carb(u):
+        return f"{_corto(u['unidad'])}" + (f" [{', '.join(sorted(u['codigos'])[:2])}]" if u["codigos"] else "")
+
+    def nom_ign(i):
+        n = i.get("unidad") or ""
+        if ct._SIN_NOMBRE.search(n):
+            return ct.nombre_ignea(i)
+        return _corto(re.sub(r"(?i)^s[uú]per\s*unidad\b", "S.U.", n))
+
+    def txt_ign(i):
+        return f"{nom_ign(i)}, {edad(i.get('edad'))}, {ct.distancia_txt(i.get('m'))}"
+
+    cods = _celdas_contacto(pol)
+    dentro = None
+    if es_conc:
+        try:
+            dentro = ct.en_area(mapping(pol))
+        except Exception:  # noqa: BLE001
+            dentro = None
+    secc: list[dict] = []
+    if not todas:
+        res = (f"La carta geológica no registra carbonatos (caliza, dolomía o mármol) en el área ({area}): no hay contacto "
+               "que evaluar.")
+        secc.append({"titulo": "Resumen", "parrafos": [res], "recuadro": True})
+    else:
+        ha = sum(u["ha"] for u in usadas)
+        aur = sum(u["aureola"]["seg"] + u["aureola"]["pos"] for u in usadas)
+        vol = sum(u["aureola"]["vol"] for u in usadas)
+        nombres = ", ".join(_corto(u["unidad"]) for u in usadas[:4]) + (" …" if len(usadas) > 4 else "")
+        res = ""
+        aur_in = 0.0
+        if dentro is not None:
+            # concesión: primero lo de ADENTRO (las cuadrículas que toca solo dan el contexto)
+            aur_in = sum(u["aureola"]["seg"] + u["aureola"]["pos"] for u in dentro["unidades"])
+            items = []
+            for u in dentro["unidades"][:3]:
+                h = u["aureola"]["seg"] + u["aureola"]["pos"] + u["aureola"]["vol"]
+                if h < 0.1:
+                    continue
+                ig = u["igneas"][0] if u["igneas"] else None
+                items.append(f"{_num(h, 1)} ha de la {_corto(u['unidad'])} ({edad(u.get('edad'))}) a ≤ 1 km de "
+                             + (f"{nom_ign(ig)} ({edad(ig.get('edad'))}, {ct.NOMBRE_CLASE.get(ig.get('clase'), '')})"
+                                if ig else "una ígnea más joven"))
+            res = (f"Dentro de la {area} ({_num(dentro['area_ha'], 0)} ha): " + ("; ".join(items) if items else
+                   "ningún carbonato está a ≤ 1 km de una roca ígnea más joven") + ". ")
+            res += (f"Como contexto, en {'la cuadrícula 1:25 000' if len(cods) == 1 else 'las cuadrículas 1:25 000'} que "
+                    f"toca ({', '.join(cods[:6])}{' …' if len(cods) > 6 else ''}) la carta registra {_num(ha, 0)} ha de carbonato "
+                    f"({nombres}), {_num(aur, 0)} ha a ≤ 1 km de un intrusivo más joven. ")
+        else:
+            res = (f"En la {area} la carta registra {_num(ha, 0)} ha de carbonato "
+                   f"{'de las unidades analizadas ' if elegidas and analizadas else ''}({nombres}). ")
+            u0 = usadas[0]
+            i0 = u0["igneas"][0] if u0["igneas"] else None
+            if aur >= ct.MIN_HA and i0:
+                res += (f"{_num(aur, 0)} ha están a ≤ 1 km de una roca intrusiva más joven; la principal es "
+                        f"{nom_ign(i0)} [{_cod1(i0.get('codigo'))}] ({edad(i0.get('edad'))}), "
+                        f"{ct.distancia_txt(i0.get('m'))} de la {_corto(u0['unidad'])} ({edad(u0['edad'])})"
+                        + (", con edades que se superponen (posiblemente más joven)" if i0.get("clase") == "pos" else "") + ". ")
+            elif vol >= ct.MIN_HA and i0:
+                res += (f"Ningún intrusivo más joven está a ≤ 1 km; solo volcánicos más jóvenes ({txt_ign(i0)}), que "
+                        "cubren o se intercalan con el carbonato y lo alteran poco. ")
+            else:
+                cerca = min((i for u in usadas for i in u["igneas"]), key=lambda i: i.get("m") or 0, default=None)
+                res += ("Ningún carbonato está a ≤ 1 km de una roca ígnea más joven"
+                        + (f"; la más cercana es {txt_ign(cerca)}" if cerca else
+                           " (la carta no muestra rocas ígneas más jóvenes a ≤ 3 km)") + ". ")
+        hay_aur = (aur_in >= 0.5) if dentro is not None else (aur >= ct.MIN_HA)
+        if hay_aur:
+            res += ("Es el ambiente donde los fluidos del magma pueden dolomitizar el carbonato (dolomita hidrotermal). "
+                    if mat == "dolomita" else "" if mat in ct.AVISO else
+                    "Es el ambiente donde los fluidos del magma pueden recristalizar (mármol) o convertir en skarn al "
+                    "carbonato. ")
+        if any(u["pucara"] for u in usadas):
+            res += "La dolomía del Grupo Pucará es sedimentaria: no depende de un intrusivo. "
+        if mat in ct.AVISO and hay_aur:
+            # la frase del Pucará ya va aparte (solo si el Pucará está en el área)
+            res += ct.AVISO[mat].replace("Fe2O3", "Fe₂O₃").split(" La dolomía sedimentaria")[0]
+        secc.append({"titulo": "Resumen", "parrafos": [res], "recuadro": True})
+        try:
+            plano, hay, en_plano, tenue = _plano_contacto(pol, laminas.TEXTO_W, 640, laminas.punto_ruta(p),
+                                                          [u["unidad"] for u in usadas] if otras else None)
+            if hay:
+                secc.append({"titulo": "Plano", "alto_img": 640, "imagenes": [{"img": plano, "pie": (
+                    "Plano: carbonato a ≤ 1 km de un intrusivo más joven (verde), de un intrusivo posiblemente más joven "
+                    "(ámbar) o solo de un volcánico más joven (violeta)"
+                    + ("; las de carbonatos no analizados, solo con borde" if tenue else "")
+                    + "; borde del área (celeste)" + ("; destino de la ruta (punto verde)" if en_plano else "")
+                    + ". Fondo: Esri World Imagery.")}]})
+        except Exception:  # noqa: BLE001
+            pass
+        filas = [[nom_carb(u), edad(u["edad"]), _num(u["ha"], 0), _num(u["aureola"]["seg"], 0), _num(u["aureola"]["pos"], 0),
+                  _num(u["aureola"]["vol"], 0), ", ".join(sorted(u["huellas"])[:3]) or ("dolomía" if u["dolomia"] else "—")]
+                 for u in usadas[:8]]
+        secc.append({"titulo": f"Unidades carbonatadas {donde}" if not es_conc else "Unidades carbonatadas de las cuadrículas", "tabla": {
+            "cab": ["Unidad (código)", "Edad", "ha", "Intrusivo (ha)", "Posible (ha)", "Volcánico (ha)", "La carta menciona"],
+            "anchos": [0.25, 0.12, 0.08, 0.13, 0.11, 0.13, 0.18], "filas": filas, "compacta": True,
+            "nota": "ha = superficie del carbonato en la cuadrícula. Intrusivo, Posible y Volcánico = hectáreas a ≤ 1 km de un "
+                    "intrusivo más joven, de uno posiblemente más joven (edades superpuestas) o solo de un volcánico más joven; "
+                    "cada hectárea se cuenta una vez, en ese orden."}})
+        filas_i = [[_corto(u["unidad"]), f"{nom_ign(i)}" + (f" [{i.get('codigo')}]" if i.get("codigo") else ""),
+                    f"{ {'intrusivo': 'intrusivo', 'subvolcanico': 'subvolcánico', 'volcanico': 'volcánico'}.get(i.get('tipo'), i.get('tipo') or '—')}"
+                    + (f" · {i['roca'].lower()}" if i.get("roca") else ""), edad(i.get("edad")),
+                    "más joven" if i.get("relacion") == "joven" else "posiblemente más joven", ct.distancia_txt(i.get("m"))]
+                   for u in usadas[:6] for i in u["igneas"][:4]]
+        if filas_i:
+            secc.append({"titulo": "Rocas ígneas más jóvenes a ≤ 3 km", "tabla": {
+                "cab": ["Carbonato", "Ígnea (código)", "Tipo · roca", "Edad", "Relación", "Distancia"],
+                "anchos": [0.18, 0.27, 0.19, 0.12, 0.13, 0.11], "filas": filas_i[:30], "compacta": True}})
+        filas_a = [[_corto(u["unidad"]), f"{nom_ign(i)}" + (f" [{i.get('codigo')}]" if i.get("codigo") else ""),
+                    edad(i.get("edad")), ct.distancia_txt(i.get("m"))] for u in usadas[:6] for i in u["antiguas"][:2]]
+        if filas_a:
+            secc.append({"titulo": "Descartadas por ser más antiguas que el carbonato", "tabla": {
+                "cab": ["Carbonato", "Ígnea (código)", "Edad", "Distancia"], "anchos": [0.25, 0.40, 0.18, 0.17],
+                "filas": filas_a[:12], "compacta": True,
+                "nota": "Una roca ígnea más antigua que el carbonato no pudo alterarlo: el carbonato se depositó después."}})
+        if otras:
+            secc.append({"titulo": "Otros carbonatos del área (no analizados)", "parrafos": ["; ".join(
+                f"{_corto(u['unidad'])} ({_num(u['ha'], 0)} ha" + (f", {_num(u['aureola']['seg'] + u['aureola']['pos'], 0)} ha "
+                                                                   "a ≤ 1 km de un intrusivo más joven" if u['aureola']['seg'] + u['aureola']['pos'] >= 1 else "") + ")"
+                for u in otras[:6]) + "."]})
+    fe = met.get("hierro_dolomias") or []
+    if mat == "dolomita" and fe:
+        secc.append({"titulo": "Hierro de las dolomías según la distancia a un intrusivo más joven", "tabla": {
+            "cab": ["Distancia al intrusivo más joven", "Dolomías (MgO ≥ 15 %)", "del Gpo. Pucará", "Fe₂O₃ mediano (%)",
+                    "Con Fe₂O₃ ≤ 0,30 %"],
+            "anchos": [0.28, 0.19, 0.15, 0.19, 0.19], "compacta": True,
+            "filas": [[x["banda"], str(x["dolomias"]), str(x.get("pucara", "—")),
+                       _num(x["fe2o3_mediana"], 2) if x["fe2o3_mediana"] is not None else "—",
+                       str(x["fe2o3_hasta_030"])] for x in fe],
+            "nota": "Todas las muestras de INGEMMET del Perú (capa de rocas y minerales industriales y tablas de boletines) "
+                    "con MgO ≥ 15 % que caen sobre un carbonato de la carta. Pocas muestras junto a los intrusivos: es una "
+                    "tendencia, no una regla."}})
+    verificar = ("muestrear MgO, CaO, Fe₂O₃ y SiO₂ junto al contacto y lejos de él; buscar dolomita en vetillas, brechas o "
+                 "frentes a lo largo de fallas (hidrotermal) frente a capas continuas (sedimentaria)" if mat == "dolomita" else
+                 "buscar granate, wollastonita, epidota, óxidos de hierro y sulfuros en el contacto (skarn) y muestrear CaO, "
+                 "MgO, Fe₂O₃ y SiO₂ a distintas distancias del intrusivo" if mat == "caliza" else
+                 "confirmar en campo la relación de contacto y muestrear a distintas distancias del intrusivo")
+    vin = [f"Criterio de edad|: solo cuentan las rocas ígneas más jóvenes que el carbonato (las más antiguas no pudieron "
+           "alterarlo). «Más joven» = su edad máxima es menor o igual que la mínima del carbonato; «posiblemente» = las "
+           "edades se superponen.",
+           "Aureola|: carbonato a ≤ 1 km de la ígnea; se listan las ígneas a ≤ 3 km; ≤ 100 m = en contacto.",
+           f"Qué verificar|: {verificar}.",
+           "Fuente|: INGEMMET, geología integrada 1:50 000 (edad de cada polígono, GEOCATMIN SERV_GEOLOGIA_50K_INTEGRADA) y "
+           f"1:100 000 donde no hay hoja 1:50 000; cálculo del {_fecha_txt(met.get('fecha') or '')}."]
+    secc.append({"titulo": "Cómo leer esta página", "vinetas": vin})
+    return laminas.pagina_texto({**b, "titulo": f"Carbonatos y rocas ígneas más jóvenes · {area}",
+                                 "fuente": "INGEMMET (carta geológica 1:50 000 y 1:100 000, GEOCATMIN)", "secciones": secc})
+
+
+# ------------------------------------------------------------------ OBSERVACIONES DE CAMPO (31/12/2026)
+# Pedido del usuario: «En Zúñiga he encontrado dolomita en la Formación Atocongo, no obstante no se habla nada de ello
+# allí». Lo que el geólogo ve en el terreno (roca, unidad, fotos) y la química que le devuelve el laboratorio entran al
+# informe con la MISMA regla de grado que las muestras de INGEMMET. Los datos son del usuario: viven SOLO en su
+# dispositivo (frontend/src/campo.ts) y llegan dentro de la petición; aquí no se guarda nada.
+METODO_CAMPO = (
+    "Los puntos que el geólogo registró en el terreno (coordenadas del GPS del dispositivo o escritas, roca observada, unidad "
+    "reconocida, fotos y, cuando llega, el análisis químico del laboratorio) se califican con las mismas reglas químicas que "
+    "las muestras de INGEMMET del ranking de materias primas y se comparan con la unidad que la carta geológica muestra en el "
+    "punto, con los rankings de esa materia prima en su cuadrícula (estudios locales y carta) y, en la dolomita y la caliza, "
+    "con las aureolas de contacto de rocas ígneas más jóvenes.")
+COLOR_NIVEL_CAMPO = [(22, 163, 74), (101, 163, 13), (217, 119, 6), (220, 38, 38), (100, 116, 139)]  # = COLOR_NIVEL (campo.ts)
+COLOR_MATERIA_CAMPO = {"arena_silicea": (14, 165, 233), "caliza": (22, 163, 74), "dolomita": (219, 39, 119),
+                       "feldespato_k": (240, 138, 93), "feldespato_na": (124, 58, 237)}      # = COLOR_MATERIA (fotosMapa.ts)
+OXIDOS_CAMPO = ("SiO2", "Al2O3", "Fe2O3", "CaO", "MgO", "K2O", "Na2O", "TiO2", "PPC")
+ESTADO_CAMPO = {"observado": "observado", "muestreado": "muestreado, análisis pendiente", "analizado": "analizado"}
+
+
+def _numero(v) -> float | None:
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
+
+
+def grado_campo(materia: str, q: dict | None, refr: str | None = "sin dato") -> dict | None:
+    """Grado químico de una muestra con las MISMAS reglas que calificaron las muestras de INGEMMET del ranking de
+    materias primas (réplica de `gradoCampo` en frontend/src/campo.ts: mantener iguales; tests/test_campo.py las compara
+    con datos/quimica_materias.json). None = faltan los óxidos que deciden o la materia prima no tiene criterio químico.
+    Devuelve {grado, nivel 0 (para vidrio) … 4 (no sirve), nota}."""
+    if not q:
+        return None
+    si, fe, al, ca, mg, k, na = (_numero(q.get(x)) for x in ("SiO2", "Fe2O3", "Al2O3", "CaO", "MgO", "K2O", "Na2O"))
+    refr = refr or "sin dato"
+    if materia == SILICE:
+        if si is None:
+            return None
+        if si >= 95 and fe is not None and fe <= 0.3:
+            return {"grado": "buena", "nivel": 0, "nota": None}
+        return {"grado": "regular", "nivel": 2, "nota": None} if si >= 90 else {"grado": "baja", "nivel": 3, "nota": None}
+    if materia == "dolomita":
+        if mg is None:
+            return None
+        if mg >= 19 and fe is not None and fe <= 0.1 and si is not None and si <= 2:
+            return {"grado": "vidrio", "nivel": 0, "nota": None}
+        if mg >= 18 and fe is not None and fe <= 0.3 and (si is None or si <= 5):
+            return {"grado": "casi", "nivel": 1,
+                    "nota": "falta el SiO₂" if si is None else ("Fe₂O₃ sobre 0,10 %" if fe > 0.1 else None)}
+        if mg >= 18:
+            return {"grado": "dolomítica", "nivel": 2, "nota": "falta el Fe₂O₃" if fe is None else None}
+        if mg >= 15:
+            return {"grado": "dolomítica baja (15–18 % MgO)", "nivel": 3, "nota": None}
+        return {"grado": "caliza dolomítica (< 15 % MgO)", "nivel": 4, "nota": None}
+    if materia == "caliza":
+        if fe is None:
+            return None
+        c = 1 if fe <= 0.05 else 2 if fe <= 0.1 else 3 if fe <= 0.3 else 4 if fe <= 0.5 else 5
+        nota = None
+        if c == 1 and (refr != "sin indicios" or (ca or 0) < 53.2 or (mg or 0) > 1.5):
+            c = 2
+            nota = ("para «vidrio» falta descartar Cr, Zr y TiO₂" if refr != "sin indicios" else
+                    "CaO bajo 53,2 % (CaCO₃ < 95 %)" if (ca or 0) < 53.2 else "MgO sobre 1,5 %")
+        if ca is not None and ca < 50:
+            c, nota = max(c, 4), "CaO bajo 50 %"
+        return {"grado": ("vidrio", "casi", "con beneficio", "beneficio fuerte", "no apta")[c - 1], "nivel": c - 1, "nota": nota}
+    if materia in ("feldespato_k", "feldespato_na"):
+        if k is None and na is None:
+            return None
+        a, fe_ = (k or 0) + (na or 0), (fe if fe is not None else 99)
+        tipo = "potásico" if (k or 0) >= (na or 0) else "sódico"
+        otro = f"es {tipo}" if (materia == "feldespato_k") != (tipo == "potásico") else None
+        if a >= 12 and (al or 0) >= 17 and fe_ <= 0.5:
+            return {"grado": "apta con beneficio", "nivel": 0, "nota": otro}
+        if a >= 8.5 and fe_ <= 0.5:
+            return {"grado": "prometedora (tipo aplita)", "nivel": 1, "nota": otro}
+        if a >= 8 and fe_ <= 1.5:
+            return {"grado": "regular (beneficio fuerte)", "nivel": 2, "nota": otro}
+        return {"grado": "baja", "nivel": 3, "nota": "falta el Fe₂O₃" if fe is None else otro}
+    return None
+
+
+def _quim_txt(materia: str, q: dict, n: int = 4) -> str:
+    """«MgO 20,10 % · Fe₂O₃ 0,08 % · SiO₂ 1,20 %» con los óxidos que deciden el grado primero."""
+    orden = list(OXIDOS.get(materia, ())) + [o for o in OXIDOS_CAMPO if o not in OXIDOS.get(materia, ())]
+    return " · ".join([f"{_ox(o)} {_num(q[o], 2)} %" for o in orden if o in q][:n])
+
+
+def _nom_ignea(i: dict) -> str:
+    """Nombre corto de una roca ígnea de la carta («Súper Unidad Tiabaya» → «S.U. Tiabaya»; sin nombre → su roca)."""
+    import contacto as ct
+    nom = i.get("unidad") or ""
+    if ct._SIN_NOMBRE.search(nom):
+        return ct.nombre_ignea(i)
+    return _corto(re.sub(r"(?i)^s[uú]per\s*unidad\b", "S.U.", nom))
+
+
+def _aureola_en(la: float, lo: float) -> dict | None:
+    """Aureola de contacto (carbonato de la carta a ≤ 1 km de una ígnea más joven, contacto.py) que contiene el punto:
+    la de clase más fuerte (intrusivo más joven > posiblemente más joven > solo volcánico) o None."""
+    import contacto as ct
+    from shapely.geometry import Point
+    orden = {"seg": 0, "pos": 1, "vol": 2}
+    pt, mejor = Point(lo, la), None
+    try:
+        zs = ct.zonas(la - 0.02, lo - 0.02, la + 0.02, lo + 0.02)["zonas"]
+    except Exception:  # noqa: BLE001
+        return None
+    for z in zs:
+        g = ct._geom_zona(z)
+        # ~20 m de tolerancia: el GPS y la polilínea simplificada de la aureola
+        if g is None or g.is_empty or not g.buffer(0.0002).contains(pt):
+            continue
+        if mejor is None or orden.get(z["clase"], 9) < orden.get(mejor["clase"], 9):
+            mejor = z
+    return mejor
+
+
+def _rankings_obs(mat: str, cod: str) -> dict:
+    """La cuadrícula de la observación en los rankings de esa materia prima: {local (fila o None), carta (fila o None),
+    hay_local (existe el ranking local de esa materia prima)}."""
+    import ranking
+    out: dict = {"local": None, "carta": None, "hay_local": False}
+    try:
+        out["hay_local"] = ranking.local(mat) is not None
+        out["local"] = ranking.local_celda(mat, cod) if out["hay_local"] else None
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        if mat == SILICE:
+            out["carta"] = next((f for f in ranking.descripcion() if f.get("codigo") == cod), None)
+        elif mat in NOMBRE_MAT:
+            out["carta"] = ranking.materia_celda(mat, cod)
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def _plano_campo(pol, obs: list[dict], ancho: int, alto: int, punto: dict | None = None):
+    """Satélite del área con las observaciones numeradas (círculo del color de la materia prima, anillo del color del
+    grado químico; sin análisis, anillo blanco), el borde del área, escala y norte. Devuelve (imagen, ¿punto de la ruta?)."""
+    from PIL import ImageDraw
+    L = laminas
+    o, s, e, n = pol.bounds
+    for x in obs:
+        o, s, e, n = min(o, x["lon"]), min(s, x["lat"]), max(e, x["lon"]), max(n, x["lat"])
+    # puntos casi juntos en un área chica: al menos ~800 m de lado, para que el satélite tenga contexto
+    cx, cy, m = (o + e) / 2, (s + n) / 2, 0.0036
+    o, e, s, n = min(o, cx - m), max(e, cx + m), min(s, cy - m), max(n, cy + m)
+    img, mr = L.satelite(o, s, e, n, ancho, alto, margen=0.10)
+    dm = ImageDraw.Draw(img, "RGBA")
+    contorno = [mr.geo_px(x, y) for x, y in pol.exterior.coords]
+    dm.line(contorno, fill=(0, 0, 0, 255), width=7)
+    dm.line(contorno, fill=(34, 211, 238, 255), width=3)
+    puesto = False
+    if punto:
+        x, y = mr.geo_px(punto["lon"], punto["lat"])
+        if 14 <= x <= ancho - 14 and 14 <= y <= alto - 14:
+            L.dibujar_punto_ruta(dm, x, y, r=13)
+            puesto = True
+    f_n = L._fuente(14, True)
+    sitio = _sitios_sin_tapar(dm, [(x["n"], *mr.geo_px(x["lon"], x["lat"])) for x in obs], ancho, alto)
+    for x in sorted(obs, key=lambda x: -x["n"]):          # el n.º 1 queda encima
+        qx, qy = sitio[x["n"]][1]
+        col = COLOR_MATERIA_CAMPO.get(x["materia"], (192, 138, 74))
+        anillo = COLOR_NIVEL_CAMPO[x["grado"]["nivel"]] if x.get("grado") else (255, 255, 255)
+        dm.ellipse([qx - 17, qy - 17, qx + 17, qy + 17], fill=anillo + (255,), outline=(0, 0, 0, 255), width=1)
+        dm.ellipse([qx - 12, qy - 12, qx + 12, qy + 12], fill=col + (255,), outline=(255, 255, 255, 255), width=1)
+        dm.text((qx, qy), str(x["n"]), font=f_n, fill=(255, 255, 255, 255), anchor="mm", stroke_width=1, stroke_fill=(0, 0, 0, 255))
+    _escala_norte(dm, mr, ancho, alto)
+    return img.convert("RGB"), puesto
+
+
+def campo(p: dict) -> bytes:
+    """Observaciones de campo del geólogo en el área: resumen (qué se vio, la química y su grado, si la carta coincide,
+    qué dicen los rankings de esa materia prima en la cuadrícula y, en carbonatos, si el punto cae en una aureola de
+    contacto), plano numerado, cuadro de observaciones, química, descripciones y fotos."""
+    import concesion as cn
+    import contacto as ct
+    import evidencia_bib as ev
+    b = _base(p)
+    c = p["celda"]
+    pol = _poligono_area(c)
+    area = laminas.nombre_area(c)
+    obs: list[dict] = []
+    for x in (p.get("observaciones") or [])[:12]:
+        la, lo = _numero(x.get("lat")), _numero(x.get("lon"))
+        if la is None or lo is None or not (-18.6 <= la <= 0.2 and -81.6 <= lo <= -68.4):
+            continue
+        q = {k: v for k in OXIDOS_CAMPO if (v := _numero((x.get("quimica") or {}).get(k))) is not None and v >= 0}
+        mat = str(x.get("materia") or "")
+        nombre = str(x.get("materia_nombre") or NOMBRE_MAT.get(mat) or mat.replace("_", " "))
+        obs.append({**x, "lat": la, "lon": lo, "quimica": q, "materia": mat, "nombre": _minus(nombre),
+                    "grado": grado_campo(mat, q, x.get("refractarios")), "n": int(_numero(x.get("n")) or len(obs) + 1),
+                    "cod": cn.celda(la, lo) or ""})
+    secc: list[dict] = []
+    titulo = f"Observaciones de campo · {area}"
+    fuente = "Observaciones de campo del usuario (GPS del dispositivo) · INGEMMET (carta geológica)"
+    if not obs:
+        secc.append({"titulo": "Resumen", "recuadro": True,
+                     "parrafos": [f"No hay observaciones de campo registradas dentro del área ({area})."]})
+        return laminas.pagina_texto({**b, "titulo": titulo, "fuente": fuente, "secciones": secc})
+    obs.sort(key=lambda x: x["n"])
+    # --- resumen
+    from collections import Counter
+    cuenta = Counter(x["nombre"] for x in obs)
+    de = " y ".join(", ".join(f"{v} de {k}" for k, v in cuenta.most_common()).rsplit(", ", 1))
+    res = [f"En el área ({area}) hay {len(obs)} {'observación' if len(obs) == 1 else 'observaciones'} de campo del geólogo"
+           + (f" ({obs[0]['nombre']})" if len(obs) == 1 else f": {de}") + "."]
+    con_q = [x for x in obs if x["quimica"]]
+    pend = [x for x in obs if not x["quimica"] and x.get("estado") == "muestreado"]
+    if con_q or pend:
+        res.append(f"{len(con_q)} con análisis químico" + (f" y {len(pend)} muestreada{'s' if len(pend) > 1 else ''} con el "
+                                                           "análisis pendiente" if pend else "") + ".")
+    else:
+        res.append("Ninguna tiene todavía análisis químico: el grado se conocerá con el laboratorio.")
+    for mat in dict.fromkeys(x["materia"] for x in con_q):
+        gs = [x for x in con_q if x["materia"] == mat and x["grado"]]
+        if gs:
+            m = min(gs, key=lambda x: (x["grado"]["nivel"], x["n"]))
+            res.append(f"La mejor química de {m['nombre']} es la n.º {m['n']} ({_quim_txt(mat, m['quimica'])}): grado "
+                       f"«{m['grado']['grado']}»" + (f" ({m['grado']['nota']})" if m["grado"].get("nota") else "") + ".")
+    res_carta: list[str] = []          # 2.º párrafo: la carta; 3.º: rankings y aureolas
+    res_contexto: list[str] = []
+    # unidad de campo frente a la de la carta en el punto
+    distintas = [x for x in obs if x.get("unidad") and x.get("unidad_carta")
+                 and not (ev.coincide_unidad(x["unidad"], x["unidad_carta"]) or ev.coincide_unidad(x["unidad_carta"], x["unidad"]))]
+    iguales = [x for x in obs if x.get("unidad") and x.get("unidad_carta") and x not in distintas]
+    if iguales:
+        res_carta.append(f"La unidad reconocida en campo coincide con la de la carta en {len(iguales)} "
+                   f"{'punto' if len(iguales) == 1 else 'puntos'}.")
+    for x in distintas[:3]:
+        res_carta.append(f"En la n.º {x['n']} la unidad reconocida en campo ({_corto(x['unidad'])}) no es la que la carta "
+                   f"{x.get('escala_carta') or '1:50 000'} dibuja en el punto ({_corto(x['unidad_carta'])}): el afloramiento "
+                   "puede ser más chico que lo que la carta alcanza a dibujar o el contacto estar desplazado.")
+    # rankings de esa materia prima en la cuadrícula de cada observación
+    vistos: set = set()
+    for x in obs:
+        k = (x["materia"], x["cod"])
+        if not x["cod"] or k in vistos or (x["materia"] not in NOMBRE_MAT):
+            continue
+        vistos.add(k)
+        r = _rankings_obs(x["materia"], x["cod"])
+        partes = []
+        if r["hay_local"]:
+            lo_ = r["local"]
+            partes.append(f"el ranking de estudios locales la tiene en el puesto {lo_.get('puesto')} (nivel {lo_.get('nivel')})"
+                          if lo_ else f"ningún documento leído a ≤ 300 km de la planta cita {x['nombre']} en ella")
+        ca = r["carta"]
+        if ca:
+            partes.append(f"el ranking por carta la tiene en el puesto {ca.get('puesto')}"
+                          + (f" (P{ca['prioridad']})" if ca.get("prioridad") else ""))
+        elif x["materia"] in NOMBRE_MAT:
+            partes.append("no está en el ranking por carta")
+        if partes:
+            frase = f"Cuadrícula {x['cod']} ({x['nombre']}): " + "; ".join(partes) + "."
+            if r["hay_local"] and not r["local"] and not ca:
+                frase += " La observación de campo es, por ahora, el único registro de esa materia prima allí."
+            res_contexto.append(frase)
+    # carbonatos: ¿el punto cae en una aureola de contacto de una ígnea más joven?
+    for x in obs:
+        if x["materia"] not in ("dolomita", "caliza"):
+            continue
+        z = _aureola_en(x["lat"], x["lon"])
+        if not z:
+            continue
+        ig = min(z.get("igneas") or [{}], key=lambda i: i.get("m") or 0)
+        cb = (z.get("carbonato") or {}).get("unidad") or "el carbonato"
+        res_contexto.append(f"La n.º {x['n']} cae en la aureola de contacto de la {_corto(cb)} con "
+                   + (f"{_nom_ignea(ig)} ({ct.edad_txt(ig.get('edad')) if ig.get('edad') else 'sin edad'}, "
+                      f"{ct.NOMBRE_CLASE.get(z['clase'], '')})" if ig.get("unidad") else "una roca ígnea más joven")
+                   + (": ahí los fluidos del magma pueden dolomitizar el carbonato." if x["materia"] == "dolomita" else "."))
+    secc.append({"titulo": "Resumen", "recuadro": True,
+                 "parrafos": [" ".join(x) for x in (res, res_carta, res_contexto) if x]})
+    # --- plano
+    try:
+        plano, en_plano = _plano_campo(pol, obs, laminas.TEXTO_W, 600, laminas.punto_ruta(p))
+        mats = ", ".join(f"{k} ({'celeste' if m == SILICE else {'caliza': 'verde', 'dolomita': 'fucsia', 'feldespato_k': 'salmón', 'feldespato_na': 'violeta'}.get(m, 'cobre')})"
+                         for k, m in dict.fromkeys((x["nombre"], x["materia"]) for x in obs))
+        secc.append({"titulo": "Plano", "alto_img": 600, "imagenes": [{"img": plano, "pie": (
+            f"Observaciones numeradas; círculo = materia prima: {mats}; anillo = grado químico (verde = para vidrio, verde "
+            "oliva = casi, ámbar = intermedio, rojo = bajo, gris = no sirve; blanco = sin análisis); borde del área (celeste)"
+            + ("; destino de la ruta (punto verde)" if en_plano else "") + ". Fondo: Esri World Imagery.")}]})
+    except Exception:  # noqa: BLE001
+        pass
+    # --- cuadro de observaciones
+    filas = []
+    for x in obs:
+        u, uc = x.get("unidad") or "", x.get("unidad_carta") or ""
+        esc = " (1:100 000)" if x.get("escala_carta") == "1:100 000" else ""
+        if u and uc:
+            unid = f"{_corto(u)} (= carta)" if x not in distintas else f"{_corto(u)} · carta: {_corto(uc)}{esc}"
+        else:
+            unid = _corto(u) if u else (f"carta: {_corto(uc)}{esc}" if uc else "—")
+        est = ESTADO_CAMPO.get(x.get("estado") or "", x.get("estado") or "—")
+        filas.append([str(x["n"]), _fecha_peru(x.get("fecha") or ""), _coord_txt(x["lat"], x["lon"]), x["nombre"],
+                      _celda(unid, 0.20), _celda(x.get("roca") or "—", 0.20),
+                      _celda(est + (f" · {x['muestra']}" if x.get("muestra") else ""), 0.12)])
+    precs = sorted(v for v in (_numero(x.get("prec")) for x in obs) if v is not None)
+    secc.append({"titulo": "Observaciones", "tabla": {
+        "cab": ["N.º", "Fecha", "Coordenadas WGS 84", "Materia prima", "Unidad: campo · carta", "Roca observada", "Estado"],
+        "anchos": [0.06, 0.10, 0.20, 0.12, 0.20, 0.20, 0.12], "filas": filas, "compacta": True,
+        "nota": "Coordenadas: latitud y longitud en grados decimales y UTM WGS 84 sin separador de miles"
+                + (f"; precisión del GPS al guardar ±{_num(precs[0], 0)}" + (f" a ±{_num(precs[-1], 0)}" if precs[-1] != precs[0] else "")
+                   + " m" if precs else "") + ". «= carta»: la unidad reconocida en campo es la de la carta en el punto."}})
+    # --- química
+    if con_q:
+        cols = [o for o in OXIDOS_CAMPO if any(o in x["quimica"] for x in con_q)]
+        decide = [o for m in dict.fromkeys(x["materia"] for x in con_q) for o in OXIDOS.get(m, ())]
+        cols = sorted(cols, key=lambda o: (o not in decide, decide.index(o) if o in decide else 0, OXIDOS_CAMPO.index(o)))[:7]
+        w_ox = round(0.52 / max(1, len(cols)), 3)
+        filas_q = [[str(x["n"]), _celda(x.get("muestra") or "—", 0.12)]
+                   + [_num(x["quimica"][o], 2) if o in x["quimica"] else "—" for o in cols]
+                   + [_celda((x["grado"]["grado"] + (f" ({x['grado']['nota']})" if x["grado"].get("nota") else ""))
+                             if x["grado"] else "sin grado: faltan los óxidos que lo deciden" if x["materia"] in GRADOS
+                             else "sin criterio químico (materia prima propia)", 0.30)] for x in con_q]
+        labs = [f"n.º {x['n']}: {x['laboratorio']}" + (f" ({_fecha_txt(x['fecha_analisis'])})" if x.get("fecha_analisis") else "")
+                for x in con_q if x.get("laboratorio")]
+        nota = " ".join(GRADOS[m] for m in dict.fromkeys(x["materia"] for x in con_q) if m in GRADOS)
+        if any(x["materia"] == "caliza" for x in con_q):
+            nota += " Refractarios (Cr, Zr, TiO₂) según el informe del laboratorio: " + "; ".join(
+                f"n.º {x['n']} {x.get('refractarios') or 'sin dato'}" for x in con_q if x["materia"] == "caliza") + "."
+        if labs:
+            nota += " Laboratorio: " + "; ".join(labs) + "."
+        secc.append({"titulo": "Química de las muestras (%)", "tabla": {
+            "cab": ["N.º", "Muestra"] + [_ox(o) for o in cols] + ["Grado"],
+            "anchos": [0.06, 0.12] + [w_ox] * len(cols) + [round(1 - 0.18 - w_ox * len(cols), 3)],
+            "filas": filas_q, "compacta": True, "nota": nota.strip()}})
+    # --- descripciones
+    desc = [x for x in obs if (x.get("descripcion") or "").strip()]
+    if desc:
+        secc.append({"titulo": "Descripción de campo", "vinetas": [
+            f"N.º {x['n']} · {x['nombre']}|: {_recorta(x['descripcion'], 700)}" for x in desc]})
+    # --- fotos (de a dos por fila)
+    fotos = []
+    for x in obs:
+        for k, u in enumerate((x.get("fotos") or [])[:2]):
+            try:
+                im = laminas._png_de(u).convert("RGB")
+            except Exception:  # noqa: BLE001
+                continue
+            fotos.append({"img": im, "pie": f"N.º {x['n']}{'-' + str(k + 1) if len(x.get('fotos') or []) > 1 else ''} · "
+                                            f"{x['nombre']}, {_fecha_peru(x.get('fecha') or '')}"
+                                            + (f": {_recorta(x['roca'], 90)}" if x.get("roca") else "")})
+    for i in range(0, min(len(fotos), 6), 2):
+        secc.append({"titulo": "Fotos de campo" if i == 0 else "", "alto_img": 430, "imagenes": fotos[i:i + 2]})
+    # --- cómo leer
+    secc.append({"titulo": "Cómo leer esta página", "vinetas": [
+        "Datos del geólogo|: lo observado, las fotos y los análisis los registró el usuario en su dispositivo («Mis puntos "
+        "de campo»); no salen de la carta ni de los documentos de INGEMMET.",
+        "Grado químico|: las mismas reglas que calificaron las muestras de INGEMMET del ranking de materias primas; sin los "
+        "óxidos que deciden, no hay grado.",
+        "Unidad de la carta|: la de la carta geológica de INGEMMET en el punto (1:50 000, o 1:100 000 donde no hay hoja), "
+        "leída al registrar la observación; la carta 1:50 000 no dibuja afloramientos de pocas decenas de metros.",
+        "Rankings|: la observación no cambia el orden de los rankings; indica si los documentos y la carta ya conocían esa "
+        "materia prima en la cuadrícula."]})
+    return laminas.pagina_texto({**b, "titulo": titulo, "fuente": fuente, "secciones": secc})
