@@ -1,5 +1,5 @@
-// OBSERVACIONES DE CAMPO (31/12/2026, pedido del usuario: «en Zúñiga he encontrado dolomita en la Formación Atocongo,
-// no obstante no se habla nada de ello allí»). Cada punto de campo guardado (PuntosGuardados.tsx) puede llevar una
+// OBSERVACIONES DE CAMPO (31/12/2026, pedido del usuario: registrar lo que ve en el campo aunque la carta y los
+// documentos no lo mencionen). Cada punto de campo guardado (PuntosGuardados.tsx) puede llevar una
 // observación: materia prima, roca que se vio, unidad de la carta en el punto, fotos y, cuando llegue del laboratorio,
 // la química. Vive SOLO en el dispositivo (localStorage + fotos en IndexedDB; entra en la copia de seguridad): el
 // repositorio y el servidor son públicos y estos datos son del geólogo. Alimenta el mapa, los rankings (etiqueta y

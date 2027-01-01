@@ -1,5 +1,5 @@
-"""Observaciones de campo (31/12/2026, pedido del usuario: «En Zúñiga he encontrado dolomita en la Formación Atocongo,
-no obstante no se habla nada de ello allí»): la regla de grado (réplica de frontend/src/campo.ts, que reproduce las
+"""Observaciones de campo (31/12/2026, pedido del usuario: registrar lo que ve en el campo aunque la carta
+y los documentos no lo mencionen): la regla de grado (réplica de frontend/src/campo.ts, que reproduce las
 muestras de INGEMMET), la página «campo» del informe (resumen, plano, cuadros, fotos), «Materiales y métodos» y la
 petición del servidor. Sin internet: satélite falso, aureola de contacto sintética y rankings fijos."""
 import base64
@@ -60,13 +60,13 @@ OBS = [
     {"n": 1, "lat": LA + 0.01, "lon": LO - 0.01, "fecha": "2026-12-30T15:20:00.000Z", "prec": 6, "alt": 310,
      "materia": "dolomita", "materia_nombre": "Dolomita", "roca": "dolomía gris clara, masiva",
      "unidad": "Formación Atocongo", "unidad_carta": "Formación Atocongo", "escala_carta": "1:50 000",
-     "descripcion": "bancos de 1 m con vetillas de calcita", "estado": "analizado", "muestra": "ZU-01",
+     "descripcion": "bancos de 1 m con vetillas de calcita", "estado": "analizado", "muestra": "M-01",
      "quimica": {"MgO": 20.1, "CaO": 31.5, "Fe2O3": 0.08, "SiO2": 1.2}, "laboratorio": "Laboratorio X",
      "fecha_analisis": "2027-01-15", "refractarios": "", "fotos": [_foto()]},
     # guardada a las 21:00 de Perú del 30/12 = 02:00 UTC del 31/12: el informe debe decir 30/12/2026
     {"n": 2, "lat": LA - 0.02, "lon": LO + 0.02, "fecha": "2026-12-31T02:00:00.000Z", "prec": 9,
      "materia": "caliza", "materia_nombre": "Caliza", "roca": "caliza gris", "unidad": "Formación Atocongo",
-     "unidad_carta": "Depósito aluvial", "escala_carta": "1:50 000", "estado": "muestreado", "muestra": "ZU-02",
+     "unidad_carta": "Depósito aluvial", "escala_carta": "1:50 000", "estado": "muestreado", "muestra": "M-02",
      "quimica": {}, "fotos": []},
 ]
 
@@ -81,7 +81,7 @@ def datos(tmp_path, monkeypatch):
     def sat(o, s, e, n, ancho, alto, margen=0.2):
         return Image.new("RGBA", (ancho, alto), (226, 230, 235, 255)), L.Marco(o, s, e, n, ancho, alto, margen=margen)
     monkeypatch.setattr(L, "satelite", sat)
-    # rankings fijos: ningún documento ni la carta conocen esa materia prima en la cuadrícula (el caso de Zúñiga)
+    # rankings fijos: ningún documento ni la carta conocen esa materia prima en la cuadrícula (lo que solo el campo registra)
     monkeypatch.setattr(informe, "_rankings_obs", lambda mat, cod: {"local": None, "carta": None, "hay_local": True})
     return rz
 
@@ -167,7 +167,7 @@ def test_pagina_campo(datos):
     assert "zona\xa018\xa0S" in filas[0][2] and "±6 a ±9 m" in obs["Observaciones"]["tabla"]["nota"]
     q = obs["Química de las muestras (%)"]["tabla"]
     assert q["cab"] == ["N.º", "Muestra", "MgO", "CaO", "Fe₂O₃", "SiO₂", "Grado"]
-    assert q["filas"] == [["1", "ZU-01", "20,10", "31,50", "0,08", "1,20", "vidrio"]]
+    assert q["filas"] == [["1", "M-01", "20,10", "31,50", "0,08", "1,20", "vidrio"]]
     assert abs(sum(q["anchos"]) - 1) < 0.01
     assert informe.GRADOS["dolomita"] in q["nota"] and "Laboratorio: n.º 1: Laboratorio X (15/01/2027)" in q["nota"]
     assert obs["Descripción de campo"]["vinetas"] == ["N.º 1 · dolomita|: bancos de 1 m con vetillas de calcita"]

@@ -3129,8 +3129,8 @@ def contacto(p: dict) -> bytes:
 
 
 # ------------------------------------------------------------------ OBSERVACIONES DE CAMPO (31/12/2026)
-# Pedido del usuario: «En Zúñiga he encontrado dolomita en la Formación Atocongo, no obstante no se habla nada de ello
-# allí». Lo que el geólogo ve en el terreno (roca, unidad, fotos) y la química que le devuelve el laboratorio entran al
+# Pedido del usuario: registrar lo que ve en el campo aunque la carta y los documentos no lo mencionen.
+# Lo que el geólogo ve en el terreno (roca, unidad, fotos) y la química que le devuelve el laboratorio entran al
 # informe con la MISMA regla de grado que las muestras de INGEMMET. Los datos son del usuario: viven SOLO en su
 # dispositivo (frontend/src/campo.ts) y llegan dentro de la petición; aquí no se guarda nada.
 METODO_CAMPO = (
