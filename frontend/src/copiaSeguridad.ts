@@ -3,7 +3,8 @@
 //   · localStorage «prospector-rmi…»: carpetas ★ y notas, expedientes de petitorio, puntos de campo, vigilancia,
 //     cuadrículas analizadas, cortes, costos, materias primas elegidas, preferencias…
 //   · IndexedDB «analisis» (resultados completos con las imágenes Sentinel-2: abrirlos no gasta créditos)
-//   · IndexedDB «adjuntos» (fotos, PDF, informes y láminas guardados en las carpetas)
+//   · IndexedDB «adjuntos» (fotos, PDF, informes y láminas guardados en las carpetas; fotos y videos de los recorridos)
+//     El camino de cada recorrido de campo (`rec-<id>`) va siempre, aunque no se elijan los adjuntos.
 // Formato: una línea JSON por registro (la 1.ª = cabecera), comprimido con gzip. Se escribe y se lee POR PARTES
 // (streams), así un respaldo de cientos de MB no llena la memoria del celular.
 // Dónde: laptop = el usuario elige la carpeta (la de Google Drive para escritorio, si la tiene); celular (APK) = se
@@ -47,7 +48,8 @@ const base64 = (b: Blob) => new Promise<string>((ok, mal) => {
 export async function crearRespaldo(op: OpcionesRespaldo, avance?: (h: number, t: number) => void): Promise<{ blob: Blob; contenido: Contenido }> {
   const ls = clavesLocales();
   const kA = op.analisis ? await clavesDe("analisis") : [];
-  const kJ = op.adjuntos ? await clavesDe("adjuntos") : [];
+  // los RECORRIDOS de campo (02/01/2027: el camino, JSON chico) van SIEMPRE; sus fotos y videos, con los adjuntos
+  const kJ = (await clavesDe("adjuntos")).filter((k) => op.adjuntos || /^rec-[a-z0-9]+$/.test(k));
   const contenido = { claves: ls.length, analisis: kA.length, adjuntos: kJ.length };
   const total = 1 + kA.length + kJ.length;
   let hechos = 0;

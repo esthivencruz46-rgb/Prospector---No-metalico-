@@ -1176,11 +1176,15 @@ class PeticionLamina(BaseModel):
     # unidad_carta, estado, muestra, quimica{óxido: %}, refractarios, laboratorio, fotos[data URL]}]. Son datos del geólogo:
     # viven en su dispositivo y solo viajan en esta petición (no se guardan en el servidor).
     observaciones: list[dict] = []
+    # RECORRIDO DE CAMPO (02/01/2027): lámina «recorrido» y hojas «recorrido_fotos». {nombre, nota, inicio, fin, pausa_seg,
+    # tramos [[[lon, lat, t_ms, alt, prec]…]…], marcas [{n, tipo, lat, lon, t, alt, prec, rumbo, inclin, nota, img}]}.
+    # Como las observaciones de campo: datos del geólogo que solo viajan en esta petición (no se guardan en el servidor).
+    recorrido: dict | None = None
 
 
 # Páginas de texto del informe (hojas A4 verticales, pueden ocupar varias hojas: ver laminas.pagina_texto)
 TIPOS_TEXTO = {"texto", "portada", "antecedentes", "unidades", "estratigrafia", "figuras", "resumen", "introduccion",
-               "metodos", "referencias", "coordenadas", "analisis", "social", "contacto", "campo"}
+               "metodos", "referencias", "coordenadas", "analisis", "social", "contacto", "campo", "recorrido_fotos"}
 
 
 PROYECTO_SILICE = "Prospección de arena silícea para vidrio flotado"      # proyecto por defecto de la app (sílice)
@@ -1212,6 +1216,9 @@ def _lamina_png(q: dict) -> bytes:
     if q.get("tipo") == "perfil":
         import perfil
         armar = perfil.lamina
+    elif q.get("tipo") == "recorrido_fotos":
+        import recorrido
+        armar = recorrido.fotos_paginas
     return armar(q)
 
 
@@ -1377,13 +1384,15 @@ INFORME_HILOS = int(os.environ.get("INFORME_HILOS") or (1 if os.environ.get("REN
 @app.post("/lamina")
 def lamina(p: PeticionLamina):
     """Lámina cartográfica profesional (PNG A3 apaisado, 150 ppp): ver laminas.py."""
-    if not p.celda and not p.ruta:
-        raise HTTPException(status_code=422, detail="Falta la cuadrícula o la ruta.")
+    if not p.celda and not p.ruta and not p.recorrido:
+        raise HTTPException(status_code=422, detail="Falta la cuadrícula, la ruta o el recorrido.")
     try:
         png = _lamina_png(p.model_dump())
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
+        if p.tipo in ("recorrido", "recorrido_fotos") and isinstance(e, ValueError):
+            raise HTTPException(status_code=422, detail=str(e)) from e
         if p.tipo != "perfil":
             raise
         import perfil

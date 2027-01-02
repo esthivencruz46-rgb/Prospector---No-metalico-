@@ -401,11 +401,45 @@ def hojas_carta_ign(o: float, s: float, e: float, n: float) -> list[str]:
         return []
 
 
+def _satelite(mr: Marco) -> Image.Image | None:
+    """Imagen satelital de Esri al tamaño del marco. Con áreas chicas (un recorrido de 1 km en A3 pide < 1 m por
+    píxel) el export de World_Imagery responde «Error: bytes» por encima de ~1 200 px (02/01/2027): entonces se pide
+    en TESELAS de ≤ 900 px (misma resolución, a la vez) y, si alguna falla, una sola imagen más chica ampliada."""
+    url = f"{ESRI}/World_Imagery/MapServer/export"
+    img = _exportar(url, mr.bbox, mr.epsg, (mr.W, mr.H), sesion=requests)
+    if img is not None:
+        return img
+    x0, y0, x1, y1 = mr.bbox
+    nx, ny = math.ceil(mr.W / 900), math.ceil(mr.H / 900)
+    cx = [round(i * mr.W / nx) for i in range(nx + 1)]
+    cy = [round(j * mr.H / ny) for j in range(ny + 1)]
+    piezas = []
+    for i in range(nx):
+        for j in range(ny):
+            a, b, c, d = cx[i], cx[i + 1], cy[j], cy[j + 1]  # píxeles: columnas a–b, filas c–d (desde arriba)
+            sub = (x0 + (x1 - x0) * a / mr.W, y1 - (y1 - y0) * d / mr.H,
+                   x0 + (x1 - x0) * b / mr.W, y1 - (y1 - y0) * c / mr.H)
+            piezas.append(((a, c), sub, (b - a, d - c)))
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=min(6, len(piezas))) as ex:
+        teselas = list(ex.map(lambda q: _exportar(url, q[1], mr.epsg, q[2], sesion=requests), piezas))
+    if all(t is not None for t in teselas):
+        lienzo = Image.new("RGBA", (mr.W, mr.H), (0, 0, 0, 0))
+        for (pos, _sub, _tam), t in zip(piezas, teselas):
+            lienzo.paste(t, pos)
+        return lienzo
+    for k in (0.5, 0.33):
+        img = _exportar(url, mr.bbox, mr.epsg, (max(1, round(mr.W * k)), max(1, round(mr.H * k))), sesion=requests)
+        if img is not None:
+            return img.resize((mr.W, mr.H), Image.BICUBIC)
+    return None
+
+
 def _fondo(mr: Marco, tipo: str) -> Image.Image:
-    """Relieve sombreado (o imagen satelital para la ruta) + límites y poblados de Esri."""
+    """Relieve sombreado (o imagen satelital para la ruta y el recorrido de campo) + límites y poblados de Esri."""
     base = Image.new("RGBA", (mr.W, mr.H), (246, 246, 243, 255))
-    if tipo == "ruta":
-        sat = _exportar(f"{ESRI}/World_Imagery/MapServer/export", mr.bbox, mr.epsg, (mr.W, mr.H), sesion=requests)
+    if tipo in ("ruta", "recorrido"):
+        sat = _satelite(mr)
         if sat is not None:
             base = Image.alpha_composite(base, _opacidad(sat, 0.92))
     else:
@@ -780,9 +814,20 @@ def generar(p: dict) -> bytes:
     tipo = p.get("tipo", "geologia")
     celda = p.get("celda") or {}
     ruta = p.get("ruta")
+    # RECORRIDO DE CAMPO (02/01/2027): el camino grabado con el GPS del celular y sus fotos/videos (recorrido.py)
+    rec = None
+    if tipo == "recorrido":
+        import recorrido as _rec
+        rec = _rec.validar(p.get("recorrido"))
+        celda = {}
 
-    # extensión: la cuadrícula o la ruta completa
-    if ruta:
+    # extensión: la cuadrícula, la ruta completa o el recorrido
+    if rec:
+        o, s, e, n = _rec.extension(rec)
+        lat_c, lon_c = (s + n) / 2, (o + e) / 2
+        alto = n - s                     # aire abajo (escala gráfica) y arriba (norte): el inicio quedaba tapado
+        s, n = s - 0.12 * alto, n + 0.05 * alto
+    elif ruta:
         pts = [(x, y) for b in ruta.get("bloques", []) for x, y in b["geometria"]["coordinates"]]
         pts += [(ruta["origen"]["lon"], ruta["origen"]["lat"]), (ruta["destino"]["lon"], ruta["destino"]["lat"])]
         o, e = min(x for x, _ in pts), max(x for x, _ in pts)
@@ -795,7 +840,7 @@ def generar(p: dict) -> bytes:
     mx0, my0 = M + ROT, M + ROT
     mw = LW - M - COL - 24 - ROT - mx0
     mh = LH - M - MEMBRETE - 20 - ROT - my0
-    mr = Marco(o, s, e, n, mw, mh, margen=0.09 if ruta else 0.06)
+    mr = Marco(o, s, e, n, mw, mh, margen=0.09 if (ruta or rec) else 0.06)
 
     # --- contenido del mapa
     mapa = _fondo(mr, tipo)
@@ -1199,6 +1244,11 @@ def generar(p: dict) -> bytes:
             d.text((x - 24, y) if izq else (x + 24, y), nom, font=fn, fill=NEGRO, anchor="rm" if izq else "lm",
                    stroke_width=4, stroke_fill=BLANCO)
 
+    if rec:
+        pausas_rec = _rec.dibujar(d, mr, rec, _fuente(17, True))
+        srv_ley += _rec.leyenda(rec, pausas_rec)
+        srv_datos += _rec.datos_lamina(rec, mr.zona)
+
     # ---- lugares citados por los boletines y canteras con química (evidencia_bib.puntos, 29/11/2026)
     if tipo == "lugares" and celda:
         import evidencia_bib as ev
@@ -1428,6 +1478,14 @@ def generar(p: dict) -> bytes:
             d.rectangle([cx0 + 16, ly + 3, cx0 + 60, ly + 25], outline=col, width=4)
         elif forma == "punto":
             dibujar_punto_ruta(d, cx0 + 38, ly + 14, r=10)
+        elif forma in ("circulo", "marca"):     # inicio/fin y fotos del recorrido (la marca lleva la flecha del rumbo)
+            cx_, cy_ = cx0 + 38, ly + 14
+            if forma == "marca":
+                import recorrido as _rec2
+                d.polygon(_rec2._punta(cx_, cy_, 45, 11, 10), fill=col)
+            d.ellipse([cx_ - 13, cy_ - 13, cx_ + 13, cy_ + 13], fill=col, outline=(40, 40, 40), width=2)
+            if it.get("simbolo"):
+                d.text((cx_, cy_), str(it["simbolo"])[:2], font=_fuente(14, True), fill=BLANCO, anchor="mm")
         elif forma in ("linea", "punteada"):
             if forma == "linea":
                 d.line([(cx0 + 16, ly + 14), (cx0 + 60, ly + 14)], fill=col, width=7)
@@ -1703,7 +1761,7 @@ def cabecera_doc(d: ImageDraw.ImageDraw, p: dict, titulo: str, lugar_txt: str = 
     c = p.get("celda") or {}
     xi, xd = PX, PW - PX
     yc = PM + 10
-    izq = "INFORME TÉCNICO DE INVESTIGACIÓN"
+    izq = p.get("cornisa") or "INFORME TÉCNICO DE INVESTIGACIÓN"
     f_c = _fuente(14, True)
     d.text((xi, yc), izq, font=f_c, fill=COBRE_O, anchor="lm")
     area = p.get("subtitulo") or (nombre_area(c)[:1].upper() + nombre_area(c)[1:] if c.get("codigo") else "")

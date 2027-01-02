@@ -21,6 +21,7 @@ export interface MarcaCelda {
 }
 
 import { capaEsri, PRINCIPAL as GEOCATMIN } from "./geocatmin";
+import { horaPeru, pedirAbrirMarca, rumboTexto, suscribirMapa } from "./recorrido";
 export const COLOR_CLASE = { A: "#dc2626", B: "#f59e0b", C: "#facc15" } as const;
 /** Opacidad por defecto de la geología de INGEMMET (24/11/2026: más transparente; el usuario la cambia con su deslizador). */
 export const GEO_OPACIDAD: Partial<Record<IdCapa, number>> = { geo50: 0.3, geo100: 0.3, geo50_si: 0.5, geo100_si: 0.5 };
@@ -996,6 +997,56 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     g.addTo(m);
     capaMisPuntos.current = g;
   }, [p.puntosGuardados]);
+
+  // ---- RECORRIDO DE CAMPO (02/01/2027): el camino que se graba (o el que se abre) con sus fotos y videos. Se dibuja
+  // desde recorrido.ts (suscribirMapa), sin pasar por App: así la app no se redibuja entera cada pocos segundos.
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    if (!m.getPane("recorrido")) m.createPane("recorrido").style.zIndex = "648";
+    const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+    let g: L.LayerGroup | null = null;
+    const quitar = suscribirMapa((r) => {
+      g?.remove();
+      g = null;
+      if (!r) return;
+      g = L.layerGroup();
+      const lineas = r.tramos.filter((t) => t.length);
+      for (let i = 1; i < lineas.length; i++) {        // sin grabar (pausa): punteado gris
+        const a = lineas[i - 1][lineas[i - 1].length - 1], b = lineas[i][0];
+        L.polyline([a, b], { pane: "recorrido", color: "#9ca3af", weight: 3, dashArray: "6 7", interactive: false }).addTo(g);
+      }
+      for (const t of lineas) {
+        L.polyline(t, { pane: "recorrido", color: "#ffffff", weight: 8, opacity: 0.9, interactive: false }).addTo(g);
+        L.polyline(t, { pane: "recorrido", color: "#ff3385", weight: 4.5, interactive: false }).addTo(g);
+      }
+      const extremo = (ll: [number, number], cls: string, txt: string) => L.marker(ll, { pane: "recorrido", keyboard: false, interactive: false,
+        icon: L.divIcon({ className: `rec-extremo ${cls}`, html: `<span>${txt}</span>`, iconSize: [22, 22], iconAnchor: [11, 11] }) }).addTo(g!);
+      if (lineas.length) {
+        extremo(lineas[0][0], "ini", "I");
+        if (!r.vivo) { const u = lineas[lineas.length - 1]; extremo(u[u.length - 1], "fin", "F"); }
+      }
+      if (r.vivo && r.ultimo) L.marker(r.ultimo, { pane: "recorrido", keyboard: false, interactive: false,
+        icon: L.divIcon({ className: "rec-vivo", html: "<span></span>", iconSize: [18, 18], iconAnchor: [9, 9] }) }).addTo(g);
+      for (const q of r.marcas) {
+        const flecha = q.rumbo != null ? `<i class="rumbo" style="transform:rotate(${Math.round(q.rumbo)}deg)"></i>` : "";
+        const mk = L.marker([q.lat, q.lon], { pane: "recorrido", keyboard: false,
+          icon: L.divIcon({ className: `rec-marca ${q.tipo}`, html: `${flecha}<span>${q.n}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }) });
+        mk.bindPopup(`<div class="popup-rec">${q.mini ? `<img src="${q.mini}" alt=""/>` : ""}`
+          + `<b>${q.tipo === "video" ? "Video" : "Foto"} N.º ${q.n}</b> · ${esc(horaPeru(q.t))}`
+          + `<div class="mono">${q.lat.toFixed(6)}, ${q.lon.toFixed(6)}</div>`
+          + `<div>Rumbo ${esc(rumboTexto(q.rumbo))}${q.prec != null ? ` · precisión ±${Math.round(q.prec)} m` : ""}${q.alt != null ? ` · alt. ${Math.round(q.alt)} m` : ""}</div>`
+          + (q.nota ? `<div>${esc(q.nota)}</div>` : "")
+          + `<button class="ver-marca">Ver ${q.tipo === "video" ? "el video" : "la foto"}</button></div>`, { maxWidth: 260 });
+        mk.on("popupopen", (ev) => {
+          ev.popup.getElement()?.querySelector(".ver-marca")?.addEventListener("click", () => { m.closePopup(); pedirAbrirMarca(q.id); });
+        });
+        mk.addTo(g);
+      }
+      g.addTo(m);
+    });
+    return () => { quitar(); g?.remove(); };
+  }, []);
 
   // ---- lugares citados por los boletines (29/11/2026): círculo por aptitud para vidrio, cuadrado cobre = cantera
   const capaBol = useRef<L.LayerGroup | null>(null);

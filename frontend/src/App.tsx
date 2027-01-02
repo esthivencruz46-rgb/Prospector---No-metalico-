@@ -21,6 +21,7 @@ import { fechaGeologiaLocal, revisarConexion } from "./geologiaLocal";
 import { usarRespaldo as usarRespaldoGeocatmin } from "./geocatmin";
 import CajaInfoPunto, { infoDeLaApp, type EstadoInfo } from "./InfoPunto";
 import PanelPuntosGuardados, { leerGps, usePuntosGuardados, type PuntoGuardado } from "./PuntosGuardados";
+import Recorridos, { type EstadoRec } from "./PanelRecorrido";
 import ExportarSIG from "./ExportarSIG";
 import CortesS2, { type CapaCorte, type FocoCorte } from "./CortesS2";
 import { aplicarCortes, usarMateriaCortes, capasConCorte, conNdviBsi, siliceLimpiaPorUnidad, type ResultadoUnidad, cortesDe, cortesGuardados, guardarCortes, mismosCortes, recalculable, sinCapasViejas } from "./cortes";
@@ -47,7 +48,7 @@ import CubicacionConcesion from "./Cubicacion";
 import PerfilGeologico, { AJUSTES_PERFIL, guardarPerfil, lineaEnArea, perfilGuardado, type AjustesPerfil } from "./PerfilGeologico";
 import {
   Bell, BookOpen, BookText, ClipboardCheck, Eye, Factory, Gem, SlidersHorizontal, Trophy, FileImage, FlaskConical, Layers, Library, LocateFixed, Map as IconoMapa, Mountain, Radar, Route, Satellite,
-  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera, BookmarkPlus, Info, DatabaseBackup, KeyRound, Spline, Building2, Download, Pencil, LibraryBig } from "lucide-react";
+  CalendarDays, Check, Cloud, FileText, Globe2, Leaf, MapPin, MapPinPlus, PanelLeftOpen, Ruler, Navigation, Pickaxe, RefreshCw, Save, Scan, Search, ShieldAlert, ShieldX, Star, Trash2, Truck, X, ChevronLeft, ChevronRight, MoreHorizontal, WifiOff, Grid3x3, Crosshair, MapPinned, Flame, FolderOpen, Folder, Paperclip, Hourglass, Image as IconoImagen, BookMarked, HardDrive, TriangleAlert, CircleCheck, Camera, BookmarkPlus, Info, DatabaseBackup, KeyRound, Spline, Building2, Download, Pencil, LibraryBig, Footprints } from "lucide-react";
 import { componerPrioridadSilice, mascaraZonas, type PrioridadLibre } from "./prioridadLibre";
 import {
   borrarAdjunto, borrarAnalisis, borrarTodosLosAnalisis, codigosConAnalisis, elegirRaiz, escritorApp, escritorLaptop,
@@ -1760,6 +1761,9 @@ export default function App() {
   // puntos de campo guardados (20/12/2026): se guardan sin internet y se analizan después
   const misPuntos = usePuntosGuardados();
   const [verPuntos, setVerPuntos] = useState(false);
+  // RECORRIDO DE CAMPO (02/01/2027): el panel se abre y se cierra; la grabación sigue aunque el panel esté cerrado
+  const [verRec, setVerRec] = useState(false);
+  const [estadoRec, setEstadoRec] = useState<EstadoRec>(null);
   const [leyendoGps, setLeyendoGps] = useState(false);
   async function guardarPuntoAqui() {
     setLeyendoGps(true);
@@ -2907,7 +2911,7 @@ export default function App() {
   const foco = focoCelda;
 
   return (
-    <div className={res ? "app con-hoja" : "app"}>
+    <div className={`app${res ? " con-hoja" : ""}${estadoRec ? " grabando" : ""}`}>
       {eligiendoC100 && celdaArea && (
         <div className="banner-c100" role="status">
           <Grid3x3 size={16} />
@@ -3732,6 +3736,10 @@ export default function App() {
           materiaId={materiaSel.id} materiaNombre={materiaSel.nombre} guardar={guardarResultado}
           onCerrar={() => { setVerPerfil(false); setTrazandoPerfil(null); }} />
       )}
+      <Recorridos abierto={verRec} enLinea={enLinea} materiaId={materiaSel.id} materiaNombre={materiaSel.nombre}
+        onAbrir={() => setVerRec(true)} onCerrar={() => setVerRec(false)} onEstado={setEstadoRec}
+        onEncuadrar={(anillo) => mapaRef.current?.encuadrar(anillo)}
+        onCentrar={(lat, lon) => mapaRef.current?.irAPunto(lat, lon, 16)} onAviso={setAviso} />
       {verPuntos && (
         <PanelPuntosGuardados puntos={misPuntos.puntos} enLinea={enLinea} guardando={leyendoGps}
           materiales={materiales} materiaActiva={materiaSel.id}
@@ -3954,6 +3962,10 @@ export default function App() {
         <button aria-label="Guardar mi punto" data-desc="Guarda dónde estás (sirve sin internet) para analizarlo después"
           className={verPuntos ? "activo" : ""} onClick={() => setVerPuntos((v) => !v)}>
           <BookmarkPlus size={20} />{misPuntos.puntos.some((x) => !x.analizado) && <span className="insignia">{misPuntos.puntos.filter((x) => !x.analizado).length}</span>}
+        </button>
+        <button aria-label="Recorrido" data-desc="Graba tu camino con el GPS (sirve sin señal) y toma fotos y videos ubicados, con brújula"
+          className={verRec ? "activo" : ""} onClick={() => { setVerRec((v) => !v); setVerPuntos(false); }}>
+          <Footprints size={20} />{estadoRec && <span className={`insignia-rec ${estadoRec}`} aria-label={estadoRec === "grabando" ? "grabando" : "en pausa"} />}
         </button>
         <button aria-label="Medir distancia a la carretera" data-desc="Distancia en línea recta a la vía más cercana"
           className={modoMedir ? "activo-ruta" : ""}

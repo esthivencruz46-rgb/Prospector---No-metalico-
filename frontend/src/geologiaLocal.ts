@@ -176,6 +176,35 @@ export class CapaGeoLocal extends L.Layer {
   }
 }
 
+/** Polígonos de la geología guardada en la app que tocan el recuadro (fondo del video del recorrido SIN internet,
+ *  02/01/2027): primero la 1:100 000 y encima la 1:50 000, con el color oficial de cada unidad. [] si la app no trae
+ *  la copia (la versión web no la trae). */
+export async function poligonosEnRecuadro(o: number, s: number, e: number, n: number, max = 6000):
+  Promise<{ anillos: L.LatLngTuple[][]; color: string }[]> {
+  const idx = await leerIndice();
+  if (!idx) return [];
+  const out: { anillos: L.LatLngTuple[][]; color: string }[] = [];
+  for (const escala of ["100K", "50K"] as const) {
+    const hay = new Set(idx.hojas[escala] || []), paso = idx.paso;
+    for (let ix = Math.floor(o / paso); ix <= Math.floor(e / paso); ix++)
+      for (let iy = Math.floor(s / paso); iy <= Math.floor(n / paso); iy++) {
+        const h = `${ix}_${iy}`;
+        if (!hay.has(h)) continue;
+        const d = await leerHoja(escala, h);
+        if (!d) continue;
+        for (const [, iu, anillos] of d.p) {
+          const dec = anillos.flatMap((parte) => parte.map(decodificar));     // partes → anillos (se pintan con «evenodd»)
+          let po = Infinity, ps = Infinity, pe = -Infinity, pn = -Infinity;
+          for (const an of dec) for (const [la, lo] of an) { po = Math.min(po, lo); pe = Math.max(pe, lo); ps = Math.min(ps, la); pn = Math.max(pn, la); }
+          if (pe < o || po > e || pn < s || ps > n) continue;
+          out.push({ anillos: dec, color: d.u[iu][4] });
+          if (out.length >= max) return out;
+        }
+      }
+  }
+  return out;
+}
+
 // ---- «Ver información» sin conexión (26/12/2026): unidades de la copia de la app en un punto
 function dentroAnillo(a: L.LatLngTuple[], lat: number, lon: number): boolean {
   let c = false;

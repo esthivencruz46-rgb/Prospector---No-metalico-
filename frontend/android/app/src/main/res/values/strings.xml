@@ -4,4 +4,8 @@
     <string name="title_activity_main">Prospector RMI</string>
     <string name="package_name">pe.prospector.rmi</string>
     <string name="custom_url_scheme">pe.prospector.rmi</string>
+    <!-- Recorrido de campo: aviso fijo mientras el GPS graba con la pantalla apagada -->
+    <string name="capacitor_background_geolocation_notification_channel_name">Recorrido de campo</string>
+    <string name="capacitor_background_geolocation_notification_icon">drawable/ic_stat_recorrido</string>
+    <string name="capacitor_background_geolocation_notification_color">#FF3385</string>
 </resources>
