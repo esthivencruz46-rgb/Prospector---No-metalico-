@@ -29,6 +29,7 @@ import { cuadriculas100, etiquetaPet, petitorioPropio, type ResultadoC100 } from
 import Ranking, { type CeldaCalor } from "./Ranking";
 import RankingMateria, { MATERIAS_CON_RANKING, MateriaCelda } from "./RankingMateria";
 import { LocalCelda, MATERIAS_LOCAL } from "./RankingLocal";
+import { VisorGlobal } from "./FotosDoc";
 import { ContactoCelda, MATERIAS_CONTACTO } from "./ContactoIgneo";
 import { ObservacionesCelda } from "./ObservacionCampo";
 import { observaciones as obsDePuntos } from "./campo";
@@ -2920,6 +2921,8 @@ export default function App() {
               onClick={() => { setEligiendoC100(false); guardarYAnalizarMiPetitorio(); }}>Como concesión</button>)}
         </div>
       )}
+      {/* fotos de los estudios locales que se abren desde la ficha de un punto del mapa (02/01/2027) */}
+      <VisorGlobal />
       {(() => {
         // AVISO DEL TOKEN DE EARTHDATA: una semana antes de vencer y después; «Entendido» lo calla hasta el día siguiente
         if (!tokenNasa || (!tokenNasa.vencido && tokenNasa.dias > 7)) return null;

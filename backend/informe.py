@@ -1476,6 +1476,8 @@ def _locales(p: dict) -> dict | None:
                 if k not in todas:
                     sp = e.get("superada_por")
                     todas[k] = {**e, "celda": f["codigo"], "tipo": tipo, "superada_por": sp.get("doc") if isinstance(sp, dict) else sp}
+                elif e.get("fotos"):           # la misma mención como cita y como punto: sus fotos se juntan
+                    todas[k]["fotos"] = list(dict.fromkeys([*(todas[k].get("fotos") or []), *e["fotos"]]))
     puntos, sin_punto, otras = [], [], {}
     for e in todas.values():
         u = e.get("unidad")
@@ -1774,6 +1776,7 @@ def puntos_locales(p: dict) -> dict:
     mapa de la app (31/12/2026, pedido del usuario: «no me aparece la ubicación; me sale luego, cuando ya estoy en el
     PDF»): coordenadas en grados y UTM, lugar y cómo se ubicó, documento y página, unidad citada y la de la carta en el
     punto, nivel y certeza; las menciones sin punto y las unidades dejadas fuera. Sin geometrías."""
+    import ranking
     loc = _locales(p)
     if loc is None:
         return {"disponible": False, "material": _material(p), "celdas": [], "puntos": [], "sin_punto": [], "resto": 0,
@@ -1794,7 +1797,8 @@ def puntos_locales(p: dict) -> dict:
                 "coincide_txt": _coincide_txt(e), "nivel": e.get("nivel_ef"), "certeza": e.get("certeza"),
                 "superada_por": e.get("superada_por"), "km_area": round(float(e.get("km_area") or 0), 2),
                 "celda": e.get("celda"), "tipo": e.get("tipo"), "cita": _recorta(e.get("cita") or "", 320) or None,
-                "a_favor": list(e.get("a_favor") or []), "en_contra": list(e.get("en_contra") or [])}
+                "a_favor": list(e.get("a_favor") or []), "en_contra": list(e.get("en_contra") or []),
+                "fotos": ranking.fotos_locales(e.get("fotos"))}
     usados = set(loc.get("usados") or ()) | {e.get("doc") for e in loc["sin_punto"]}
     return {
         "disponible": True, "material": loc["mat"], "radio_km": loc["radio"], "km_planta": round(loc["km_planta"], 1),
@@ -1803,11 +1807,43 @@ def puntos_locales(p: dict) -> dict:
         "puntos": [punto(e) for e in loc["puntos"]], "resto": loc["resto"],
         "sin_punto": [{"doc": e.get("doc"), "anio": e.get("anio"), "pagina": e.get("pagina"), "unidad": e.get("unidad"),
                        "celda": e.get("celda"), "ha": e.get("ha"), "nivel": e.get("nivel_ef"),
-                       "cita": _recorta(e.get("cita") or "", 220) or None} for e in loc["sin_punto"]],
+                       "cita": _recorta(e.get("cita") or "", 220) or None,
+                       "fotos": ranking.fotos_locales(e.get("fotos"))} for e in loc["sin_punto"]],
         "otras": loc["otras"],
         "docs": {k: {"titulo": _titulo_doc((docs.get(k) or {}).get("titulo") or ""), "archivo": (docs.get(k) or {}).get("archivo"),
                      "anio": (docs.get(k) or {}).get("anio")} for k in sorted(x for x in usados if x)},
     }
+
+
+_MAX_FOTOS_LOC = 6
+
+
+def _fotos_de_locales(loc: dict | None, maximo: int = _MAX_FOTOS_LOC) -> list[tuple[dict, dict]]:
+    """FOTOS DE LOS ESTUDIOS LOCALES (02/01/2027, pedido del usuario: «no me muestras imágenes de las zonas locales»):
+    (foto, mención) para el informe: la primera foto de cada punto en el orden de la tabla, luego las segundas… y las de
+    las menciones sin punto; sin repetir imagen. Las une scripts/ranking_local.py (misma página de la cita o contigua,
+    leyenda que nombra la roca, la unidad o el lugar)."""
+    if not loc:
+        return []
+    import ranking
+    grupos = [(e, ranking.fotos_locales(e.get("fotos"))) for e in list(loc.get("puntos") or []) + list(loc.get("sin_punto") or [])]
+    out, vistas = [], set()
+    for ronda in range(4):
+        for e, fs in grupos:
+            if ronda < len(fs) and fs[ronda]["imagen"] not in vistas:
+                vistas.add(fs[ronda]["imagen"])
+                out.append((fs[ronda], e))
+                if len(out) >= maximo:
+                    return out
+    return out
+
+
+def _pie_foto_local(f: dict, e: dict) -> str:
+    """Pie de una foto de los estudios locales: número del punto (o la unidad, sin punto), fuente y leyenda original.
+    La fuente va primero: el pie se corta en 3 líneas."""
+    quien = f"N.º {e['n']}" if e.get("n") else f"Sin punto ({_corto(e.get('unidad') or '—')})"
+    return (f"{quien} · {f.get('doc') or '—'} ({f.get('anio') or 's. f.'}), p. {f.get('pagina', '—')}"
+            f"{' · leído de imagen' if f.get('ocr') else ''}: {_recorta(f.get('titulo') or '', 150)}")
 
 
 def _secciones_locales(p: dict, loc: dict | None) -> list[dict]:
@@ -1898,6 +1934,17 @@ def _secciones_locales(p: dict, loc: dict | None) -> list[dict]:
                                  + (f", {_num(float(e['ha']), 0)} ha en {e['celda']}" if e.get("ha") else f", en {e['celda']}")
                                  + f". «{_recorta(e.get('cita') or '', 220)}» Nivel {e.get('nivel_ef', '—')}."
                                  for e in loc["sin_punto"]]})
+    fotos = _fotos_de_locales(loc)
+    if fotos:
+        import evidencia_bib as ev
+        secc.append({"titulo": "Fotos de los estudios locales", "parrafos": [
+            "Fotos y figuras de los mismos documentos, en la página de la cita o en una contigua, cuya leyenda nombra la roca "
+            f"de {mtxt}, la unidad o el lugar del punto. El número es el del plano y la tabla; van con el documento, el año, la "
+            "página y su leyenda original. Son del autor del estudio: muestran lo que él describió en ese lugar, no una muestra "
+            "de este informe."]})
+        for i in range(0, len(fotos), 2):
+            secc.append({"alto_img": 430, "imagenes": [{"archivo": str(ev.CARPETA_FIGURAS / f["imagen"]), "pie": _pie_foto_local(f, e)}
+                                                        for f, e in fotos[i:i + 2]]})
     extra = []
     for f in filas:
         q = f.get("quimica") or {}
@@ -2061,18 +2108,25 @@ def _bol_de(fuente) -> str:
 
 
 def _anio_doc(cod: str):
-    """Año de un documento de la biblioteca (biblioteca.anio) o None."""
+    """Año de un documento: biblioteca.anio o, si no lo tiene (o no hay biblioteca, como en Render), el del índice de
+    INGEMMET (fuentes.anio_indice). None si ninguno lo sabe."""
     try:
         import sqlite3
 
         import biblioteca
-        if not biblioteca.DB.exists():
-            return None
-        con = sqlite3.connect(biblioteca.DB)
-        try:
-            return biblioteca.anio(con, cod)
-        finally:
-            con.close()
+        if biblioteca.DB.exists():
+            con = sqlite3.connect(biblioteca.DB)
+            try:
+                a = biblioteca.anio(con, cod)
+            finally:
+                con.close()
+            if a:
+                return a
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import fuentes
+        return fuentes.anio_indice(cod)
     except Exception:  # noqa: BLE001
         return None
 
@@ -2633,7 +2687,11 @@ def figuras(p: dict) -> bytes:
     import evidencia_bib as ev
     c = p["celda"]
     nombres = _nombres_unidades(p)
-    figs = ev.figuras(_cod(c), _material(p), nombres, maximo=8)
+    figs = ev.figuras(_cod(c), _material(p), nombres, maximo=12)
+    if (p.get("extra") or {}).get("sin_fotos_locales"):
+        # los antecedentes del mismo informe ya muestran las fotos de los estudios locales: no se repiten aquí
+        ya = {f["imagen"] for f, _ in _fotos_de_locales(_locales(p))}
+        figs = [f for f in figs if f["imagen"] not in ya]
     fotos = [f for f in figs if f["tipo"] != "tabla"][:2]
     tablas = [f for f in figs if f["tipo"] == "tabla"][:2]
     elegidas = fotos + tablas

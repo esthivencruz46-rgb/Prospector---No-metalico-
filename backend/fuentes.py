@@ -380,6 +380,26 @@ def catalogo() -> dict:
                        lambda p: _con_codigos(json.loads(p.read_text(encoding="utf-8")))) or {"documentos": []}
 
 
+_ANIO_IDX: tuple = (None, {})
+
+
+def anio_indice(codigo: str | None) -> int | None:
+    """Año del documento según el índice de INGEMMET (fuentes_catalogo.json) o None. Es el respaldo de biblioteca.anio
+    SOLO para mostrarlo (pie de las fotos, referencias): a 13 informes técnicos la biblioteca no les halla el año en la
+    carátula y salían «s. f.». No se usa en la regla «el más moderno manda» de las citas (cambiaría el ranking)."""
+    global _ANIO_IDX
+    if not codigo:
+        return None
+    cat = catalogo()
+    if _ANIO_IDX[0] is not cat:
+        anios: dict = {}
+        for d in cat.get("documentos") or []:
+            if d.get("codigo") and d.get("anio"):
+                anios.setdefault(d["codigo"], d["anio"])
+        _ANIO_IDX = (cat, anios)
+    return _ANIO_IDX[1].get(codigo)
+
+
 # ---------------------------------------------------------------- 2. biblioteca del usuario
 def _biblioteca_viva() -> list[dict] | None:
     """Documentos de la carpeta «boletines» (solo en la laptop, donde está la biblioteca)."""

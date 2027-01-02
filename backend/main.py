@@ -1029,7 +1029,8 @@ def biblioteca_fotos_mapa(materia: str = ""):
     `materia` vacía = todas."""
     import evidencia_bib as ev
     lugares: dict = {}
-    for f in ev._leer(ev.FIGURAS, "figuras") or []:
+    figs = ev._leer(ev.FIGURAS, "figuras") or []
+    for f in figs:
         if materia and materia not in f.get("materias", []):
             continue
         if not (ev.CARPETA_FIGURAS / f["imagen"]).exists():
@@ -1041,6 +1042,54 @@ def biblioteca_fotos_mapa(materia: str = ""):
             if not any(x["imagen"] == f["imagen"] for x in d["fotos"]):
                 d["fotos"].append({k2: f.get(k2) for k2 in ("imagen", "titulo", "tipo", "codigo", "anio", "pagina", "archivo",
                                                             "materias", "ocr", "ancho", "alto")})
+    # FOTOS DE LOS ESTUDIOS LOCALES (02/01/2027): las que el ranking por estudios locales une a una mención con punto y
+    # no tienen lugar propio van en ese punto (el lugar que nombra el documento o el punto de estudio del informe técnico)
+    try:
+        import informe
+        import ranking
+        info = {f["imagen"]: f for f in figs if f.get("imagen")}
+        for mat, m in (ranking._local_json().get("materias") or {}).items():
+            if materia and mat != materia:
+                continue
+            for c in m.get("celdas") or []:
+                for pt in c.get("puntos") or []:
+                    for img in pt.get("fotos") or []:
+                        f = info.get(img)
+                        if not f or not (ev.CARPETA_FIGURAS / img).exists():
+                            continue
+                        if f.get("lugares"):
+                            # ya va en su lugar propio: se le suma la materia prima de la mención (y se pone ahí si el
+                            # filtro por materia prima la había dejado fuera)
+                            for lg in f["lugares"]:
+                                d = lugares.setdefault((round(lg["lat"], 4), round(lg["lon"], 4)), {
+                                    "lat": lg["lat"], "lon": lg["lon"], "nombre": lg["nombre"], "celda": lg.get("celda"),
+                                    "fotos": []})
+                                x = next((x for x in d["fotos"] if x["imagen"] == img), None)
+                                if x is None:
+                                    d["fotos"].append({**{k2: f.get(k2) for k2 in ("imagen", "titulo", "tipo", "codigo", "anio",
+                                                                                  "pagina", "archivo", "ocr", "ancho", "alto")},
+                                                       "materias": sorted(set(f.get("materias") or []) | {mat})})
+                                elif mat not in (x.get("materias") or []):
+                                    x["materias"] = sorted(set(x.get("materias") or []) | {mat})
+                            continue
+                        if pt.get("lat") is None:
+                            continue
+                        lug = str(pt.get("lugar") or "")
+                        nombre = (lug if lug.upper().startswith("UTM") else informe._nombre_lugar(lug)) if lug else (
+                            f"Punto de estudio del informe técnico {pt.get('doc')}"
+                            if str(pt.get("metodo") or "").startswith("punto de estudio") else f"Lugar citado por {pt.get('doc')}")
+                        k = (round(pt["lat"], 4), round(pt["lon"], 4))
+                        d = lugares.setdefault(k, {"lat": pt["lat"], "lon": pt["lon"], "nombre": nombre, "celda": c.get("codigo"),
+                                                   "fotos": []})
+                        x = next((x for x in d["fotos"] if x["imagen"] == img), None)
+                        if x is None:
+                            d["fotos"].append({**{k2: f.get(k2) for k2 in ("imagen", "titulo", "tipo", "codigo", "anio", "pagina",
+                                                                          "archivo", "ocr", "ancho", "alto")},
+                                               "materias": sorted(set(f.get("materias") or []) | {mat}), "estudio_local": True})
+                        elif mat not in x["materias"]:
+                            x["materias"] = sorted(set(x["materias"]) | {mat})
+    except (OSError, ValueError, KeyError, ImportError):
+        pass
     orden = {"foto": 0, "figura": 1, "mapa": 2, "tabla": 3}
     for d in lugares.values():
         d["fotos"].sort(key=lambda x: (orden.get(x["tipo"], 9), -(x.get("anio") or 0)))

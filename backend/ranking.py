@@ -461,6 +461,46 @@ def _libre_celdas() -> dict:
     return _cache_libre["datos"]
 
 
+_cache_figs: dict = {"clave": None, "info": {}, "pub": set()}
+
+
+def _figuras_info() -> tuple[dict, set]:
+    """Figuras de los documentos por nombre de imagen (figuras_biblioteca.json) y las publicadas (con su JPG)."""
+    ruta = os.path.join(DATOS, "figuras_biblioteca.json")
+    carpeta = os.path.join(DATOS, "figuras_boletines")
+    try:
+        clave = (os.path.getmtime(ruta), os.path.getmtime(carpeta))
+    except OSError:
+        return {}, set()
+    if _cache_figs["clave"] != clave:
+        try:
+            with open(ruta, encoding="utf-8") as fh:
+                figs = json.load(fh).get("figuras") or []
+        except (OSError, ValueError):
+            figs = []
+        try:
+            pub = set(os.listdir(carpeta))
+        except OSError:
+            pub = set()
+        _cache_figs.update(clave=clave, info={f["imagen"]: f for f in figs if f.get("imagen")}, pub=pub)
+    return _cache_figs["info"], _cache_figs["pub"]
+
+
+def fotos_locales(imagenes) -> list[dict]:
+    """FOTOS DE LOS ESTUDIOS LOCALES (02/01/2027, pedido del usuario: «no me muestras imágenes de las zonas locales»):
+    detalle de las fotos que scripts/ranking_local.py une a una mención (solo las publicadas, con su JPG): leyenda
+    original, tipo, documento, año y página. La imagen se sirve en GET /biblioteca/figura/{imagen}."""
+    info, pub = _figuras_info()
+    out = []
+    for img in imagenes or []:
+        f = info.get(img)
+        if f and img in pub:
+            out.append({"imagen": img, "titulo": f.get("titulo") or "", "tipo": f.get("tipo") or "foto",
+                        "doc": f.get("codigo"), "anio": f.get("anio"), "pagina": f.get("pagina"), "ancho": f.get("ancho"),
+                        "alto": f.get("alto"), "ocr": bool(f.get("ocr")), "archivo": f.get("archivo")})
+    return out
+
+
 def local(material: str) -> dict | None:
     d = _local_json()
     m = (d.get("materias") or {}).get(material)
@@ -479,14 +519,17 @@ def local(material: str) -> dict | None:
                  for f in r.get("filas") or []}
     viales = _leer("rutas_ranking.json")
     libres = _libre_celdas()
+    _, pub = _figuras_info()
     filas = []
     for c in m.get("celdas") or []:
         ca = carta.get(c["codigo"])
         ruta = (ca or {}).get("ruta") or {k: x for k, x in (viales.get(c["codigo"]) or {}).items() if k != "t"} or None
-        # «puntos» (todas las menciones con coordenadas) solo van en local_celda(): la lista entera no los necesita
-        fila = {**{k: v for k, v in c.items() if k != "puntos"},
+        fotos = [x for x in c.get("fotos") or [] if x in pub]
+        # «puntos» (todas las menciones con coordenadas) y el detalle de las fotos solo van en local_celda(): la lista
+        # entera lleva cuántas fotos hay y la primera (miniatura)
+        fila = {**{k: v for k, v in c.items() if k not in ("puntos", "fotos")},
                 "carta": {k: v for k, v in ca.items() if k != "ruta"} if ca else None, "ruta": ruta,
-                "libre": libres.get(c["codigo"])}
+                "libre": libres.get(c["codigo"]), "n_fotos": len(fotos), "foto": fotos[0] if fotos else None}
         if material in contacto.MATERIAS:
             fila["contacto"] = contacto.resumen(c["codigo"], list(c.get("unidades") or []) + [(ca or {}).get("unidad")], material)
         filas.append(fila)
@@ -515,4 +558,5 @@ def local_celda(material: str, codigo: str) -> dict | None:
     usados = set(f["docs"]) | {e.get("doc") for e in f.get("antecedentes", [])} \
         | {(e.get("superada_por") or {}).get("doc") for e in f.get("antecedentes", [])} | {x.get("doc") for x in puntos}
     usados.discard(None)
-    return {**f, "puntos": puntos, "total": len(r["filas"]), "documentos": {c: docs[c] for c in usados if c in docs}}
+    return {**f, "puntos": puntos, "total": len(r["filas"]), "documentos": {c: docs[c] for c in usados if c in docs},
+            "fotos": fotos_locales(crudo.get("fotos"))}

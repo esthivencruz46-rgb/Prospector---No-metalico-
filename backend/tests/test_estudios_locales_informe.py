@@ -289,3 +289,61 @@ def test_endpoint_de_los_puntos_locales(local):
     assert cl.post("/ranking/local/area", json={"material": "caliza", "celda": fuera}).status_code == 422
     conc = {**CELDA, "poligono": [[LO - 0.01, LA - 0.01], [LO + 0.01, LA - 0.01], [LO, LA + 0.01]], "nombre": "Prueba"}
     assert cl.post("/ranking/local/area", json={"material": "caliza", "celda": conc}).status_code == 200
+
+
+# ------------------------------------------------------------------ fotos de los estudios locales (02/01/2027)
+# Pedido del usuario: «no me muestras imágenes de las zonas locales; quiero que también muestres».
+def test_fotos_de_los_estudios_locales_en_el_informe_y_en_la_app(local, monkeypatch, tmp_path):
+    import evidencia_bib as ev
+    fila = json.loads(json.dumps(FILA))
+    fila["evidencias"][0]["fotos"] = ["A9964_p11_foto1.jpg", "A9964_p12_foto2.jpg"]
+    fila["puntos"][0]["fotos"] = ["A9964_p11_foto1.jpg"]
+    fila["evidencias"][2]["fotos"] = ["A9305_p6_foto4.jpg"]      # unidad que no se analiza y la carta muestra: fuera
+    fila["evidencias"][3]["fotos"] = ["12-B_p168_foto3.jpg"]     # mención sin punto
+    monkeypatch.setattr(ranking, "local_celda", lambda mat, k: json.loads(json.dumps(fila)) if k == "25j4-NO" else None)
+    info = {"A9964_p11_foto1.jpg": ("Foto 1. Calizas grises de la Formación Atocongo en el cerro El Agustino", "A9964", 2019, 11, False),
+            "A9964_p12_foto2.jpg": ("Foto 2. Estratos gruesos de calizas", "A9964", 2019, 12, True),
+            "12-B_p168_foto3.jpg": ("Foto 23. Cantera Atocongo", "12-B", 2002, 168, False),
+            "A9305_p6_foto4.jpg": ("Foto 4. Calizas margosas de la Formación Pamplona", "A9305", 2003, 6, False)}
+    monkeypatch.setattr(ranking, "fotos_locales", lambda imgs: [
+        {"imagen": i, "titulo": info[i][0], "tipo": "foto", "doc": info[i][1], "anio": info[i][2], "pagina": info[i][3],
+         "ocr": info[i][4]} for i in imgs or [] if i in info])
+    for n in info:
+        Image.new("RGB", (300, 200), (190, 180, 160)).save(tmp_path / n)
+    monkeypatch.setattr(ev, "CARPETA_FIGURAS", tmp_path)
+    loc = informe._locales(_p())
+    secc = informe._secciones_locales(_p(), loc)
+    i = next(k for k, s in enumerate(secc) if s.get("titulo") == "Fotos de los estudios locales")
+    imgs = [im for s in secc[i + 1:] for im in s.get("imagenes") or []]
+    pies = [im["pie"] for im in imgs]
+    # con el número del punto del plano y la tabla, el documento, el año, la página y la leyenda original
+    n_it = next(e["n"] for e in loc["puntos"] if e["doc"] == "A9964" and e["pagina"] == 11)
+    assert pies[0] == f"N.º {n_it} · A9964 (2019), p. 11: Foto 1. Calizas grises de la Formación Atocongo en el cerro El Agustino"
+    assert pies[1].startswith("Sin punto (Fm. Atocongo) · 12-B (2002), p. 168")      # la 1.ª de cada uno, luego las 2.ªs
+    assert pies[2].startswith(f"N.º {n_it} · A9964 (2019), p. 12 · leído de imagen")
+    assert len(pies) == 3 and not any("Pamplona" in x for x in pies)
+    assert all(Path(im["archivo"]).parent == tmp_path for im in imgs)
+    # la app recibe las mismas fotos en cada punto (y en las menciones sin punto)
+    r = informe.puntos_locales(_p())
+    pt = next(x for x in r["puntos"] if x["doc"] == "A9964" and x["pagina"] == 11)
+    assert [f["imagen"] for f in pt["fotos"]] == ["A9964_p11_foto1.jpg", "A9964_p12_foto2.jpg"]
+    assert [f["imagen"] for f in r["sin_punto"][0]["fotos"]] == ["12-B_p168_foto3.jpg"]
+    json.dumps(r)
+    # la página se dibuja con las fotos (y en Word van como imágenes)
+    assert L.hojas_de(informe.antecedentes(_p()))
+    import informe_word
+    from docx import Document
+    with L.captura() as cap:
+        informe.antecedentes(_p())
+    doc = Document(io.BytesIO(informe_word.armar([(_p(), x) for x in cap], "Prueba")))
+    assert len(doc.inline_shapes) >= 4                           # el plano de los puntos + 3 fotos
+    # «Figuras» no las repite si «Antecedentes» va en el mismo informe
+    monkeypatch.setattr(ev, "figuras", lambda *a, **k: [
+        {"imagen": "A9964_p11_foto1.jpg", "tipo": "foto", "titulo": "Foto 1", "codigo": "A9964", "pagina": 11, "nivel": 0},
+        {"imagen": "otra.jpg", "tipo": "foto", "titulo": "Otra foto", "codigo": "A9964", "pagina": 20, "nivel": 0}])
+    vistos: list[dict] = []
+    monkeypatch.setattr(L, "pagina_texto", lambda q: vistos.append(q) or b"")
+    informe.figuras({**_p(), "extra": {"sin_fotos_locales": True}})
+    assert "A9964_p11_foto1.jpg" not in json.dumps(vistos[-1]) and "otra.jpg" in json.dumps(vistos[-1])
+    informe.figuras(_p())
+    assert "A9964_p11_foto1.jpg" in json.dumps(vistos[-1])

@@ -8,7 +8,8 @@ import { CapaAureolas } from "./aureolas";
 import "leaflet/dist/leaflet.css";
 import "./esriParche"; // evita errores al apagar capas GEOCATMIN mientras cargan
 import { CapaGeoHibrida, CapaGeoLocalHuecos } from "./geologiaLocal";
-import { api, API_URL, type LugarLocal, type Ruta, type Afloramiento, type Formacion, type ResultadoSentinel, type StatSentinel } from "./api";
+import { abrirVisorDoc, type FotoVista } from "./FotosDoc";
+import { api, API_URL, urlFigura, type LugarLocal, type Ruta, type Afloramiento, type Formacion, type ResultadoSentinel, type StatSentinel } from "./api";
 import type { ResultadoC100 } from "./cuadriculas100";
 import { celda25, celdasEnVista, distanciaKm, esquinasC100, formatoKm, gms, utm, utmAGeo, type Celda, type Cuadricula100 } from "./geo";
 
@@ -1037,8 +1038,20 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
     const clase: Record<string, string> = { alta: "alta", media: "media", baja: "baja", "débil": "no" };
     const g = L.layerGroup();
+    const CAM = '<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.4" '
+      + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/>'
+      + '<circle cx="12" cy="13" r="3"/></svg>';
     for (const q of gs) {
       const u = q.pts[0].utm;
+      // FOTOS de los documentos del lugar (02/01/2027): miniaturas en la ficha; tocar = el visor de la app
+      const vistas = new Set<string>();
+      const fotos: FotoVista[] = q.pts.flatMap((x) => (x.fotos ?? []).filter((f) => !vistas.has(f.imagen) && !!vistas.add(f.imagen))
+        .map((f) => ({ ...f, quien: `N.º ${x.n}` })));
+      const htmlFotos = fotos.length
+        ? `<div class="pl-fotos">${fotos.slice(0, 3).map((f, k) => `<button type="button" data-i="${k}" title="${esc(`${f.quien} · ${f.doc} p. ${f.pagina ?? "—"}: ${f.titulo}`)}">`
+          + `<img src="${esc(urlFigura(f.imagen))}" alt="" loading="lazy"/></button>`).join("")}`
+          + (fotos.length > 3 ? `<button type="button" data-i="3" class="mas">+${fotos.length - 3}</button>` : "") + "</div>"
+        : "";
       const filas = q.pts.map((x) => {
         const arch = q.docs[x.doc]?.archivo;
         const ref = `${x.doc}${x.anio ? ` (${x.anio})` : ""}, p. ${x.pagina ?? "—"}`;
@@ -1050,13 +1063,20 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
         pane: "locales", keyboard: false, title: `Estudios locales ${q.etiqueta}`,
         icon: L.divIcon({
           className: "punto-local",
-          html: `<span class="pl-pt nv-${clase[q.nivel] ?? "no"}${q.soloSuperadas ? " sup" : ""}"></span><span class="pl-et">${esc(q.etiqueta)}</span>`,
+          html: `<span class="pl-pt nv-${clase[q.nivel] ?? "no"}${q.soloSuperadas ? " sup" : ""}"></span><span class="pl-et">${esc(q.etiqueta)}${fotos.length ? ` ${CAM}` : ""}</span>`,
           iconSize: [14, 14], iconAnchor: [7, 7],
         }),
       }).bindPopup(`<b>Estudios locales · ${esc(q.etiqueta)}</b><br/>${esc(q.titulo)}`
         + `<br/><small>${q.lat.toFixed(5)}, ${q.lon.toFixed(5)} · ${u.este} E ${u.norte} N · zona ${u.zona} S</small>`
         + (q.pts[0].carta ? `<br/><small>Carta en el punto: ${esc(q.pts[0].carta)}</small>` : "")
-        + `<ul class="pl-lista">${filas}</ul>`, { maxWidth: 320, autoPanPaddingTopLeft: L.point(12, 76) });
+        + `<ul class="pl-lista">${filas}</ul>` + htmlFotos, { maxWidth: 320, autoPanPaddingTopLeft: L.point(12, 76) });
+      if (fotos.length) {
+        mk.on("popupopen", (ev) => {
+          ev.popup.getElement()?.querySelectorAll<HTMLButtonElement>(".pl-fotos button[data-i]").forEach((b) => {
+            b.onclick = (e) => { e.stopPropagation(); abrirVisorDoc(fotos, Number(b.dataset.i)); };
+          });
+        });
+      }
       mk.addTo(g);
       marcasLoc.current[q.clave] = mk;
     }

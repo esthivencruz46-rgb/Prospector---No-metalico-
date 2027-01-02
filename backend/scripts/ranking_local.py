@@ -28,6 +28,11 @@ cuadradito, aunque no coincida con la geología 50K»): cada mención con punto 
 ese punto («carta», 1:50 000 o, sin polígono 1:50 000, 1:100 000) y si coincide con la que nombra el documento
 («coincide»: punto · cerca · no · sin_carta); la que no coincide NO se descarta. Cada cuadrícula lleva además «puntos»
 = todas sus menciones con coordenadas (sin la cita), para el informe PDF.
+FOTOS (02/01/2027, pedido del usuario: «no me muestras imágenes de las zonas locales; quiero que también muestres»): cada
+mención lleva «fotos» = las fotos y figuras del MISMO documento, en su página o en una contigua, cuya leyenda nombra la roca
+de la materia prima, su unidad o su lugar (scripts/ubicaciones/figuras_boletines.py: `encaja`); la cuadrícula, todas las
+suyas. Al terminar se publican (figuras_boletines.separar): las que no tienen lugar propio toman el punto de la mención
+(capa de cámaras del mapa, GET /biblioteca/fotos_mapa). Las fotos no cambian el orden.
 """
 import collections
 import json
@@ -45,7 +50,9 @@ from shapely.geometry import Point, box
 AQUI = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AQUI))
 sys.path.insert(0, str(AQUI / "scripts"))
+sys.path.insert(0, str(AQUI / "scripts" / "ubicaciones"))
 import evidencia_bib  # noqa: E402
+import figuras_boletines as fb  # noqa: E402
 import lectura_materias  # noqa: E402
 import lectura_palabras as lp  # noqa: E402
 import ranking  # noqa: E402
@@ -70,6 +77,10 @@ MAX_CELDAS_UNIDAD = 3
 HA_MIN_CELDA = 1.0
 MAX_EVID = 5
 MAX_PUNTOS = 30                  # menciones con coordenadas por cuadrícula (informe PDF; sin la cita)
+FIGURAS = DATOS / "figuras_biblioteca.json"
+MAX_FOTOS_MENCION = 4
+MAX_FOTOS_CELDA = 40
+_ORDEN_ENCAJE = {"roca": 0, "unidad": 1, "lugar": 2}
 CITA = 320
 
 
@@ -401,6 +412,48 @@ def _claves(nombre):
     return ks - {"formacion", "grupo", "complejo", "miembro", "unidad", "super", "depositos", "deposito"}
 
 
+# ------------------------------------------------------------------ fotos de cada mención (02/01/2027)
+def cargar_figuras() -> dict:
+    """(código del documento, página) → sus fotos y figuras (sin tablas, mapas, gráficos ni columnas)."""
+    try:
+        figs = json.loads(FIGURAS.read_text(encoding="utf-8"))["figuras"]
+    except (OSError, ValueError, KeyError):
+        return {}
+    out = collections.defaultdict(list)
+    for f in figs:
+        if f.get("tipo") in ("foto", "figura"):
+            out[(f["codigo"], int(f["pagina"]))].append(f)
+    return out
+
+
+_CLAVES: dict = {}
+
+
+def fotos_mencion(figs: dict, mat: str, h: dict) -> list[str]:
+    """Fotos del MISMO documento, en la página de la mención o en una contigua, cuya leyenda nombra la roca de la
+    materia prima, la unidad o el lugar de la mención (figuras_boletines.encaja). Orden: por la roca → por la unidad →
+    por el lugar; la misma página primero; fotos antes que figuras; las microfotografías (láminas delgadas) al final."""
+    if not figs:
+        return []
+    host = h.get("host") or ""
+    if host not in _CLAVES:
+        _CLAVES[host] = fb.claves_unidad(host) if host else set()
+    lugar = ((h.get("sitio") or {}).get("n") or "").lower()
+    cand = []
+    for dp in (0, -1, 1):
+        for f in figs.get((h["doc"], int(h["pagina"]) + dp), ()):
+            pl = fb.lb.plano(f.get("titulo") or "")
+            como = fb.encaja(pl, mat, _CLAVES[host], lugar)
+            if como:
+                cand.append((bool(fb.RE_MICRO.search(pl)), _ORDEN_ENCAJE[como], abs(dp), f.get("tipo") != "foto", f["imagen"]))
+    vistos, out = set(), []
+    for x in sorted(cand):
+        if x[-1] not in vistos:
+            vistos.add(x[-1])
+            out.append(x[-1])
+    return out[:MAX_FOTOS_MENCION]
+
+
 # ------------------------------------------------------------------ armado
 def mismo_lugar(a, b):
     if a["lugar"] and b["lugar"] and a["lugar"] == b["lugar"]:
@@ -410,7 +463,7 @@ def mismo_lugar(a, b):
     return km(a["lat"], a["lon"], b["lat"], b["lon"]) <= KM_MISMO_LUGAR
 
 
-def armar(hall, docs, geoms, carta):
+def armar(hall, docs, geoms, carta, figs=None):
     por = collections.defaultdict(list)          # (materia, cuadrícula) → evidencias
     sin_ubicar = collections.Counter()
     for h in hall:
@@ -424,6 +477,7 @@ def armar(hall, docs, geoms, carta):
         if not ub:
             sin_ubicar[mat] += 1
             continue
+        fotos = fotos_mencion(figs or {}, mat, h)
         for cod, la, lo, metodo, cert, lugar, ha in ub:
             ca, co = ranking._centro(cod)
             if km(lp.PLANTA[0], lp.PLANTA[1], ca, co) > (lp.R_KM or 300) + 10:
@@ -440,7 +494,8 @@ def armar(hall, docs, geoms, carta):
                 "coincide": coincide_punto(carta, h.get("host"), la, lo, cp, kmx),
                 "unidad": h.get("host"), "tipo": h.get("host_tipo"), "cita": cita_centrada(h["cita"], h.get("terminos"), CITA), "quimica": h.get("quimica") or {},
                 "grado": grado_quimica(h["materia"], h.get("quimica")),
-                "a_favor": [etiqueta(x) for x in h.get("sube", [])[:4]], "en_contra": [etiqueta(x) for x in h.get("baja", [])[:4]], "uso": h.get("uso"), "tabla": h.get("tabla"), "terminos": h.get("terminos", [])[:4]})
+                "a_favor": [etiqueta(x) for x in h.get("sube", [])[:4]], "en_contra": [etiqueta(x) for x in h.get("baja", [])[:4]], "uso": h.get("uso"), "tabla": h.get("tabla"), "terminos": h.get("terminos", [])[:4],
+                "fotos": fotos})
     out = collections.defaultdict(list)
     for (mat, cod), evs in por.items():
         # el más moderno manda en el MISMO lugar (solo lugares nombrados, entre documentos con año distinto)
@@ -475,16 +530,23 @@ def armar(hall, docs, geoms, carta):
                 continue
             vistos_p.add(k)
             x = {c: e.get(c) for c in ("doc", "anio", "pagina", "lat", "lon", "lugar", "metodo", "unidad", "carta",
-                                       "carta_escala", "coincide")}
+                                       "carta_escala", "coincide", "fotos")}
             x.update(nivel_ef=NIVEL_EF[e["nivel_ef"]], certeza=CERTEZA[e["certeza"]])
             if e.get("superada_por"):
                 x["superada_por"] = e["superada_por"]["doc"]
-            pts.append({c: v for c, v in x.items() if v not in (None, "")})
+            pts.append({c: v for c, v in x.items() if v not in (None, "", [])})
             if len(pts) >= MAX_PUNTOS:
                 break
         q = next((e for e in orden if e["grado"] in ("buena", "regular")), None)
         unidades = collections.Counter(e["unidad"] for e in vig if e["unidad"])
         lugares = collections.Counter(e["lugar"] for e in vig if e["lugar"] and not e["lugar"].startswith("UTM"))
+        # fotos de la cuadrícula: primero las de las menciones con punto, luego las demás (vigentes antes que superadas)
+        fotos_c = []
+        for e in sorted(evs, key=lambda e: (e["lat"] is None, bool(e.get("superada_por")), e["nivel_ef"], e["certeza"],
+                                            -(e["anio"] or 0))):
+            for img in e.get("fotos") or []:
+                if img not in fotos_c:
+                    fotos_c.append(img)
         la, lo = ranking._centro(cod)
         out[mat].append({
             "codigo": cod, "lat": la, "lon": lo, "km_fabrica": round(km(lp.PLANTA[0], lp.PLANTA[1], la, lo)),
@@ -493,7 +555,8 @@ def armar(hall, docs, geoms, carta):
             "quimica": {"valores": q["quimica"], "doc": q["doc"], "pagina": q["pagina"]} if q else None,
             "unidades": [u for u, _ in unidades.most_common(4)], "lugares": [x for x, _ in lugares.most_common(4)],
             "k": [min(k1, NIVEL_Q.get(q["grado"], 9) if q else 9), k1, k_q, k2, -len(buenos)],
-            "evidencias": [_limpia(e) for e in elegidas], "antecedentes": [_limpia(e) for e in ant], "puntos": pts})
+            "evidencias": [_limpia(e) for e in elegidas], "antecedentes": [_limpia(e) for e in ant], "puntos": pts,
+            "fotos": fotos_c[:MAX_FOTOS_CELDA]})
     return out, sin_ubicar
 
 
@@ -512,7 +575,10 @@ def main():
     carta = Carta(GEO)
     if not carta.db:
         print("AVISO: sin datos/geologia.sqlite: no se ubican unidades ni se verifica la carta", flush=True)
-    out, sin_ubicar = armar(d["hallazgos"], docs, lp._GEOM, carta)
+    figs = cargar_figuras()
+    if not figs:
+        print("AVISO: sin datos/figuras_biblioteca.json: las menciones van sin fotos", flush=True)
+    out, sin_ubicar = armar(d["hallazgos"], docs, lp._GEOM, carta, figs)
     usados = sorted({c for fs in out.values() for f in fs for c in f["docs"]} |
                     {e["doc"] for fs in out.values() for f in fs for e in f["antecedentes"]} |
                     {e["superada_por"]["doc"] for fs in out.values() for f in fs for e in f["antecedentes"] if e.get("superada_por")} |
@@ -527,7 +593,18 @@ def main():
         c = collections.Counter(f["nivel"] for f in fs)
         print(f"{m:14} {len(fs):5} cuadrículas · alta {c['alta']} · media {c['media']} · baja {c['baja']} · débil {c['débil']}"
               f" · con química {sum(1 for f in fs if f['grado_quimica'])} · sin ubicar {sin_ubicar.get(m, 0)}", flush=True)
+    for m in NOMBRE:
+        fs = out.get(m, [])
+        con = [f for f in fs if f.get("fotos")]
+        print(f"{m:14} con fotos {len(con)} de {len(fs)} cuadrículas · alta/media con fotos "
+              f"{sum(1 for f in con if f['nivel'] in ('alta', 'media'))} de {sum(1 for f in fs if f['nivel'] in ('alta', 'media'))}",
+              flush=True)
     print(f"{len(usados)} documentos · {SALIDA.stat().st_size / 1e6:.1f} MB · {(time.time() - t0):.0f} s")
+    # publica las fotos unidas a las menciones (figuras_boletines.separar lee los enlaces que se acaban de escribir)
+    try:
+        fb.separar(json.loads(FIGURAS.read_text(encoding="utf-8"))["figuras"])
+    except (OSError, ValueError, KeyError) as e:
+        print("AVISO: no se pudieron publicar las fotos:", e, flush=True)
 
 
 if __name__ == "__main__":

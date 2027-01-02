@@ -9,6 +9,8 @@ import { API_URL, pedirCrudo } from "./api";
 export interface FotoLugar {
   imagen: string; titulo: string; tipo: string; codigo: string; anio: number | null; pagina: number;
   archivo?: string; materias: string[]; ocr?: boolean;
+  /** sin lugar propio: va en el punto de la mención del estudio local a la que se une (02/01/2027) */
+  estudio_local?: boolean;
 }
 export interface LugarFotos { lat: number; lon: number; nombre: string; celda: string | null; fotos: FotoLugar[] }
 
@@ -65,7 +67,8 @@ function htmlFoto(l: LugarFotos, i: number): string {
     + `<div class="pf-mats">${f.materias.map(chip).join("")}</div>`
     + (n > 1 ? `<div class="pf-nav"><button type="button" data-paso="-1" aria-label="Anterior">‹</button>`
       + `<span>${i + 1} de ${n}</span><button type="button" data-paso="1" aria-label="Siguiente">›</button></div>` : "")
-    + `<small class="pf-nota">${esUtm(l) ? "Ubicada con las coordenadas que escribe el documento" : "Ubicada por el nombre del lugar que cita el documento"}: confirmar en el PDF.</small></div>`;
+    + `<small class="pf-nota">${f.estudio_local ? "Ubicada en el lugar que el documento cita junto a la foto (estudio local)"
+      : esUtm(l) ? "Ubicada con las coordenadas que escribe el documento" : "Ubicada por el nombre del lugar que cita el documento"}: confirmar en el PDF.</small></div>`;
 }
 
 /** marcador de un GRUPO de lugares cercanos (vista lejana): número de imágenes; tocar = acercarse */

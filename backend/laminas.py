@@ -1852,6 +1852,26 @@ def satelite(o: float, s: float, e: float, n: float, ancho: int, alto: int, marg
     return base, mr
 
 
+def _alto_fila_imagenes(imgs: list, colw: int, tope: int) -> int:
+    """Alto de una fila de imágenes de una sección de texto (como la dibuja pagina_texto) con su pie: para no dejar el
+    título de una sección que es solo imágenes al pie de la hoja."""
+    if not imgs:
+        return 0
+    w_ = (colw - 20 * (len(imgs) - 1)) // len(imgs)
+    alto = 0
+    for im in imgs:
+        try:
+            if im.get("img") is not None:
+                w, h = im["img"].size
+            else:
+                with Image.open(im["archivo"]) as f:
+                    w, h = f.size
+        except Exception:  # noqa: BLE001
+            continue
+        alto = max(alto, int(h * min(1.0, w_ / max(w, 1), tope / max(h, 1))))
+    return alto + 76 if alto else 0
+
+
 def pagina_texto(p: dict) -> bytes:
     """Página de texto del informe en hojas A4 VERTICALES (26/12/2026, pedido del usuario: «el informe de hoja en hoja
     vertical»): una columna, cornisa, capítulo y pie; si el texto no cabe sigue en la hoja siguiente (con «(continuación)»
@@ -1940,7 +1960,10 @@ def pagina_texto(p: dict) -> bytes:
             break
         if sec.get("titulo"):
             solo_tabla = sec.get("tabla") and not any(sec.get(k) for k in ("parrafos", "vinetas", "datos", "indice"))
-            minimo = ((34 if sec["tabla"].get("titulo") else 0) + 36 + fila0_tabla(sec["tabla"])) if solo_tabla else 2 * IL
+            solo_img = sec.get("imagenes") and not any(sec.get(k) for k in ("parrafos", "vinetas", "datos", "indice", "tabla"))
+            minimo = (((34 if sec["tabla"].get("titulo") else 0) + 36 + fila0_tabla(sec["tabla"])) if solo_tabla
+                      else (_alto_fila_imagenes(sec["imagenes"], colw, min(int(sec.get("alto_img", 520)), alto_hoja - 80))
+                            or 2 * IL) if solo_img else 2 * IL)
             if not espacio(64 + minimo):            # el título no queda solo al pie de la hoja
                 break
             d.rectangle([X, y + 8, X + 7, y + 34], fill=COBRE)

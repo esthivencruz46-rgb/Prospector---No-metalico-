@@ -629,9 +629,12 @@ export default function Laminas({ concesion3d, analisis3d, geologia3d, celda, co
           fuente: "INGEMMET · boletines (biblioteca: texto y OCR) · INEI · OpenStreetMap" };
       case "estratigrafia":
       case "figuras":
-        // estratigrafía: espesor, contactos y edad + lugares + columna; figuras: fotos y tablas de los documentos
+        // estratigrafía: espesor, contactos y edad + lugares + columna; figuras: fotos y tablas de los documentos.
+        // Las fotos de los estudios locales ya van en «Antecedentes» (con el número de su punto): si esa página va en
+        // el mismo informe, «Figuras» no las repite (02/01/2027)
         return { ...base, unidades: (unidadesPrio?.length ? unidadesPrio.map((u) => u.nombre)
-          : [...new Set(res.afloramientos.map((a) => a.unidad))]).map((nombre) => ({ nombre })) };
+          : [...new Set(res.afloramientos.map((a) => a.unidad))]).map((nombre) => ({ nombre })),
+          ...(t === "figuras" ? { extra: { sin_fotos_locales: !!informe && elegidas.has("antecedentes") && !disponible.antecedentes } } : {}) };
       case "analisis": {
         const st = new Map((s2?.afloramientos ?? []).map((x) => [x.id, x]));
         const rr = await rutaInforme().catch(() => null);

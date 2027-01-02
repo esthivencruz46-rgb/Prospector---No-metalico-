@@ -4,9 +4,10 @@
 // (informes técnicos, cartas 1:50 000, boletines, estudios locales) ubicada en su cuadrícula 1:25 000 por el lugar que
 // nombra, el punto del informe técnico o, en una carta local, donde aflora la unidad. Orden: nivel efectivo → química
 // citada → certeza de la ubicación → documentos que coinciden → la carta (desempate) → km por carretera.
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Copy, Download, FlaskConical, Map as IconoMapa, MapPin } from "lucide-react";
-import { api, API_URL, pedirCrudo, type AreaLocal, type LugarLocal, type PuntoLocal } from "./api";
+import { useEffect, useMemo, useRef, useState, type MouseEvent as EventoRaton } from "react";
+import { Camera, Copy, Download, FlaskConical, Map as IconoMapa, MapPin } from "lucide-react";
+import { api, API_URL, pedirCrudo, urlFigura, type AreaLocal, type FotoLocal, type LugarLocal, type PuntoLocal } from "./api";
+import { MiniFotos, VisorDoc, type FotoVista } from "./FotosDoc";
 import { celda25, type Celda } from "./geo";
 import Paginador, { usePaginas } from "./Paginador";
 import { copiarTexto, guardarArchivo } from "./guardar";
@@ -24,7 +25,7 @@ interface EvidLocal {
   doc: string; anio?: number; pagina: number; ocr?: boolean; nivel: "alta" | "media" | "baja"; nivel_ef: NivelL; certeza: Cert;
   metodo: string; lugar?: string; lat?: number; lon?: number; ha?: number; unidad?: string; tipo?: string; cita: string;
   quimica?: Record<string, number>; grado?: "buena" | "regular" | "baja"; a_favor?: string[]; en_contra?: string[];
-  uso?: boolean; terminos?: string[];
+  uso?: boolean; terminos?: string[]; fotos?: string[];
   superada_por?: { doc: string; anio: number; pagina: number; nivel: string };
 }
 interface FilaLocal {
@@ -38,6 +39,8 @@ interface FilaLocal {
     km_sin_via?: number } | null;
   libre?: { util_pct: number | null; libre_pct: number | null } | null;
   contacto?: ContactoResumen | null;        // dolomita y caliza: ígnea MÁS JOVEN junto al carbonato (31/12/2026)
+  n_fotos?: number; foto?: string | null;   // fotos de los documentos unidas a sus menciones (02/01/2027)
+  fotos?: FotoLocal[];                      // solo en /ranking/local/celda: el detalle de cada foto
 }
 interface DocLocal { archivo?: string; titulo?: string; anio?: number | null; serie?: string; alcance?: string; km?: number }
 interface DatosLocal {
@@ -64,6 +67,7 @@ export default function RankingLocal({ material, onIr, onMapa }: {
   const [soloQuimica, setSoloQuimica] = useState(false);
   const [soloVarios, setSoloVarios] = useState(false);
   const [soloLibre, setSoloLibre] = useState(false);
+  const [soloFotos, setSoloFotos] = useState(false);
   const [texto, setTexto] = useState("");
   const [filtroContacto, setFiltroContacto] = useState<FiltroContacto>("");
   const conContacto = MATERIAS_CONTACTO.includes(material);
@@ -86,10 +90,11 @@ export default function RankingLocal({ material, onIr, onMapa }: {
     return (datos?.filas ?? []).filter((f) => (nivelMin === "todas" || R_NIV[f.nivel] <= R_NIV[nivelMin])
       && (certMin === "todas" || R_CERT[f.certeza] <= R_CERT[certMin]) && (!carretera || kmVia(f) <= carretera)
       && (!soloQuimica || !!f.grado_quimica) && (!soloVarios || f.n_docs >= 2) && (!soloLibre || (f.libre?.util_pct ?? 0) >= 1)
+      && (!soloFotos || (f.n_fotos ?? 0) > 0)
       && (!conContacto || pasaContacto(f.contacto, filtroContacto))
       && (!t || [f.codigo, ...f.unidades, ...f.lugares, ...f.docs, f.carta?.unidad ?? ""].join(" ").toLowerCase()
         .normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(t)));
-  }, [datos, nivelMin, certMin, carretera, soloQuimica, soloVarios, soloLibre, texto, filtroContacto, conContacto]);
+  }, [datos, nivelMin, certMin, carretera, soloQuimica, soloVarios, soloLibre, soloFotos, texto, filtroContacto, conContacto]);
   const pag = usePaginas(lista);
   // observaciones de campo del geólogo (31/12/2026): etiqueta en su fila y bloque arriba; no cambian el orden
   const puntosCampo = usePuntosLeidos();
@@ -115,7 +120,7 @@ export default function RankingLocal({ material, onIr, onMapa }: {
     const t = (s: unknown) => String(s ?? "").replace(/[;\r\n]+/g, " ");
     const n = (v: number | null | undefined) => (v == null ? "" : String(Math.round(v * 10) / 10).replace(".", ","));
     const cab = "puesto;cuadricula;nivel_estudios;certeza_ubicacion;documentos_alta_media;menciones;quimica_citada;quimica;unidades;lugares;"
-      + "mejor_cita;documento;pagina;como_se_ubico;lugar;otros_documentos;antecedentes;carta_lectura;carta_unidad;libre_utilizable_pct;km_carretera;km_recta;costo_puesto_planta_soles_t"
+      + "mejor_cita;documento;pagina;como_se_ubico;lugar;otros_documentos;antecedentes;carta_lectura;carta_unidad;libre_utilizable_pct;km_carretera;km_recta;costo_puesto_planta_soles_t;fotos_documentos"
       + (conContacto ? ";" + CAB_CSV_CONTACTO : "");
     const filas = lista.map((f, i) => {
       const e = f.evidencias[0];
@@ -124,6 +129,7 @@ export default function RankingLocal({ material, onIr, onMapa }: {
         f.docs.filter((d) => d !== e?.doc).join(", "),
         f.antecedentes.map((a) => `${ref(a)}${a.superada_por ? ` → vale ${a.superada_por.doc} (${a.superada_por.anio})` : ""}`).join(" | "),
         f.carta?.nivel ?? "", f.carta?.unidad ?? "", n(f.libre?.util_pct), f.ruta ? n(f.ruta.km_total) : "", f.km_fabrica, conCostos ? n(costoDe(f).total) : "",
+        f.n_fotos ?? 0,
         ...(conContacto ? csvContacto(f.contacto) : [])].map(t).join(";");
     });
     void guardarArchivo(new Blob(["\ufeff" + [cab, ...filas].join("\r\n")], { type: "text/csv" }), `ranking_estudios_locales_${material}.csv`);
@@ -181,6 +187,8 @@ export default function RankingLocal({ material, onIr, onMapa }: {
               Solo si dos o más documentos la describen (alta o media)</label>
             <label className="exactas-rk"><input type="checkbox" checked={soloLibre} onChange={(e) => setSoloLibre(e.target.checked)} />
               Solo con área libre y utilizable (≥ 1 % de la cuadrícula)</label>
+            <label className="exactas-rk"><input type="checkbox" checked={soloFotos} onChange={(e) => setSoloFotos(e.target.checked)} />
+              Solo con fotos de los documentos de ese lugar</label>
             <input className="buscar-rk" type="search" placeholder="Filtrar por unidad, lugar o documento" value={texto}
               onChange={(e) => setTexto(e.target.value)} />
             <details className="plegable param-costo">
@@ -193,6 +201,7 @@ export default function RankingLocal({ material, onIr, onMapa }: {
             <span><b>{lista.filter((f) => f.nivel === "alta").length}</b><small>alta</small></span>
             <span><b>{lista.filter((f) => f.nivel === "media").length}</b><small>media</small></span>
             <span><b>{lista.filter((f) => !!f.grado_quimica).length}</b><small>con química</small></span>
+            <span><b>{lista.filter((f) => (f.n_fotos ?? 0) > 0).length}</b><small>con fotos</small></span>
             <button onClick={csv} title="Descargar la lista filtrada"><Download size={14} /> CSV</button>
           </div>
           <MisObservacionesRanking puntos={puntosCampo} material={material} codigos={codigosRk} onIr={onIr} />
@@ -248,6 +257,7 @@ export default function RankingLocal({ material, onIr, onMapa }: {
                       )}
                     </small>
                   )}
+                  {!!f.n_fotos && f.foto && <FotosFila material={material} codigo={f.codigo} foto={f.foto} n={f.n_fotos} />}
                   {conContacto && <EtiquetaContacto c={f.contacto} material={material} />}
                   {obsCelda.has(f.codigo) && <EtiquetaObs obs={obsCelda.get(f.codigo)!} />}
                   {f.lugares.length > 0 && <small className="otras-mt">Lugares nombrados: {f.lugares.join(" · ")}</small>}
@@ -265,6 +275,35 @@ export default function RankingLocal({ material, onIr, onMapa }: {
   );
 }
 
+
+/** Fotos de los documentos de una cuadrícula en su fila del ranking: la miniatura de la primera y, al tocarla, todas en
+ *  el visor (se piden a /ranking/local/celda solo entonces). */
+function FotosFila({ material, codigo, foto, n }: { material: string; codigo: string; foto: string; n: number }) {
+  const [fotos, setFotos] = useState<FotoVista[] | null>(null);
+  const [abierta, setAbierta] = useState(false);
+  const [cargando, setCargando] = useState(false);
+  async function abrir(ev: EventoRaton) {
+    ev.stopPropagation();
+    if (fotos) { setAbierta(true); return; }
+    setCargando(true);
+    try {
+      const r = await pedirCrudo(`${API_URL}/ranking/local/celda/${encodeURIComponent(codigo)}?materia=${encodeURIComponent(material)}`);
+      const x = r.ok ? await r.json() : null;
+      const fs_: FotoVista[] = x?.fotos ?? [];
+      setFotos(fs_);
+      setAbierta(fs_.length > 0);
+    } catch { /* sin conexión: no se abre */ } finally { setCargando(false); }
+  }
+  return (
+    <small className="fotos-fila-rk" onClick={(ev) => ev.stopPropagation()}>
+      <button onClick={(ev) => void abrir(ev)} title="Fotos y figuras de los documentos, en la página de la cita o en una contigua">
+        <img src={urlFigura(foto)} alt="" loading="lazy" />
+        <span><Camera size={11} /> {cargando ? "Cargando…" : `${n} ${n === 1 ? "foto" : "fotos"} de los documentos de este lugar`}</span>
+      </button>
+      {abierta && fotos && fotos.length > 0 && <VisorDoc fotos={fotos} inicio={0} onCerrar={() => setAbierta(false)} />}
+    </small>
+  );
+}
 
 /** Materias primas con ranking por estudios locales (scripts/ranking_local.py). */
 export const MATERIAS_LOCAL = ["arena_silicea", "caliza", "dolomita", "feldespato_k", "feldespato_na"];
@@ -383,6 +422,19 @@ export function LocalCelda({ material, codigo, onRanking, area, unidades, onLuga
   }
   const nPts = a?.puntos.length ?? 0;
   const otras = Object.values(a?.otras ?? {}).reduce((s, n) => s + n, 0);
+  // FOTOS (02/01/2027): las de cada lugar con el número de su punto; las de las menciones sin punto, con su unidad
+  const fotosDe = (g: LugarLocal): FotoVista[] => {
+    const vistas = new Set<string>();
+    return g.pts.flatMap((p) => (p.fotos ?? []).filter((x) => !vistas.has(x.imagen) && !!vistas.add(x.imagen))
+      .map((x) => ({ ...x, quien: `N.º ${p.n}` })));
+  };
+  const fotosSinPunto: FotoVista[] = (() => {
+    const vistas = new Set<string>(a ? a.puntos.flatMap((p) => (p.fotos ?? []).map((x) => x.imagen)) : []);
+    return (a?.sin_punto ?? []).flatMap((e) => (e.fotos ?? []).filter((x) => !vistas.has(x.imagen) && !!vistas.add(x.imagen))
+      .map((x) => ({ ...x, quien: e.unidad ? corta(e.unidad) : "sin punto" })));
+  })();
+  const nFotos = a ? new Set([...a.puntos.flatMap((p) => (p.fotos ?? []).map((x) => x.imagen)), ...fotosSinPunto.map((x) => x.imagen)]).size
+    : f?.fotos?.length ?? 0;
   return (
     <details className="plegable materia-celda" ref={caja}>
       <summary>
@@ -390,7 +442,8 @@ export function LocalCelda({ material, codigo, onRanking, area, unidades, onLuga
           : <b>Estudios locales de las cuadrículas que toca</b>}
         <small>{f ? `${f.n_docs} ${f.n_docs === 1 ? "documento" : "documentos"} · ubicación ${f.certeza}` : (a?.celdas ?? []).map((c) => `${c.codigo} ${c.nivel ?? ""}`).join(" · ")}
           {f?.grado_quimica ? ` · química citada ${f.grado_quimica}` : ""}
-          {lugares.length ? ` · ${lugares.length} ${lugares.length === 1 ? "lugar" : "lugares"} con coordenadas` : ""}</small>
+          {lugares.length ? ` · ${lugares.length} ${lugares.length === 1 ? "lugar" : "lugares"} con coordenadas` : ""}
+          {nFotos ? ` · ${nFotos} ${nFotos === 1 ? "foto" : "fotos"}` : ""}</small>
       </summary>
       {lugares.length > 0 && a && (
         <div className="ubic-local">
@@ -432,6 +485,7 @@ export function LocalCelda({ material, codigo, onRanking, area, unidades, onLuga
                     );
                   })}
                 </ul>
+                <MiniFotos fotos={fotosDe(g)} max={4} />
                 <div className="acc-local">
                   <button onClick={() => ver(g)}><MapPin size={12} /> Ver en el mapa</button>
                   <button onClick={() => void copiar(g)}><Copy size={12} /> {copiado === g.clave ? "Copiado" : "Copiar coordenadas"}</button>
@@ -443,6 +497,12 @@ export function LocalCelda({ material, codigo, onRanking, area, unidades, onLuga
             <button className="enlace" onClick={() => setTodos((v) => !v)}>
               {todos ? "Ver menos lugares" : `Ver los ${lugares.length - VISIBLES} lugares restantes`}</button>
           )}
+          {fotosSinPunto.length > 0 && (
+            <div className="lugar-local">
+              <div className="lugar-cab"><Camera size={13} /> <span className="tit">Fotos de menciones sin punto</span></div>
+              <MiniFotos fotos={fotosSinPunto} max={4} />
+            </div>
+          )}
           <small className="nota">Los números son los del informe PDF (antecedentes, «Puntos de los estudios locales»). Coordenadas
             WGS 84 del lugar que nombra el documento (o del punto de estudio del informe técnico), no de una muestra medida en
             campo.{a.resto ? ` Hay ${a.resto} puntos más que no entran en la lista del informe.` : ""}
@@ -450,6 +510,12 @@ export function LocalCelda({ material, codigo, onRanking, area, unidades, onLuga
         </div>
       )}
       {errA && !lugares.length && <small className="nota">No se pudo traer la ubicación de los puntos ({errA}).</small>}
+      {!a && !!f?.fotos?.length && (
+        <div className="lugar-local">
+          <div className="lugar-cab"><Camera size={13} /> <span className="tit">Fotos de los documentos de este lugar</span></div>
+          <MiniFotos fotos={f.fotos} max={6} />
+        </div>
+      )}
       {f?.evidencias.map((e, k) => {
         const enlace = pdf(e.doc, e.pagina);
         const r = `${e.doc}${e.anio ? ` (${e.anio})` : ""} p. ${e.pagina}`;

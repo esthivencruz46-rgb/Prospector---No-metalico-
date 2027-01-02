@@ -12,9 +12,11 @@ granulometría) y no de minería metálica. Recorta:
     párrafo de prosa u otra leyenda; si la tabla es una imagen, la imagen más cercana; escaneada: la página entera.
 Ubica cada una con los lugares que nombra la leyenda o el texto vecino (nomenclátor datos/toponimos.sqlite dentro del
 área del documento, como lugares_boletines.py, o coordenadas UTM escritas) y anota las unidades geológicas nombradas.
-Año del documento = biblioteca.anio (en el informe manda el más reciente).
+Año del documento = biblioteca.anio o, si no lo tiene, el del índice de INGEMMET (fuentes.anio_indice; en el informe
+manda el más reciente).
 Salida: datos/figuras_biblioteca.json + datos/figuras_boletines/*.jpg (≤ 1400 px, JPEG 68).
-Uso (desde backend/):  python scripts/ubicaciones/figuras_boletines.py [--contar]"""
+Uso (desde backend/):  python scripts/ubicaciones/figuras_boletines.py [--contar | --separar | --anios]
+  --anios = solo completa el año de las figuras ya extraídas que no lo tienen (sin volver a recortar)."""
 import io
 import json
 import math
@@ -66,6 +68,178 @@ RE_FOTO = re.compile(r"vista|afloramient|cantera|panoram|detalle|muestra|frente|
 RE_MAPA = re.compile(r"\bmapa|\bplano\b|ubicaci[oó]n|localizaci[oó]n|acceso")
 RE_COLUMNA = re.compile(r"columna|estratigr")
 RE_GRAF = re.compile(r"diagrama|grafic|histograma|curva|ternario|difractograma|espectro")
+# mapas y gráficos aunque la leyenda diga «Figura» y no «Mapa» («Figura 2. Geología del sector…», «Susceptibilidad por
+# movimientos en masa…», «Clasificación de pureza de las calizas», «Perfiles de los elementos traza…»): no son fotos
+RE_MAPA2 = re.compile(r"susceptib|zonificac|inventario de|cartograf|\bdistribuci|bloques? geologic|google earth|"
+                      r"imagen(?:es)? (?:satelital|de satelite)|ortofoto|"
+                      r"^[^a-z]*(?:fig\w*|lamina)\W*(?:n\W*)?[\d.\s]*\W*"
+                      r"(?:geologia|unidades (?:geologicas|litoestratigraficas))\b")
+RE_GRAF2 = re.compile(r"clasificaci|temporalidad|geocronolog|elementos (?:traza|mayores|menores)|tierras raras|normaliz|"
+                      r"\bcorrelacion\b|esquema|croquis|\bperfil|seccion (?:geologica|estructural|transversal|esquematica)|"
+                      r"corte (?:geologico|esquematico)|\bmodelos?\b|"
+                      # estadísticas y mercado («Principales países proveedores de mármol, año 2006»)
+                      r"\bpaises\b|proveedor|exportac|importac|estadistic|\bmercado|\bprecios?\b|"
+                      r"produccion (?:mundial|nacional)|\bconsumo\b|\bdemanda\b")
+RE_INDICE_LINEA = re.compile(r"(?:\.\s?){6,}\s*\d{1,4}\b|…{2,}\s*\d{1,4}\b")   # entrada de un índice de figuras («……… 96»)
+
+# FOTOS DE LOS ESTUDIOS LOCALES (02/01/2027, pedido del usuario: «no me muestras imágenes de las zonas locales; quiero que
+# también muestres»). Además de las leyendas que nombran la materia prima, se sacan las fotos de la página de una mención
+# de la lectura por palabras (lectura_palabras.json) o de una contigua cuya leyenda nombra la UNIDAD o el LUGAR de esa
+# mención; scripts/ranking_local.py las une a sus puntos con `encaja` y las que une se publican (`separar`).
+MENCIONES = AQUI / "datos" / "lectura_palabras.json"
+ENLACES = AQUI / "datos" / "ranking_local.json"
+MATERIA_APP = {"silice": "arena_silicea", "caliza": "caliza", "dolomita": "dolomita",
+               "feldespato_k": "feldespato_k", "feldespato_na": "feldespato_na"}
+# rocas que nombra una leyenda y las de cada materia prima: una foto unida por la unidad o el lugar no puede mostrar solo
+# rocas de otra clase («calizas de la Fm. Chimú» no es una foto de las areniscas de la Fm. Chimú)
+RE_ROCA = re.compile(r"caliz|calcare|dolom|marmol|travertin|arenisc|cuarcit|cuarzoarenit|\barenas?\b|duna|eolic|lutit|limolit|"
+                     r"limoarcillit|lodolit|pizarr|esquist|filit|gneis|andesit|basalt|dacit|riolit|\btob[ao]s?\b|piroclast|"
+                     r"brecha|conglomer|granit|granodiorit|diorit|tonalit|gabro|monzonit|monzogranit|sienit|sienogranit|"
+                     r"pegmatit|aplit|granofelsit|intrusiv|pluton|\bmargas?\b|\byesos?\b|grauvac|volcanic|\blavas?\b|"
+                     r"aluvi|coluvi|deluvi|proluvi|fluvioglac|morren|\bgravas?\b|bolones|\blimos?\b")
+FAMILIA = {
+    "arena_silicea": re.compile(r"arenisc|cuarcit|cuarzoarenit|\barenas?\b|duna|eolic|silice|silicea|cuarzos"),
+    "caliza": re.compile(r"caliz|calcare|marmol|travertin|carbonat|dolom"),
+    "dolomita": re.compile(r"dolom|caliz|calcare|marmol|carbonat|magnesi"),
+    "feldespato_k": re.compile(r"feldesp|pegmatit|sienit|aplit|granit|sienogranit|monzogranit|granofelsit|ortosa|microclin|"
+                               r"intrusiv|pluton"),
+    "feldespato_na": re.compile(r"feldesp|pegmatit|albit|nefelin|sienit|aplit|tonalit|trondhj|plagiogranit|granit|intrusiv|"
+                                r"pluton"),
+}
+# por el lugar solo cuenta una leyenda de geología, y nunca una de daños o de obras (informes de peligros geológicos).
+# Palabras enteras desde el inicio: «unidad» no vale dentro de «comunidad», ni «formación» dentro de «información»,
+# ni «secuencia» dentro de «consecuencia».
+RE_GEO = re.compile(r"\bafloramient|\baflora|\brocas?\b|\bestrat(?!eg)|\bcapas?\b|\bbancos?\b|\bcantera|\bcerros?\b|\bladera|"
+                    r"\btalud|\bescarpe|\bbloques?\b|\bdeposit|\bdunas?\b|\barenas?\b|\bsecuencia|\bcontacto|\bformacion|"
+                    r"\bgrupo\b|\bunidad|\blitolog|\bmuestras?\b|\bmacizo|\bpliegue|\bfallas?\b|\bintrusiv|\bpluton|"
+                    r"\bdiques?\b|\bpanoram|\bniveles\b")
+RE_DANO = re.compile(r"vivienda|\bcasas?\b|colegio|escuela|iglesia|puente|\bcanal|reservorio|bocatoma|\bdanos?\b|colaps|"
+                     r"agriet|afectad|poblador|taller|reunion|brigada|personal de|equipo de|tuberia|\bpostes?\b|\blosas?\b|"
+                     r"\bmuros?\b|huaico|inundac|desborde|\baa\.?\s?hh\b|asentamientos? humanos?|urbanizaci|campamento|"
+                     r"relave|\bpad\b|desmonte|botadero|concentradora")
+# una leyenda de daños solo es foto de la roca si describe el afloramiento («vivienda afectada… sobre calizas» no)
+RE_AFLORA = re.compile(r"\bafloramient|\baflora|\bestrat(?!eg)|\bsecuencia|\bcantera|\bbancos?\b|\bcapas?\b|\bniveles\b|"
+                       r"\bmacizo|\bescarpe|\btalud")
+RE_MICRO = re.compile(r"microfotograf|fotomicrograf|secci[oó]n(?:es)? delgada|l[aá]mina(?:s)? delgada|\bnicoles|\bxpl\b|\bppl\b|"
+                      r"luz (?:polarizada|paralela|transmitida)|\baumento")
+# una fotomicrografía sola no es una imagen del lugar; sí la lámina que además trae la vista del afloramiento
+RE_VISTA = re.compile(r"afloramient|\bvista|panoram|cantera|\bcerros?\b|ladera|muestra de mano")
+# tampoco: fotos tomadas de internet o de otro país, ni las de fósiles («calizas fosilíferas» sí es la roca)
+RE_NO_FOTO = re.compile(r"https?:|www\.|\.com\b|\bespana\b|\bmexico\b|estados unidos|\bchina\b|\bindia\b|turquia|\bitalia\b|"
+                        r"alemania|francia|canada|australia|fosil(?!ifer)|microfosil|ammonit|foraminifer|bivalv|"
+                        r"gasteropod|braquiopod|palinomorf|paleontolog|\bsp\.")
+
+
+def claves_unidad(nombre: str) -> set[str]:
+    """Nombres propios de la unidad para buscarlos en una leyenda: sus partes, su grupo o sus formaciones y el tipo de
+    depósito («dep:eolic»). «Grupo Goyllarisquizga - Formación Chimú» → {chimu, goyllarisquizga}."""
+    import lectura_materias as lm
+    ks = set(lm.claves_partes(nombre))
+    k = lm.clave_unidad(nombre)
+    if k:
+        ks.add(k)
+    for g, fms in ev.GRUPOS.items():
+        if ks & fms:
+            ks.add(g)
+        elif g in ks:
+            ks |= fms
+    d = ev.tipo_deposito(nombre)
+    if d:
+        ks.add("dep:" + d)
+    return {x for x in ks if len(x) >= 4}
+
+
+def nombra_unidad(pl: str, clave: str) -> bool:
+    """¿La leyenda (texto plano) nombra la unidad? Los nombres que también son palabras o lugares comunes («Santa»,
+    «Inca») solo con «Formación», «Grupo», «Plutón»…; el depósito por su tipo («depósitos eólicos»)."""
+    import lectura_materias as lm
+    if clave.startswith("dep:"):
+        return re.search(r"\bdeposit\w*\s+(?:\w+\s+){0,2}" + re.escape(clave[4:]), pl) is not None
+    if lm.exige_prefijo(clave):
+        # «\b»: «Comunidad Santa Rosa» no es la «Unidad Santa»
+        return re.search(r"\b" + lm.PREFIJO + r"\s+(?:de\s+(?:la\s+|los\s+|las\s+)?)?" + re.escape(clave) + r"\b",
+                         pl) is not None
+    return re.search(r"\b" + re.escape(clave) + r"\b", pl) is not None
+
+
+def anio_doc(c, cod: str):
+    """Año del documento: biblioteca.anio y, si no lo halla, el del índice de INGEMMET (fuentes.anio_indice)."""
+    a = b.anio(c, cod)
+    if a:
+        return a
+    try:
+        import fuentes
+        return fuentes.anio_indice(cod)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def completar_anios() -> int:
+    """Pone el año a las figuras ya extraídas que no lo tienen (sin volver a recortar ni a separar)."""
+    d = json.loads(SALIDA.read_text(encoding="utf-8"))
+    c = sqlite3.connect(b.DB)
+    n = 0
+    try:
+        for f in d["figuras"]:
+            if not f.get("anio"):
+                a = anio_doc(c, f["codigo"])
+                if a:
+                    f["anio"], n = a, n + 1
+    finally:
+        c.close()
+    if n:
+        SALIDA.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    print(f"año completado en {n} figuras · siguen sin año {sum(1 for f in d['figuras'] if not f.get('anio'))}")
+    return n
+
+
+def no_es_foto(pl: str) -> bool:
+    """La leyenda (texto plano) no es una foto del lugar: mapa, gráfico o esquema (aunque diga «Figura»), imagen de
+    satélite, foto de internet o de otro país, fósiles o una fotomicrografía sin la vista del afloramiento."""
+    return bool(RE_NO_FOTO.search(pl) or RE_MAPA2.search(pl) or RE_GRAF2.search(pl)
+                or (RE_MICRO.search(pl) and not RE_VISTA.search(pl)))
+
+
+def encaja(pl: str, mat: str, claves, lugar: str | None) -> str | None:
+    """Cómo se une una leyenda (texto plano) a una mención de la materia prima `mat`, con las claves de su unidad y su
+    lugar: «roca» (nombra la roca de la materia prima), «unidad» o «lugar»; None si no. Nunca si no es una foto del
+    lugar (`no_es_foto`). Por la unidad o el lugar: sin daños ni obras y sin nombrar solo rocas de otra clase (ni solo
+    depósitos cuaternarios); por el lugar, además, con alguna palabra de geología."""
+    if no_es_foto(pl):
+        return None
+    dano = RE_DANO.search(pl)
+    if TEMAS[mat].search(pl):
+        return None if dano and not RE_AFLORA.search(pl) else "roca"
+    if dano or (RE_ROCA.search(pl) and not FAMILIA[mat].search(pl)):
+        return None
+    if any(nombra_unidad(pl, k) for k in claves):
+        return "unidad"
+    if lugar and len(lugar) >= 4 and not lugar.startswith("utm") and RE_GEO.search(pl) \
+            and re.search(r"\b" + re.escape(lugar) + r"\b", pl):
+        return "lugar"
+    return None
+
+
+def menciones_cercanas() -> dict:
+    """(archivo, página) → {(materia, claves de la unidad, lugar)} de las menciones de la lectura por palabras en esa
+    página o en una contigua (sin las de minería metálica ni las descartadas)."""
+    try:
+        hall = json.loads(MENCIONES.read_text(encoding="utf-8"))["hallazgos"]
+    except (OSError, ValueError, KeyError):
+        return {}
+    out: dict = defaultdict(set)
+    cache: dict = {}
+    for h in hall:
+        mat = MATERIA_APP.get(h.get("materia"))
+        if not mat or h.get("nivel") not in ("alta", "media", "baja") or h.get("metalico") or not h.get("archivo"):
+            continue
+        host = h.get("host") or ""
+        if host not in cache:
+            cache[host] = tuple(sorted(claves_unidad(host))) if host else ()
+        lugar = ((h.get("sitio") or {}).get("n") or "").lower()
+        for dp in (-1, 0, 1):
+            out[(h["archivo"], int(h["pagina"]) + dp)].add((mat, cache[host], lugar))
+    return out
 
 
 def mats_ley(pl: str) -> bool:
@@ -80,9 +254,9 @@ def tipo_de(clase: str, ley: str) -> str:
         return "foto"
     if RE_COLUMNA.search(ley):
         return "columna"
-    if RE_GRAF.search(ley):
+    if RE_GRAF.search(ley) or RE_GRAF2.search(ley):
         return "grafico"
-    if RE_MAPA.search(ley):
+    if RE_MAPA.search(ley) or RE_MAPA2.search(ley):
         return "mapa"
     if RE_FOTO.search(ley):
         return "foto"
@@ -94,7 +268,7 @@ def leyendas(texto: str):
     sigue (no termina en punto y la otra línea empieza en minúscula o es corta)."""
     out = []
     for m in RE_LEY.finditer(texto):
-        if RE_VER.search(texto[max(0, m.start() - 12):m.start()]):
+        if RE_VER.search(texto[max(0, m.start() - 12):m.start()]) or RE_INDICE_LINEA.search(m.group(1)):
             continue
         ley = m.group(1).strip()
         fin = m.end()
@@ -213,6 +387,7 @@ def main() -> None:
                 uniq.append(x)
         return uniq[:8]
 
+    cercanas = menciones_cercanas()
     cand = []
     for archivo, pag, texto, origen in c.execute("SELECT archivo, pagina, texto, origen FROM paginas"):
         cod = bols.get(archivo)
@@ -233,6 +408,9 @@ def main() -> None:
             if not mats and tipo == "tabla" and not RE_OTRA.search(pl):
                 debajo = lb.plano(texto[fin: fin + 900])           # la tabla misma (encabezados y nombres de muestra)
                 mats = [m for m, rx in TEMAS.items() if rx.search(debajo)]
+            if not mats and tipo in ("foto", "figura"):
+                # foto de la página de una mención de un estudio local (o de una contigua) que nombra su unidad o su lugar
+                mats = sorted({m for m, claves, lugar in cercanas.get((archivo, pag), ()) if encaja(pl, m, claves, lugar)})
             if not mats or (RE_OTRA.search(pl) and not mats_ley(pl)):
                 continue
             cand.append((archivo, cod, pag, origen, ini, fin, clase, num, ley, tipo, mats, texto))
@@ -275,7 +453,7 @@ def main() -> None:
         tp = lb.plano(texto)
         vecino = texto[max(0, ini - 700): fin + 900]
         lug = ubicar(cod, ley) or ubicar(cod, vecino)
-        out.append({"codigo": cod, "anio": b.anio(c, cod), "archivo": archivo, "pagina": pag, "tipo": tipo,
+        out.append({"codigo": cod, "anio": anio_doc(c, cod), "archivo": archivo, "pagina": pag, "tipo": tipo,
                     "titulo": ley, "materias": mats, "lugares": lug, "lugar_en": "leyenda" if ubicar(cod, ley) else ("texto" if lug else None),
                     "unidades": lb.unidades_en(lb.plano(ley + " " + vecino)), "ocr": origen != "texto",
                     "recorte": como, "imagen": nombre, "ancho": img.width, "alto": img.height})
@@ -287,18 +465,37 @@ def main() -> None:
           f"por tipo {dict(Counter(x['tipo'] for x in out))} · {time.time() - t0:.0f} s")
 
 
+def vinculadas() -> set[str]:
+    """Imágenes que el ranking por estudios locales (ranking_local.json) une a sus menciones: se publican aunque no tengan
+    lugar propio (el punto de la mención les da la ubicación)."""
+    try:
+        d = json.loads(ENLACES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    out: set[str] = set()
+    for m in (d.get("materias") or {}).values():
+        for c in m.get("celdas") or []:
+            out.update(c.get("fotos") or [])
+            for lista in ("evidencias", "antecedentes", "puntos"):
+                for e in c.get(lista) or []:
+                    out.update(e.get("fotos") or [])
+    return out
+
+
 def separar(out: list[dict]) -> None:
-    """Deja en CARPETA (se sube a Render) solo las figuras que alguna cuadrícula puede usar: con lugar ubicado, o con
-    unidad nombrada en un documento LOCAL (los regionales exigen el lugar, ver evidencia_bib.figuras). Las demás van a
-    OTRAS (gitignore): no se muestran en ninguna cuadrícula y pesaban ~110 MB."""
+    """Deja en CARPETA (se sube a Render) solo las figuras que alguna cuadrícula puede usar: con lugar ubicado, con
+    unidad nombrada en un documento LOCAL (los regionales exigen el lugar, ver evidencia_bib.figuras) o unidas a una
+    mención del ranking por estudios locales. Las demás van a OTRAS (gitignore): no se muestran en ninguna cuadrícula y
+    pesaban ~110 MB. La llaman este script y, después de unir las fotos a sus puntos, scripts/ranking_local.py."""
     import shutil
     import evidencia_bib as ev
     import localidad
     cob = ev.coberturas()
+    enl = vinculadas()
     OTRAS.mkdir(parents=True, exist_ok=True)
     for f in out:
-        usable = bool(f.get("lugares")) or bool(f.get("unidades") and f["codigo"] in cob
-                                                and not localidad.es_amplio(f["codigo"], cob[f["codigo"]]))
+        usable = bool(f.get("lugares")) or f["imagen"] in enl or bool(f.get("unidades") and f["codigo"] in cob
+                                                                       and not localidad.es_amplio(f["codigo"], cob[f["codigo"]]))
         f["publicada"] = usable
         de, a = (OTRAS, CARPETA) if usable else (CARPETA, OTRAS)
         if (de / f["imagen"]).exists():
@@ -311,5 +508,8 @@ def separar(out: list[dict]) -> None:
 if __name__ == "__main__":
     if "--separar" in sys.argv:
         separar(json.loads(SALIDA.read_text(encoding="utf-8"))["figuras"])
+        raise SystemExit
+    if "--anios" in sys.argv:
+        completar_anios()
         raise SystemExit
     main()

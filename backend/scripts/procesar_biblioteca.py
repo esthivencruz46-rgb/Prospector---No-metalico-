@@ -8,11 +8,13 @@ Pasos, cada uno en su propio proceso (si uno falla, se sigue con los demás):
   2. scripts/evidencia_biblioteca.py              citas de los documentos para el ranking de sílice
   3. scripts/ubicaciones/lugares_boletines.py     lugares e indicios citados, por materia prima  (si hay toponimos.sqlite)
   4. scripts/ubicaciones/columnas_boletines.py    columnas estratigráficas
-  5. scripts/ubicaciones/figuras_boletines.py     fotos y tablas para el informe y el mapa       (si hay toponimos.sqlite)
-  6. scripts/censo_materias.py                    ranking de dolomita, caliza y feldespatos      (si hay geologia.sqlite)
-  7. scripts/fuentes_catalogo.py --solo-biblioteca  qué documentos tienes (para la app en Render)
-  8. scripts/lectura_palabras.py                  búsqueda por palabras clave en los documentos a <= 300 km (capa «Zonas estudiadas»)
-  9. scripts/ranking_local.py                     ranking por estudios locales (cada mención ubicada en su cuadrícula)
+  5. scripts/lectura_palabras.py                  búsqueda por palabras clave en los documentos a <= 300 km (capa «Zonas estudiadas»)
+  6. scripts/ubicaciones/figuras_boletines.py     fotos y tablas para el informe y el mapa       (si hay toponimos.sqlite)
+                                                  (después de la 5: también saca las fotos de la unidad o el lugar de cada mención)
+  7. scripts/censo_materias.py                    ranking de dolomita, caliza y feldespatos      (si hay geologia.sqlite)
+  8. scripts/fuentes_catalogo.py --solo-biblioteca  qué documentos tienes (para la app en Render)
+  9. scripts/ranking_local.py                     ranking por estudios locales (cada mención ubicada en su cuadrícula, con
+                                                  sus fotos; publica las fotos que une a un punto)
 Un solo proceso a la vez (datos/procesar_biblioteca.lock): si llega otro pedido mientras corre, queda
 datos/procesar_biblioteca.pendiente y este vuelve a empezar al terminar. Si la actualización del ranking está corriendo
 (escribe los mismos archivos), espera a que termine. Avance en datos/procesar_biblioteca.log.
@@ -80,13 +82,14 @@ def pasos(sin_indexar: bool) -> list[tuple[str, list[str]]]:
     if (DATOS / "toponimos.sqlite").exists():
         out.append(("Lugares e indicios citados por materia prima", ["scripts/ubicaciones/lugares_boletines.py"]))
     out.append(("Columnas estratigráficas", ["scripts/ubicaciones/columnas_boletines.py"]))
+    # la lectura por palabras va ANTES de las fotos: figuras_boletines saca también las fotos de la página de cada mención
+    out.append(("Búsqueda por palabras clave a <= 300 km (zonas estudiadas)", ["scripts/lectura_palabras.py"]))
     if (DATOS / "toponimos.sqlite").exists():
         out.append(("Fotos y tablas de los documentos", ["scripts/ubicaciones/figuras_boletines.py"]))
     if (DATOS / "geologia.sqlite").exists():
         out.append(("Ranking de dolomita, caliza y feldespatos (10–20 min)", ["scripts/censo_materias.py"]))
     out.append(("Fuentes de información (qué documentos tienes)", ["scripts/fuentes_catalogo.py", "--solo-biblioteca"]))
-    out.append(("Búsqueda por palabras clave a <= 300 km (zonas estudiadas)", ["scripts/lectura_palabras.py"]))
-    out.append(("Ranking por estudios locales", ["scripts/ranking_local.py"]))
+    out.append(("Ranking por estudios locales (y sus fotos)", ["scripts/ranking_local.py"]))
     return out
 
 

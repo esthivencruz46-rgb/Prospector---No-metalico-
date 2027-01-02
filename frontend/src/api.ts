@@ -257,20 +257,28 @@ export interface PeticionCubicacion {
 }
 /** ESTUDIOS LOCALES CON SU UBICACIÓN (31/12/2026, pedido del usuario: «no me aparece la ubicación; me sale luego, cuando
  *  ya estoy en el PDF»): los MISMOS puntos numerados del informe (POST /ranking/local/area → informe.puntos_locales). */
+/** Foto o figura de un documento de la biblioteca unida a una mención de los estudios locales (02/01/2027): misma
+ *  página de la cita o contigua, leyenda que nombra la roca, la unidad o el lugar. Imagen en GET /biblioteca/figura/{imagen}. */
+export interface FotoLocal {
+  imagen: string; titulo: string; tipo: string; doc: string; anio?: number | null; pagina?: number | null;
+  ancho?: number | null; alto?: number | null; ocr?: boolean; archivo?: string | null;
+}
+export const urlFigura = (imagen: string) => `${API_URL}/biblioteca/figura/${encodeURIComponent(imagen)}`;
+
 export interface PuntoLocal {
   n: number; lat: number; lon: number; utm: { zona: number; este: number; norte: number };
   lugar: string | null; como: string; metodo?: string | null; doc: string; anio?: number | null; pagina?: number | null;
   ocr?: boolean; unidad?: string | null; no_analizada?: boolean; carta?: string | null; carta_escala?: string | null;
   coincide?: string | null; coincide_txt?: string | null; nivel?: string | null; certeza?: string | null;
   superada_por?: string | null; km_area?: number; celda?: string | null; tipo?: string | null; cita?: string | null;
-  a_favor?: string[]; en_contra?: string[];
+  a_favor?: string[]; en_contra?: string[]; fotos?: FotoLocal[];
 }
 export interface AreaLocal {
   disponible: boolean; material: string; radio_km?: number; km_planta?: number;
   celdas: { codigo: string; puesto?: number | null; total?: number | null; nivel?: string | null; certeza?: string | null }[];
   puntos: PuntoLocal[]; resto: number;
   sin_punto: { doc: string; anio?: number | null; pagina?: number | null; unidad?: string | null; celda?: string | null;
-    ha?: number | null; nivel?: string | null; cita?: string | null }[];
+    ha?: number | null; nivel?: string | null; cita?: string | null; fotos?: FotoLocal[] }[];
   otras: Record<string, number>;
   docs: Record<string, { titulo?: string; archivo?: string | null; anio?: number | null }>;
 }

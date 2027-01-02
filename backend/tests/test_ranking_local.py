@@ -276,3 +276,26 @@ def test_caliza_silicificada_queda_en_media(monkeypatch):
     assert silicif["puntos"] >= 4 and silicif["nivel"] == "media"     # sin el tope sería «alta»
     otra = por[("caliza", "En la quebra")]
     assert otra["puntos"] >= 4 and otra["nivel"] == "alta"            # lo silicificado son las areniscas
+
+
+def test_armar_une_las_fotos_a_sus_menciones_y_a_la_cuadricula():
+    """FOTOS DE LOS ESTUDIOS LOCALES (02/01/2027): cada mención lleva las fotos de su página o de una contigua cuya
+    leyenda nombra la roca, la unidad o el lugar; la cuadrícula, todas (primero las de las menciones con punto)."""
+    docs = {"A7001": {"alcance": "local (punto)", "anio": 2020}, "65-B": {"alcance": "regional", "anio": 2019}}
+    geoms = {"A7001": {"punto": (-12.95, -76.30)}}
+    sitio = {"n": "cerro blanco", "lat": -12.51, "lon": -76.49, "en": "oración"}
+    figs = {("A7001", 10): [{"imagen": "A7001_p10_foto1.jpg", "titulo": "Foto 1. Afloramiento de areniscas cuarzosas",
+                             "tipo": "foto"}],
+            ("65-B", 11): [{"imagen": "65-B_p11_foto2.jpg", "titulo": "Foto 2. Vista panorámica del cerro Blanco", "tipo": "foto"},
+                           {"imagen": "65-B_p11_mapa.jpg", "titulo": "Figura 3. Geología del cerro Blanco", "tipo": "figura"}]}
+    hall = [_h("A7001", "media"), _h("65-B", "baja", sitio=sitio, pagina=10)]
+    out, _ = rl.armar(hall, docs, geoms, SinCarta(), figs)
+    sil = {f["codigo"]: f for f in out["arena_silicea"]}
+    f_it = sil[celda(-12.95, -76.30)]
+    assert f_it["evidencias"][0]["fotos"] == ["A7001_p10_foto1.jpg"] and f_it["fotos"] == ["A7001_p10_foto1.jpg"]
+    assert f_it["puntos"][0]["fotos"] == ["A7001_p10_foto1.jpg"]
+    assert sil[celda(-12.51, -76.49)]["fotos"] == ["65-B_p11_foto2.jpg"]           # el mapa no es una foto del lugar
+    # sin el índice de figuras: la cuadrícula con la lista vacía y las menciones sin la clave
+    out, _ = rl.armar(hall, docs, geoms, SinCarta())
+    f_it = {f["codigo"]: f for f in out["arena_silicea"]}[celda(-12.95, -76.30)]
+    assert f_it["fotos"] == [] and "fotos" not in f_it["evidencias"][0] and "fotos" not in f_it["puntos"][0]

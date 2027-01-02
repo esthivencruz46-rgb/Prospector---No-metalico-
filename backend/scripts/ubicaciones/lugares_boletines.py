@@ -113,7 +113,8 @@ def parrafo(texto: str, a: int, z: int) -> str:
 
 def unidades_en(tp: str) -> list[str]:
     out: list[str] = []
-    for m in re.finditer(ev.PREFIJO + r"\s+(?:de\s+)?([a-z][a-z]+)", tp):
+    # «\b»: en «comunidad campesina» no hay una «unidad campesina»
+    for m in re.finditer(r"\b" + ev.PREFIJO + r"\s+(?:de\s+)?([a-z][a-z]+)", tp):
         u = m.group(1)
         if u not in ev.GENERICOS and u not in out and len(u) > 3:
             out.append(u)
