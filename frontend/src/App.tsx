@@ -8,7 +8,7 @@ import {
   api, MATERIALES_RESPALDO,
   type Afloramiento, type Bibliografia, type Concesion, type Curvas, type FilaBarrido, type Formacion, type Ruta, type TipoTramo, type Tonelaje, type HojaFormacion, type Material,
   type ResultadoBusqueda, type ResultadoSentinel, type StatSentinel, API_URL, cambiarServidor,
-  type ConcesionBreve, type ConcesionCerca, type DistanciaCarretera, type ViaCercana, type ConcesionElegida, type GeologiaConcesion, type LugarBuscado, type DatosPerfil, type ConcesionesTitular, type TitularBreve, lecturasZonas, codigoAnalisisConcesion, alFaltarMateria } from "./api";
+  type ConcesionBreve, type ConcesionCerca, type DistanciaCarretera, type ViaCercana, type ConcesionElegida, type GeologiaConcesion, type LugarBuscado, type DatosPerfil, type ConcesionesTitular, type TitularBreve, type LugarLocal, lecturasZonas, codigoAnalisisConcesion, alFaltarMateria } from "./api";
 import { reponerPropias } from "./materiasPropias";
 
 // materias primas propias: si el servidor de internet las perdió (se reinició), se vuelven a subir y la consulta se repite
@@ -75,7 +75,7 @@ import {
   FABRICA_INICIAL, celda25, celdaComoPoligono, celdaEn, celdasEnVista, distanciaKm, formatoKm, gms, hoja50, parsearUbicacion, utm, parsearCoordenadas, puntoYPoligono, type PuntoEscrito, cuadricula100En, claveC100, type Cuadricula100, validarPetitorio, verticesPetitorio,
   tieneTierra, vecina, type Celda, type Rumbo, type Ubicacion,
 } from "./geo";
-import { guardarArchivo, informePendiente, recordarInforme, tomarInforme } from "./guardar";
+import { copiarTexto, guardarArchivo, informePendiente, recordarInforme, tomarInforme } from "./guardar";
 
 // visor 3D de la concesión (three.js): se carga solo al abrirlo
 const Visor3D = lazy(() => import("./Visor3D"));
@@ -461,18 +461,6 @@ function duracion(min: number): string {
   return m ? `${h} h ${m} min` : `${h} h`;
 }
 
-/** Copia al portapapeles; si la API no está (WebView antiguo), con un textarea temporal. */
-async function copiarTexto(t: string): Promise<boolean> {
-  try { await navigator.clipboard.writeText(t); return true; } catch { /* respaldo */ }
-  try {
-    const a = document.createElement("textarea");
-    a.value = t; a.style.position = "fixed"; a.style.opacity = "0";
-    document.body.appendChild(a); a.select();
-    const ok = document.execCommand("copy");
-    a.remove(); return ok;
-  } catch { return false; }
-}
-
 
 /** íconos de las sugerencias del buscador (antes emojis) → [ícono, tono] */
 const ICONO_SUG: Record<string, [ReactNode, string]> = {
@@ -642,6 +630,7 @@ export default function App() {
   const tactil = useMemo(() => window.matchMedia?.("(pointer: coarse)").matches ?? false, []);
   const [verConcesiones, setVerConcesiones] = useState(false);
   const [puntosBol, setPuntosBol] = useState<PuntoBoletin[]>([]);   // lugares citados por los boletines (mapa)
+  const [lugaresLoc, setLugaresLoc] = useState<LugarLocal[] | null>(null);   // estudios locales del área (mapa)
   const [verCatastro, setVerCatastro] = useState(false);      // bloque «Catastro y áreas libres» (plegado)
   const [concesionAbierta, setConcesionAbierta] = useState<string | null>(null);
   /** Desde una zona A/B/C: abre la ficha del derecho minero en la lista de la cuadrícula. */
@@ -2050,6 +2039,10 @@ export default function App() {
     });
   }
   const zonasElegidas = zonasPrio.filter((a) => unidadesPrio.has(a.unidad));
+  // unidades de los antecedentes del informe (Laminas: las elegidas o, si no hay, todas las del área): la app pide los
+  // puntos de los estudios locales con la MISMA lista, así su numeración es la del PDF
+  const unidadesInforme = useMemo(() => (unidadesPrio.size ? [...unidadesPrio] : [...new Set(zonasPrio.map((a) => a.unidad))]),
+    [unidadesPrio, zonasPrio]);
   const clavePrioLibre = res?.libres && celdaArea && zonasElegidas.length
     ? `${celdaArea.codigo}|${res.libres.consultado}|${zonasElegidas.map((a) => a.id + a.clase).join(",")}|`
       + (s2?.disponible ? `${s2.imagen?.fecha_utc ?? s2.periodo ?? ""}|${s2.cortes ? Object.values(s2.cortes).join(",") : ""}` : "sin-s2")
@@ -2792,6 +2785,14 @@ export default function App() {
     setSiguiendo(true);
   }
 
+  /** Cuánto del mapa tapa la hoja de resultados (px): a la izquierda en la laptop, abajo en el celular. */
+  function tapaDeHoja(): { izq: number; abajo: number } {
+    const r = hojaRef.current?.getBoundingClientRect();
+    if (!r || hojaOculta) return { izq: 0, abajo: 0 };
+    return r.width < window.innerWidth * 0.7 ? { izq: Math.max(0, r.right), abajo: 0 }
+      : { izq: 0, abajo: Math.max(0, window.innerHeight - r.top) };
+  }
+
   function irA(a: Afloramiento) {
     setZonaSel(a.id);
     setHoja("cerrada");
@@ -2999,6 +3000,7 @@ export default function App() {
         destino={destino}
         ruta={rutaDestino}
         puntosBoletin={puntosBol}
+        puntosLocales={lugaresLoc}
         concesionesSel={concesionesMapa}
         titularConc={titularMapa}
         onTitularConc={elegirDeTitular}
@@ -4670,6 +4672,8 @@ export default function App() {
             )}
             {celdaArea && MATERIAS_LOCAL.includes(materiaSel?.id ?? "arena_silicea") && (
               <LocalCelda material={materiaSel?.id ?? "arena_silicea"} codigo={celdaArea.base ?? celdaArea.codigo}
+                area={celdaArea} unidades={unidadesInforme} onLugares={setLugaresLoc}
+                onIr={(g) => { setHoja("cerrada"); setTimeout(() => mapaRef.current?.irALocal(g.clave, tapaDeHoja()), 320); }}
                 onRanking={() => { setVerRanking(true); setVerSuper(false); setVerBarrido(false); setVerPetitorio(false); setVerCapas(false); }} />
             )}
             {celdaArea && conLectura && (

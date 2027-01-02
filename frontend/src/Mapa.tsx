@@ -8,7 +8,7 @@ import { CapaAureolas } from "./aureolas";
 import "leaflet/dist/leaflet.css";
 import "./esriParche"; // evita errores al apagar capas GEOCATMIN mientras cargan
 import { CapaGeoHibrida, CapaGeoLocalHuecos } from "./geologiaLocal";
-import { api, type Ruta, type Afloramiento, type Formacion, type ResultadoSentinel, type StatSentinel } from "./api";
+import { api, API_URL, type LugarLocal, type Ruta, type Afloramiento, type Formacion, type ResultadoSentinel, type StatSentinel } from "./api";
 import type { ResultadoC100 } from "./cuadriculas100";
 import { celda25, celdasEnVista, distanciaKm, esquinasC100, formatoKm, gms, utm, utmAGeo, type Celda, type Cuadricula100 } from "./geo";
 
@@ -117,6 +117,9 @@ export function urlSatelite(capas: Record<string, string> | undefined, id: IdCap
 export interface MapaHandle {
   irA: (afl: Afloramiento) => void;
   irAPunto: (lat: number, lon: number, zoom?: number) => void;
+  /** Vuela a un lugar de los estudios locales (clave = «lat,lon» a 4 decimales) y abre su ficha; `tapa` = px del mapa
+   *  que cubre la hoja de resultados (a la izquierda en la laptop, abajo en el celular): el punto queda en lo visible. */
+  irALocal: (clave: string, tapa?: { izq: number; abajo: number }) => void;
   /** Marca un lugar buscado (ciudad, caserío…) con su nombre; null = quitar la marca. */
   marcarLugar: (l: { lat: number; lon: number; nombre: string; sub?: string } | null) => void;
   vistaComoPoligono: () => number[][];
@@ -379,6 +382,8 @@ interface Props {
   puntosGuardados?: { lat: number; lon: number; fecha: string; nota: string; analizado?: string; obs?: Observacion }[];
   puntosBoletin?: { n: number; clase: string; nombre: string; lat: number; lon: number; nivel: string | null; unidad: string;
     detalle: string; ref: string; cita: string }[];
+  /** estudios locales del área (31/12/2026): un punto pequeño por lugar con los números de la tabla del informe PDF */
+  puntosLocales?: LugarLocal[] | null;
   /** concesiones elegidas por el usuario (03/12/2026): solo el borde, cian, con su nombre */
   /** geología dentro de la concesión elegida (18/12/2026): un color por unidad, debajo de su borde */
   geoConcesion?: { color: string; unidad: string; simbolo: string; ha: number; pct: number; geometria: { type: string; coordinates: unknown } }[] | null;
@@ -1015,6 +1020,71 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     capaBol.current = g;
   }, [p.puntosBoletin]);
 
+  // ---- estudios locales (31/12/2026, pedido del usuario: «no me aparece la ubicación; me sale luego, cuando ya estoy en
+  // el PDF»): UN punto pequeño por lugar con los números de la tabla del informe («1–7, 12»); color = el mejor nivel del
+  // lugar (blanco con borde = solo citas superadas); la ficha da las coordenadas y cada documento con su página
+  const capaLoc = useRef<L.LayerGroup | null>(null);
+  const marcasLoc = useRef<Record<string, L.Marker>>({});
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    if (!m.getPane("locales")) m.createPane("locales").style.zIndex = "647";
+    capaLoc.current?.remove();
+    capaLoc.current = null;
+    marcasLoc.current = {};
+    const gs = p.puntosLocales ?? [];
+    if (!gs.length) return;
+    const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+    const clase: Record<string, string> = { alta: "alta", media: "media", baja: "baja", "débil": "no" };
+    const g = L.layerGroup();
+    for (const q of gs) {
+      const u = q.pts[0].utm;
+      const filas = q.pts.map((x) => {
+        const arch = q.docs[x.doc]?.archivo;
+        const ref = `${x.doc}${x.anio ? ` (${x.anio})` : ""}, p. ${x.pagina ?? "—"}`;
+        const enl = arch ? `<a href="${esc(`${API_URL}/biblioteca/pdf/${encodeURIComponent(arch)}#page=${x.pagina ?? 1}`)}" target="_blank" rel="noreferrer">${esc(ref)}</a>` : esc(ref);
+        return `<li><b>${x.n}</b> ${enl} · ${esc(x.nivel ?? "—")}`
+          + (x.unidad ? ` · ${esc(x.unidad)}` : "") + (x.superada_por ? ` · superada por ${esc(x.superada_por)}` : "") + "</li>";
+      }).join("");
+      const mk = L.marker([q.lat, q.lon], {
+        pane: "locales", keyboard: false, title: `Estudios locales ${q.etiqueta}`,
+        icon: L.divIcon({
+          className: "punto-local",
+          html: `<span class="pl-pt nv-${clase[q.nivel] ?? "no"}${q.soloSuperadas ? " sup" : ""}"></span><span class="pl-et">${esc(q.etiqueta)}</span>`,
+          iconSize: [14, 14], iconAnchor: [7, 7],
+        }),
+      }).bindPopup(`<b>Estudios locales · ${esc(q.etiqueta)}</b><br/>${esc(q.titulo)}`
+        + `<br/><small>${q.lat.toFixed(5)}, ${q.lon.toFixed(5)} · ${u.este} E ${u.norte} N · zona ${u.zona} S</small>`
+        + (q.pts[0].carta ? `<br/><small>Carta en el punto: ${esc(q.pts[0].carta)}</small>` : "")
+        + `<ul class="pl-lista">${filas}</ul>`, { maxWidth: 320, autoPanPaddingTopLeft: L.point(12, 76) });
+      mk.addTo(g);
+      marcasLoc.current[q.clave] = mk;
+    }
+    g.addTo(m);
+    capaLoc.current = g;
+    // etiquetas que no se tapan: por orden de número, la que choca con otra etiqueta o con otro punto se oculta a ese
+    // zoom (el punto queda y su ficha se abre al tocarlo); se recalcula al acercar o alejar
+    const minN = (q: LugarLocal) => Math.min(...q.pts.map((x) => x.n));
+    const lista = [...gs].sort((a, b) => minN(a) - minN(b));
+    const ordenar = () => {
+      const pts = lista.map((q) => m.latLngToContainerPoint([q.lat, q.lon]));
+      const puestas: number[][] = [];
+      lista.forEach((q, i) => {
+        const el = marcasLoc.current[q.clave]?.getElement();
+        if (!el) return;
+        const w = (el.querySelector(".pl-et") as HTMLElement | null)?.offsetWidth ?? 40;
+        const c = [pts[i].x + 9, pts[i].y - 8, pts[i].x + 9 + w, pts[i].y + 8];
+        const choca = puestas.some((o) => c[0] < o[2] && o[0] < c[2] && c[1] < o[3] && o[1] < c[3])
+          || pts.some((pt, j) => j !== i && pt.x + 7 > c[0] && pt.x - 7 < c[2] && pt.y + 7 > c[1] && pt.y - 7 < c[3]);
+        el.classList.toggle("sin-et", choca);
+        if (!choca) puestas.push(c);
+      });
+    };
+    ordenar();
+    m.on("zoomend", ordenar);
+    return () => { m.off("zoomend", ordenar); };
+  }, [p.puntosLocales]);
+
   // ---- concesiones elegidas (03/12/2026): borde cian con halo oscuro, encima de las zonas y de los boletines
   const capaConc = useRef<L.LayerGroup | null>(null);
   useEffect(() => {
@@ -1536,6 +1606,16 @@ const Mapa = forwardRef<MapaHandle, Props>(function Mapa(p, ref) {
     },
     irAPunto(lat, lon, zoom = 14) {
       mapa.current?.flyTo([lat, lon], zoom, { duration: 1.2 });
+    },
+    irALocal(clave, tapa) {
+      const mk = marcasLoc.current[clave], m = mapa.current;
+      if (!mk || !m) return;
+      const z = Math.max(m.getZoom(), 15);
+      let abierta = false;
+      const abrir = () => { if (!abierta) { abierta = true; mk.openPopup(); } };
+      m.once("moveend", abrir);
+      setTimeout(abrir, 1500);                 // por si el mapa no se mueve (ya estaba ahí)
+      m.flyTo(m.unproject(m.project(mk.getLatLng(), z).add([-(tapa?.izq ?? 0) / 2, (tapa?.abajo ?? 0) / 2]), z), z, { duration: 1.2 });
     },
     vistaComoPoligono() {
       const b = mapa.current!.getBounds();

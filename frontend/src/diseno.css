@@ -1078,3 +1078,52 @@ details.cubicacion.plegable { border-left: 3px solid var(--cobre); }
 .tabla-cub th { text-align: right; font-weight: 600; color: var(--suave); padding: 2px 4px; border-bottom: 1px solid var(--borde); position: sticky; top: 0; background: var(--sup-1); }
 .tabla-cub td { text-align: right; padding: 2px 4px; font-family: var(--mono); border-bottom: 1px solid rgba(100, 116, 139, .15); }
 .tabla-cub td.nom { text-align: left; font-family: inherit; white-space: nowrap; }
+
+/* ===================== ESTUDIOS LOCALES CON SU UBICACIÓN (31/12/2026) =====================
+   Tira «Estudios locales»: cada lugar con coordenadas (grados y UTM), la unidad de la carta en el punto y sus menciones,
+   con los números del informe PDF; en el mapa, UN punto pequeño por lugar con la etiqueta de sus números. Colores de
+   nivel = los del plano del informe (verde alto, ámbar medio, gris bajo; blanco con borde = solo citas superadas). */
+.ubic-local { margin: 6px 0 10px; display: grid; gap: 6px; }
+.ubic-local .ubic-cab { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ubic-local .ubic-cab small { color: var(--tenue); }
+.ubic-local .ubic-cab .enlace { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.lugar-local { border: 1px solid var(--linea); border-radius: 6px; padding: 6px 8px; background: rgba(255, 255, 255, .025);
+  display: grid; gap: 3px; min-width: 0; }
+.lugar-local .lugar-cab { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lugar-local .nums { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+.lugar-local .tit { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.coord-local { display: flex; flex-wrap: wrap; gap: 3px 8px; font-size: 11.5px; }
+.coord-local code { font-family: var(--mono); background: rgba(255, 255, 255, .05); padding: 1px 5px; border-radius: 4px;
+  user-select: all; -webkit-user-select: all; }
+.lugar-local .carta-local { color: var(--tenue); font-size: 11.5px; }
+.menciones-local { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 11.5px; line-height: 1.35; }
+.menciones-local li b { font-family: var(--mono); display: inline-block; min-width: 1.7em; }
+.menciones-local i { font-style: normal; font-weight: 600; }
+.menciones-local i.nv-alta { color: #4ade80; }
+.menciones-local i.nv-media { color: #f59e0b; }
+.menciones-local i.nv-baja, .menciones-local i.nv-no { color: #9ca3af; }
+.acc-local { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.acc-local button { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; padding: 3px 8px; }
+.pto-local { width: 11px; height: 11px; flex: 0 0 11px; border-radius: 50%; margin: 0 3px; background: var(--c, #969696);
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0, 0, 0, .55); }
+.pto-local.sup { background: #fff; box-shadow: inset 0 0 0 2.5px var(--c, #969696), 0 0 0 2px #fff, 0 0 0 3px rgba(0, 0, 0, .55); }
+.pto-local.nv-alta, .punto-local .pl-pt.nv-alta { --c: #16a34a; }
+.pto-local.nv-media, .punto-local .pl-pt.nv-media { --c: #d97706; }
+.pto-local.nv-baja, .punto-local .pl-pt.nv-baja { --c: #696969; }
+.pto-local.nv-no, .punto-local .pl-pt.nv-no { --c: #969696; }
+/* en el mapa */
+.leaflet-marker-icon.punto-local { background: none; border: none; }
+.punto-local .pl-pt { position: absolute; left: 1px; top: 1px; width: 12px; height: 12px; box-sizing: border-box;
+  border-radius: 50%; background: var(--c, #969696); border: 2px solid #fff; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .6); }
+.punto-local .pl-pt.sup { background: #fff; border: 3px solid var(--c, #969696); }
+.punto-local .pl-et { position: absolute; left: 16px; top: -1px; white-space: nowrap; background: rgba(255, 255, 255, .94);
+  color: #14181f; font: 700 11px/14px "Inter Variable", Inter, system-ui, sans-serif; padding: 0 4px; border-radius: 4px;
+  border: 1px solid rgba(20, 24, 31, .55); }
+.punto-local.sin-et .pl-et { display: none; }
+.leaflet-popup-content .pl-lista { margin: 6px 0 0; padding-left: 0; list-style: none; }
+.leaflet-popup-content .pl-lista li { margin: 2px 0; }
+.leaflet-popup-content .pl-lista li b { font-family: var(--mono); display: inline-block; min-width: 1.7em; }
+/* Hoja «cerrada» con una tira abierta (estudios locales, observaciones…) más alta que la pantalla: se desliza en vez
+   de cortarse (en el celular crecía hacia arriba y lo de arriba quedaba fuera de la pantalla) (31/12/2026) */
+.hoja.cerrada { max-height: 86vh; max-height: 86dvh; }
+@media (min-width: 900px) { .hoja.cerrada { max-height: calc(100vh - 90px); max-height: calc(100dvh - 90px); } }

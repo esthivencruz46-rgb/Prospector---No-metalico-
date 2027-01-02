@@ -255,6 +255,30 @@ export interface PeticionCubicacion {
   zonas: Record<string, unknown>[];
   espaciado?: number; nivel0?: Record<string, number>; espesor?: Record<string, number>;
 }
+/** ESTUDIOS LOCALES CON SU UBICACIÓN (31/12/2026, pedido del usuario: «no me aparece la ubicación; me sale luego, cuando
+ *  ya estoy en el PDF»): los MISMOS puntos numerados del informe (POST /ranking/local/area → informe.puntos_locales). */
+export interface PuntoLocal {
+  n: number; lat: number; lon: number; utm: { zona: number; este: number; norte: number };
+  lugar: string | null; como: string; metodo?: string | null; doc: string; anio?: number | null; pagina?: number | null;
+  ocr?: boolean; unidad?: string | null; no_analizada?: boolean; carta?: string | null; carta_escala?: string | null;
+  coincide?: string | null; coincide_txt?: string | null; nivel?: string | null; certeza?: string | null;
+  superada_por?: string | null; km_area?: number; celda?: string | null; tipo?: string | null; cita?: string | null;
+  a_favor?: string[]; en_contra?: string[];
+}
+export interface AreaLocal {
+  disponible: boolean; material: string; radio_km?: number; km_planta?: number;
+  celdas: { codigo: string; puesto?: number | null; total?: number | null; nivel?: string | null; certeza?: string | null }[];
+  puntos: PuntoLocal[]; resto: number;
+  sin_punto: { doc: string; anio?: number | null; pagina?: number | null; unidad?: string | null; celda?: string | null;
+    ha?: number | null; nivel?: string | null; cita?: string | null }[];
+  otras: Record<string, number>;
+  docs: Record<string, { titulo?: string; archivo?: string | null; anio?: number | null }>;
+}
+/** Un lugar en el mapa: los puntos de las mismas coordenadas (≈ 10 m), con la etiqueta de sus números («1–7, 12»). */
+export interface LugarLocal {
+  clave: string; lat: number; lon: number; titulo: string; etiqueta: string; nivel: string; soloSuperadas: boolean;
+  pts: PuntoLocal[]; docs: AreaLocal["docs"];
+}
 export interface Curvas { png: string; sur: number; oeste: number; norte: number; este: number; intervalo_m: number; cota_min: number; cota_max: number }
 
 /** Tipo de tramo de una ruta: pista asfaltada · trocha/afirmado (carro) · a pie (sin vía para carro). */
@@ -681,6 +705,8 @@ export const api = {
   curvas: (b: { sur: number; oeste: number; norte: number; este: number }, intervalo = 0) =>
     pedir<Curvas>(`/curvas?sur=${b.sur}&oeste=${b.oeste}&norte=${b.norte}&este=${b.este}&intervalo=${intervalo}`, undefined, 300000),
   cubicacion: (q: PeticionCubicacion) => pedir<Cubicacion>("/cubicacion", q, 300000),
+  localArea: (q: { material: string; celda: Record<string, unknown>; unidades: string[] }) =>
+    pedir<AreaLocal>("/ranking/local/area", q, 60000),
   tonelaje: (a: Afloramiento, opciones: { libre?: unknown; densidad?: number; potencia_manto?: number; potencia_max?: number } = {}) =>
     pedir<Tonelaje>("/tonelaje", {
       geometria: a.geometria, libre: opciones.libre ?? null, densidad: opciones.densidad ?? null,

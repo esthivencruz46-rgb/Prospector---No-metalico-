@@ -502,6 +502,36 @@ def ranking_local_celda(codigo: str, materia: str = "arena_silicea"):
     return f
 
 
+class PeticionLocalArea(BaseModel):
+    material: str = Field("arena_silicea", max_length=80)
+    celda: dict
+    unidades: list[str] = Field(default_factory=list, max_length=300)
+
+
+@app.post("/ranking/local/area")
+def ranking_local_area(q: PeticionLocalArea):
+    """Puntos numerados de los estudios locales de una cuadrícula o de una concesión (polígono): los MISMOS del informe
+    PDF (informe.puntos_locales), con coordenadas, para la hoja de resultados y el mapa (31/12/2026)."""
+    import informe
+    c = dict(q.celda)
+    try:
+        for k in ("sur", "oeste", "norte", "este"):
+            c[k] = float(c[k])
+        if c.get("poligono"):
+            c["poligono"] = [[float(x), float(y)] for x, y in c["poligono"]][:5000]
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(422, "El área necesita sur, oeste, norte y este (y, si es una concesión, su polígono en lon/lat).")
+    if not (-19 <= c["sur"] < c["norte"] <= 0.5 and -82 <= c["oeste"] < c["este"] <= -68):
+        raise HTTPException(422, "El área no está en el Perú.")
+    if c.get("poligono") is not None and len(c["poligono"]) < 3:
+        c.pop("poligono")
+    p = {"celda": c, "material": q.material, "unidades": [{"nombre": u} for u in q.unidades if u]}
+    try:
+        return informe.puntos_locales(p)
+    except (ValueError, KeyError) as e:
+        raise HTTPException(422, f"No se pudieron ubicar los estudios locales: {e}")
+
+
 class ZonaLectura(BaseModel):
     id: str
     unidad: str = ""

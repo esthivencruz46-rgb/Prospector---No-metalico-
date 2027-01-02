@@ -86,3 +86,15 @@ export function tomarInforme(id: string): boolean {
   tomados.add(id);
   return true;
 }
+
+/** Copia al portapapeles; si la API no está (WebView antiguo del celular), con un textarea temporal. */
+export async function copiarTexto(t: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(t); return true; } catch { /* respaldo */ }
+  try {
+    const a = document.createElement("textarea");
+    a.value = t; a.style.position = "fixed"; a.style.opacity = "0";
+    document.body.appendChild(a); a.select();
+    const ok = document.execCommand("copy");
+    a.remove(); return ok;
+  } catch { return false; }
+}

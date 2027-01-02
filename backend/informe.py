@@ -1511,8 +1511,12 @@ def _locales(p: dict) -> dict | None:
 
 
 def _plano_locales(pol, puntos: list[dict], celdas: list[str], ancho: int, alto: int):
-    """Satélite con el borde del área (celeste), las cuadrículas 1:25 000 (blanco fino), los puntos de los estudios
-    locales numerados (color = nivel; las citas superadas en blanco), escala y norte."""
+    """Satélite con el borde del área (celeste), las cuadrículas 1:25 000 (blanco fino) y los puntos de los estudios
+    locales: UN punto pequeño por lugar (los que caen a < 10 px se juntan) con una etiqueta de los números de la tabla
+    que están en él («1–7, 12»), pegada al punto o, si taparía a otro, más lejos con una línea guía; color = el mejor
+    nivel del lugar (blanco con borde = solo citas superadas); escala y norte. 31/12/2026, pedido del usuario: «que el
+    punto de ubicación sea más pequeño; a veces ocupa mucha parte y se ve horrible» (antes, un círculo de 28 px por
+    mención: veinte menciones del mismo lugar se abrían en una flor que tapaba el mapa)."""
     from PIL import ImageDraw
     from shapely.geometry import box
     L = laminas
@@ -1532,19 +1536,115 @@ def _plano_locales(pol, puntos: list[dict], celdas: list[str], ancho: int, alto:
     contorno = [mr.geo_px(x, y) for x, y in pol.exterior.coords]
     dm.line(contorno, fill=(0, 0, 0, 255), width=7)
     dm.line(contorno, fill=(34, 211, 238, 255), width=3)
-    f_n = L._fuente(14, True)
-    sitio = _sitios_sin_tapar(dm, [(x["n"], *mr.geo_px(x["lon"], x["lat"])) for x in puntos], ancho, alto)
-    for x in sorted(puntos, key=lambda x: -x["n"]):          # el n.º 1 queda encima
-        qx, qy = sitio[x["n"]][1]
-        col = _COLOR_NIV.get(x.get("nivel_ef"), (120, 120, 120))
-        if x.get("superada_por"):
-            dm.ellipse([qx - 14, qy - 14, qx + 14, qy + 14], fill=(255, 255, 255, 245), outline=col + (255,), width=4)
-            dm.text((qx, qy), str(x["n"]), font=f_n, fill=(20, 24, 31, 255), anchor="mm")
+    grupos = _grupos_px([(x, *mr.geo_px(x["lon"], x["lat"])) for x in puntos], 10)
+    _, lx = _escala_largo(mr, ancho)
+    fijos = [(14, alto - 64, 24 + lx + 70, alto - 16), (ancho - 62, 20, ancho - 18, 86)]     # escala y norte
+    f_e, LH = L._fuente(13, True), 16
+    R = 8                                                                                     # radio del punto con su halo
+    cajas_pt = [(g["px"] - R, g["py"] - R, g["px"] + R, g["py"] + R) for g in grupos]
+    puestas: list = []
+    for i, g in enumerate(grupos):
+        g["lineas"] = _lineas_etiqueta(_rangos([x["n"] for x in g["pts"]]), f_e, dm, 150)
+        w = max(dm.textlength(z, font=f_e) for z in g["lineas"]) + 9
+        h = LH * len(g["lineas"]) + 4
+        g["caja"], g["lejos"] = _sitio_etiqueta(g["px"], g["py"], w, h,
+                                                fijos + puestas + [c for j, c in enumerate(cajas_pt) if j != i], ancho, alto)
+        puestas.append(g["caja"])
+    for g in grupos:                                   # líneas guía (debajo de puntos y etiquetas)
+        if g["lejos"]:
+            x0, y0, x1, y1 = g["caja"]
+            q = (min(max(g["px"], x0), x1), min(max(g["py"], y0), y1))
+            dm.line([(g["px"], g["py"]), q], fill=(0, 0, 0, 150), width=3)
+            dm.line([(g["px"], g["py"]), q], fill=(255, 255, 255, 235), width=1)
+    for g in grupos:
+        vig = [x for x in g["pts"] if not x.get("superada_por")]
+        mejor = min(vig or g["pts"], key=lambda x: _ORD_NIV.get(x.get("nivel_ef"), 4))
+        col = _COLOR_NIV.get(mejor.get("nivel_ef"), (120, 120, 120))
+        px, py = g["px"], g["py"]
+        dm.ellipse([px - R, py - R, px + R, py + R], fill=(0, 0, 0, 120))
+        dm.ellipse([px - 6.5, py - 6.5, px + 6.5, py + 6.5], fill=(255, 255, 255, 255))
+        if vig:
+            dm.ellipse([px - 4.5, py - 4.5, px + 4.5, py + 4.5], fill=col + (255,))
         else:
-            dm.ellipse([qx - 14, qy - 14, qx + 14, qy + 14], fill=col + (250,), outline=(255, 255, 255, 255), width=2)
-            dm.text((qx, qy), str(x["n"]), font=f_n, fill=(255, 255, 255, 255), anchor="mm", stroke_width=1, stroke_fill=(0, 0, 0, 255))
+            dm.ellipse([px - 4.5, py - 4.5, px + 4.5, py + 4.5], fill=(255, 255, 255, 255), outline=col + (255,), width=2)
+    for g in grupos:
+        x0, y0, x1, y1 = g["caja"]
+        dm.rounded_rectangle([x0, y0, x1, y1], radius=4, fill=(255, 255, 255, 236), outline=(20, 24, 31, 190), width=1)
+        for k, z in enumerate(g["lineas"]):
+            dm.text((x0 + 4.5, y0 + 2 + LH * k + LH / 2), z, font=f_e, fill=(20, 24, 31, 255), anchor="lm")
     _escala_norte(dm, mr, ancho, alto)
     return img.convert("RGB")
+
+
+def _grupos_px(items: list, dist: float) -> list[dict]:
+    """Puntos de un plano juntados por lugar: `items` = [(punto, px, py)] en el orden de su número; cada uno va al
+    grupo cuyo primer punto está a < `dist` px, o abre uno nuevo → [{px, py, pts}]."""
+    grupos: list[dict] = []
+    for x, px, py in sorted(items, key=lambda t: t[0]["n"]):
+        g = next((g for g in grupos if math.hypot(g["px"] - px, g["py"] - py) < dist), None)
+        if g is None:
+            g = {"px": px, "py": py, "pts": []}
+            grupos.append(g)
+        g["pts"].append(x)
+    return grupos
+
+
+def _rangos(nums) -> list[str]:
+    """[1, 2, 3, 7, 9, 10] → ["1–3", "7", "9", "10"]: tres o más números seguidos van como rango."""
+    ns = sorted({int(x) for x in nums})
+    out: list[str] = []
+    i = 0
+    while i < len(ns):
+        j = i
+        while j + 1 < len(ns) and ns[j + 1] == ns[j] + 1:
+            j += 1
+        out += [f"{ns[i]}–{ns[j]}"] if j - i >= 2 else [str(x) for x in ns[i:j + 1]]
+        i = j + 1
+    return out
+
+
+def _lineas_etiqueta(partes: list[str], f, d, maxw: float) -> list[str]:
+    """Partes de una etiqueta («1–3», «7») en líneas de ≤ `maxw` px, cortando solo después de una coma."""
+    lineas: list[str] = []
+    act = ""
+    for k, z in enumerate(partes):
+        s = z + ("," if k < len(partes) - 1 else "")
+        prueba = f"{act} {s}" if act else s
+        if act and d.textlength(prueba, font=f) > maxw:
+            lineas.append(act)
+            act = s
+        else:
+            act = prueba
+    if act:
+        lineas.append(act)
+    return lineas or [""]
+
+
+def _choca(a, b, aire: float = 0) -> bool:
+    return a[0] - aire < b[2] and b[0] - aire < a[2] and a[1] - aire < b[3] and b[1] - aire < a[3]
+
+
+def _sitio_etiqueta(px: float, py: float, w: float, h: float, ocupado: list, ancho: int, alto: int):
+    """Caja (x0, y0, x1, y1) de la etiqueta de un punto: pegada a él (derecha, izquierda, arriba, abajo o en diagonal)
+    si no tapa otros puntos, otras etiquetas, la escala ni el norte; si no, más lejos; si nada está libre, la que menos
+    tapa. Devuelve (caja, ¿lejos? → línea guía)."""
+    mejor = None
+    for dist in (9, 22, 38, 56, 78):
+        for ux, uy in ((1, 0), (-1, 0), (0, -1), (0, 1), (0.8, -0.8), (-0.8, -0.8), (0.8, 0.8), (-0.8, 0.8)):
+            x0 = px + ux * dist - (w if ux < 0 else 0 if ux > 0 else w / 2)
+            y0 = py + uy * dist - (h if uy < 0 else 0 if uy > 0 else h / 2)
+            caja = (x0, y0, x0 + w, y0 + h)
+            if x0 < 4 or y0 < 4 or x0 + w > ancho - 4 or y0 + h > alto - 4:
+                continue
+            n = sum(_choca(caja, c, 2) for c in ocupado)
+            if n == 0:
+                return caja, dist > 9
+            if mejor is None or n < mejor[0]:
+                mejor = (n, caja, dist > 9)
+    if mejor is None:
+        x0, y0 = min(max(4, px + 9), ancho - 4 - w), min(max(4, py - h / 2), alto - 4 - h)
+        return (x0, y0, x0 + w, y0 + h), False
+    return mejor[1], mejor[2]
 
 
 def _sitios_sin_tapar(dm, items: list, ancho: int, alto: int) -> dict:
@@ -1569,12 +1669,17 @@ def _sitios_sin_tapar(dm, items: list, ancho: int, alto: int) -> dict:
     return sitio
 
 
+def _escala_largo(mr, ancho: int) -> tuple[int, float]:
+    """Largo (m) y px de la escala gráfica de un plano satelital: el primer valor redondo que ocupa ≥ 16 % del ancho."""
+    m_px = (mr.X1 - mr.X0) / ancho
+    largo = next((v for v in (50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000) if v / m_px >= ancho * 0.16), 20000)
+    return largo, largo / m_px
+
+
 def _escala_norte(dm, mr, ancho: int, alto: int) -> None:
     """Escala gráfica (abajo a la izquierda) y flecha del norte de un plano satelital (`laminas.satelite`)."""
     L = laminas
-    m_px = (mr.X1 - mr.X0) / ancho
-    largo = next((v for v in (50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000) if v / m_px >= ancho * 0.16), 20000)
-    lx = largo / m_px
+    largo, lx = _escala_largo(mr, ancho)
     x0, y0 = 24, alto - 30
     dm.rectangle([x0 - 10, y0 - 34, x0 + lx + 70, y0 + 14], fill=(255, 255, 255, 220))
     dm.rectangle([x0, y0 - 6, x0 + lx, y0], fill=(20, 24, 31, 255))
@@ -1615,11 +1720,17 @@ def _carta_punto(e: dict, frac: float = 0.205) -> str:
     en ≤ 3 líneas de la columna `frac` de la tabla."""
     if not e.get("carta"):
         return "sin polígono de la carta en el punto"
-    km = 5 if str(e.get("metodo") or "").startswith("punto de estudio") else 3
-    estado = {"punto": "coincide", "cerca": f"la citada aflora a ≤{_NB}{km}{_NB}km", "no": "no coincide",
-              "sin_carta": "la citada no está en la carta"}.get(e.get("coincide"))
+    estado = _coincide_txt(e, _NB)
     return _celda(_corto(e["carta"]), frac, (" (1:100 000)" if e.get("carta_escala") == "100K" else "")
                   + (f" · {estado}" if estado else ""))
+
+
+def _coincide_txt(e: dict, esp: str = " ") -> str | None:
+    """Si la unidad de la carta en el punto coincide con la que cita el documento («la citada aflora a ≤ 3 km»: 5 km
+    del punto de estudio de un informe técnico)."""
+    km = 5 if str(e.get("metodo") or "").startswith("punto de estudio") else 3
+    return {"punto": "coincide", "cerca": f"la citada aflora a ≤{esp}{km}{esp}km", "no": "no coincide",
+            "sin_carta": "la citada no está en la carta"}.get(e.get("coincide"))
 
 
 def _coord_txt(la: float, lo: float) -> str:
@@ -1656,6 +1767,47 @@ def _nivel_punto(e: dict) -> str:
     if e.get("km_area", 0) > 0.05:
         return niv + f" · fuera, a {_num(e['km_area'], 1)} km"
     return niv
+
+
+def puntos_locales(p: dict) -> dict:
+    """Los MISMOS puntos numerados de «Lo que dicen los estudios locales» del informe, para la hoja de resultados y el
+    mapa de la app (31/12/2026, pedido del usuario: «no me aparece la ubicación; me sale luego, cuando ya estoy en el
+    PDF»): coordenadas en grados y UTM, lugar y cómo se ubicó, documento y página, unidad citada y la de la carta en el
+    punto, nivel y certeza; las menciones sin punto y las unidades dejadas fuera. Sin geometrías."""
+    loc = _locales(p)
+    if loc is None:
+        return {"disponible": False, "material": _material(p), "celdas": [], "puntos": [], "sin_punto": [], "resto": 0,
+                "otras": {}, "docs": {}}
+    docs: dict = {}
+    for f in loc["filas"]:
+        docs.update(f.get("documentos") or {})
+
+    def punto(e: dict) -> dict:
+        la, lo = float(e["lat"]), float(e["lon"])
+        z = int((lo + 180) // 6) + 1
+        E, N = _utm(la, lo, z)
+        return {"n": e["n"], "lat": round(la, 6), "lon": round(lo, 6), "utm": {"zona": z, "este": round(E), "norte": round(N)},
+                "lugar": _nombre_lugar(str(e.get("lugar") or "")) or None, "como": _como_ubicado(e),
+                "metodo": e.get("metodo"), "doc": e.get("doc"), "anio": e.get("anio"), "pagina": e.get("pagina"),
+                "ocr": bool(e.get("ocr")), "unidad": e.get("unidad"), "no_analizada": bool(e.get("no_analizada")),
+                "carta": e.get("carta"), "carta_escala": e.get("carta_escala"), "coincide": e.get("coincide"),
+                "coincide_txt": _coincide_txt(e), "nivel": e.get("nivel_ef"), "certeza": e.get("certeza"),
+                "superada_por": e.get("superada_por"), "km_area": round(float(e.get("km_area") or 0), 2),
+                "celda": e.get("celda"), "tipo": e.get("tipo"), "cita": _recorta(e.get("cita") or "", 320) or None,
+                "a_favor": list(e.get("a_favor") or []), "en_contra": list(e.get("en_contra") or [])}
+    usados = set(loc.get("usados") or ()) | {e.get("doc") for e in loc["sin_punto"]}
+    return {
+        "disponible": True, "material": loc["mat"], "radio_km": loc["radio"], "km_planta": round(loc["km_planta"], 1),
+        "celdas": [{"codigo": f["codigo"], "puesto": f.get("puesto"), "total": f.get("total"), "nivel": f.get("nivel"),
+                    "certeza": f.get("certeza")} for f in loc["filas"]],
+        "puntos": [punto(e) for e in loc["puntos"]], "resto": loc["resto"],
+        "sin_punto": [{"doc": e.get("doc"), "anio": e.get("anio"), "pagina": e.get("pagina"), "unidad": e.get("unidad"),
+                       "celda": e.get("celda"), "ha": e.get("ha"), "nivel": e.get("nivel_ef"),
+                       "cita": _recorta(e.get("cita") or "", 220) or None} for e in loc["sin_punto"]],
+        "otras": loc["otras"],
+        "docs": {k: {"titulo": _titulo_doc((docs.get(k) or {}).get("titulo") or ""), "archivo": (docs.get(k) or {}).get("archivo"),
+                     "anio": (docs.get(k) or {}).get("anio")} for k in sorted(x for x in usados if x)},
+    }
 
 
 def _secciones_locales(p: dict, loc: dict | None) -> list[dict]:
@@ -1697,9 +1849,10 @@ def _secciones_locales(p: dict, loc: dict | None) -> list[dict]:
         try:
             img = _plano_locales(loc["pol"], pts, [f["codigo"] for f in filas], 1040, 640)
             secc.append({"imagenes": [{"img": img, "pie": (
-                f"Puntos de los estudios locales (imagen Esri World Imagery); el número remite a la tabla. Color = nivel para "
-                f"{mtxt}: verde alto, ámbar medio, gris bajo; blanco = cita superada por un estudio más reciente del mismo "
-                "lugar. Borde celeste: área analizada; líneas blancas: cuadrículas 1:25 000.")}], "alto_img": 640})
+                f"Puntos de los estudios locales (imagen Esri World Imagery): un punto por lugar, y la etiqueta da los números "
+                f"de la tabla que están en él. Color = el mejor nivel del lugar para {mtxt}: verde alto, ámbar medio, gris "
+                "bajo; blanco con borde de color = solo citas superadas por un estudio más reciente del mismo lugar. Borde "
+                "celeste: área analizada; líneas blancas: cuadrículas 1:25 000.")}], "alto_img": 640})
         except Exception:  # noqa: BLE001 (sin el satélite el informe sigue con la tabla)
             pass
         filas_t = []

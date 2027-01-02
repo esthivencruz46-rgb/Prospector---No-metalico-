@@ -219,3 +219,73 @@ def test_ranking_local_sin_puntos_en_la_lista_y_con_puntos_en_la_cuadricula(tmp_
     assert "puntos" not in ranking.local("caliza")["filas"][0]
     c = ranking.local_celda("caliza", "25j4-NO")
     assert len(c["puntos"]) == 2 and {"A9964", "A9305", "A9304"} <= set(c["documentos"])
+
+
+# ------------------------------------------------ puntos pequeños en el plano y los mismos puntos en la app (31/12/2026)
+# Pedido del usuario: «cuando selecciono una cuadrícula me aparece información de estudios locales… pero no me aparece la
+# ubicación; me sale luego, cuando ya estoy en el PDF» y «que el punto de ubicación del PDF sea más pequeño: a veces
+# ocupa mucha parte y se ve horrible».
+def test_rangos_grupos_y_sitio_de_la_etiqueta():
+    assert informe._rangos([7, 1, 2, 3, 9, 10]) == ["1–3", "7", "9", "10"]
+    assert informe._rangos([5]) == ["5"]
+    g = informe._grupos_px([({"n": 2}, 100, 100), ({"n": 1}, 104, 103), ({"n": 3}, 130, 100)], 10)
+    assert [[x["n"] for x in y["pts"]] for y in g] == [[1, 2], [3]]
+    # pegada al punto; si a la derecha hay otra cosa, a la izquierda; nunca fuera de la imagen
+    caja, lejos = informe._sitio_etiqueta(500, 300, 40, 18, [], 1040, 640)
+    assert not lejos and caja[0] == 509
+    caja, lejos = informe._sitio_etiqueta(500, 300, 40, 18, [(505, 280, 560, 320)], 1040, 640)
+    assert not lejos and caja[2] <= 491
+    caja, _ = informe._sitio_etiqueta(1036, 630, 40, 18, [], 1040, 640)
+    assert caja[0] >= 4 and caja[2] <= 1036 and caja[3] <= 636
+    d = ImageDraw.Draw(Image.new("RGB", (10, 10)))
+    lin = informe._lineas_etiqueta(informe._rangos([1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23]), L._fuente(13, True), d, 150)
+    assert len(lin) >= 2 and all(d.textlength(x, font=L._fuente(13, True)) <= 150 for x in lin)
+
+
+def test_plano_con_un_punto_pequeno_por_lugar(local):
+    """20 menciones del mismo lugar y 1 en otro: dos puntos de ~9 px (antes, 21 círculos de 28 px abiertos en flor)."""
+    import numpy as np
+    pts = [{"n": i, "lat": -12.05, "lon": -76.98333, "nivel_ef": "media"} for i in range(1, 21)]
+    pts.append({"n": 21, "lat": LA + 0.03, "lon": LO + 0.03, "nivel_ef": "alta"})
+    img = informe._plano_locales(informe._poligono_area(CELDA), pts, ["25j4-NO"], 1040, 640)
+    a = np.asarray(img).astype(int)
+    for col in ((217, 119, 6), (22, 163, 74)):            # ámbar = medio, verde = alto
+        m = (abs(a[..., 0] - col[0]) < 6) & (abs(a[..., 1] - col[1]) < 6) & (abs(a[..., 2] - col[2]) < 6)
+        ys, xs = np.nonzero(m)
+        assert len(xs) and xs.max() - xs.min() <= 10 and ys.max() - ys.min() <= 10
+
+
+def test_puntos_locales_para_la_app_con_la_numeracion_del_informe(local):
+    loc = informe._locales(_p())
+    r = informe.puntos_locales(_p())
+    assert r["disponible"] and [(x["n"], x["doc"], x["pagina"]) for x in r["puntos"]] == \
+        [(e["n"], e["doc"], e["pagina"]) for e in loc["puntos"]]
+    it = next(x for x in r["puntos"] if x["doc"] == "A9964" and x["pagina"] == 11)
+    assert (it["lat"], it["lon"]) == (-12.05, -76.98333)
+    assert it["utm"] == {"zona": 18, "este": round(informe._utm(-12.05, -76.98333, 18)[0]),
+                         "norte": round(informe._utm(-12.05, -76.98333, 18)[1])}
+    assert it["como"] == "punto de estudio del informe técnico" and it["coincide_txt"] == "la citada aflora a ≤ 5 km"
+    assert it["carta"] == "Súper Unidad Patap" and it["nivel"] == "media" and it["certeza"] == "alta"
+    assert next(x for x in r["puntos"] if x["doc"] == "A9304")["superada_por"] == "A9964"
+    no = next(x for x in r["puntos"] if x["unidad"] == "Formación Pamplona")
+    assert no["no_analizada"] and no["lugar"] == "Cerro el Agustino" and no["coincide_txt"] == "no coincide"
+    assert [x["doc"] for x in r["sin_punto"]] == ["12-B"] and r["otras"] == {"Fm. Pamplona": 1}
+    assert r["docs"]["A9964"]["titulo"].startswith("Evaluacion de peligros geologicos") and "12-B" in r["docs"]
+    assert r["celdas"] == [{"codigo": "25j4-NO", "puesto": 3, "total": 120, "nivel": "media", "certeza": "alta"}]
+    json.dumps(r)                                              # sin geometrías ni conjuntos
+    assert informe.puntos_locales({**_p(), "material": "yeso_prueba"})["disponible"] is False
+
+
+def test_endpoint_de_los_puntos_locales(local):
+    from fastapi.testclient import TestClient
+    import main
+    cl = TestClient(main.app)
+    r = cl.post("/ranking/local/area", json={"material": "caliza", "celda": CELDA, "unidades": ["Formación Atocongo"]})
+    assert r.status_code == 200
+    ns = [x["n"] for x in r.json()["puntos"]]
+    assert ns == list(range(1, len(ns) + 1)) and len(ns) >= 3
+    assert cl.post("/ranking/local/area", json={"material": "caliza", "celda": {"codigo": "x"}}).status_code == 422
+    fuera = {**CELDA, "sur": 10.0, "norte": 11.0}
+    assert cl.post("/ranking/local/area", json={"material": "caliza", "celda": fuera}).status_code == 422
+    conc = {**CELDA, "poligono": [[LO - 0.01, LA - 0.01], [LO + 0.01, LA - 0.01], [LO, LA + 0.01]], "nombre": "Prueba"}
+    assert cl.post("/ranking/local/area", json={"material": "caliza", "celda": conc}).status_code == 200

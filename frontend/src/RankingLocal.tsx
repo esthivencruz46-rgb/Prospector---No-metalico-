@@ -4,12 +4,12 @@
 // (informes técnicos, cartas 1:50 000, boletines, estudios locales) ubicada en su cuadrícula 1:25 000 por el lugar que
 // nombra, el punto del informe técnico o, en una carta local, donde aflora la unidad. Orden: nivel efectivo → química
 // citada → certeza de la ubicación → documentos que coinciden → la carta (desempate) → km por carretera.
-import { useEffect, useMemo, useState } from "react";
-import { Download, FlaskConical, MapPin } from "lucide-react";
-import { API_URL, pedirCrudo } from "./api";
-import { celda25 } from "./geo";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Copy, Download, FlaskConical, Map as IconoMapa, MapPin } from "lucide-react";
+import { api, API_URL, pedirCrudo, type AreaLocal, type LugarLocal, type PuntoLocal } from "./api";
+import { celda25, type Celda } from "./geo";
 import Paginador, { usePaginas } from "./Paginador";
-import { guardarArchivo } from "./guardar";
+import { copiarTexto, guardarArchivo } from "./guardar";
 import { EtiquetaObs, MisObservacionesRanking, obsPorCelda } from "./ObservacionCampo";
 import { usePuntosLeidos } from "./PuntosGuardados";
 import type { CeldaCalor } from "./Ranking";
@@ -269,10 +269,76 @@ export default function RankingLocal({ material, onIr, onMapa }: {
 /** Materias primas con ranking por estudios locales (scripts/ranking_local.py). */
 export const MATERIAS_LOCAL = ["arena_silicea", "caliza", "dolomita", "feldespato_k", "feldespato_na"];
 
+/** [1, 2, 3, 7, 9, 10] → «1–3, 7, 9, 10»: tres o más seguidos van como rango (igual que la etiqueta del plano del
+ *  informe, informe._rangos en el servidor). */
+export function rangos(nums: number[]): string {
+  const ns = [...new Set(nums)].sort((a, b) => a - b);
+  const out: string[] = [];
+  for (let i = 0; i < ns.length;) {
+    let j = i;
+    while (j + 1 < ns.length && ns[j + 1] === ns[j] + 1) j++;
+    if (j - i >= 2) out.push(`${ns[i]}–${ns[j]}`);
+    else for (let k = i; k <= j; k++) out.push(String(ns[k]));
+    i = j + 1;
+  }
+  return out.join(", ");
+}
+
+/** Puntos de los estudios locales juntados por lugar (mismas coordenadas a ≈ 10 m), en el orden de su número; color =
+ *  el mejor nivel de lo vigente del lugar (si todo está superado, el mejor de lo superado, en blanco con borde). */
+export function lugaresLocales(a: AreaLocal): LugarLocal[] {
+  const m = new Map<string, LugarLocal>();
+  for (const p of [...a.puntos].sort((x, y) => x.n - y.n)) {
+    const clave = `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
+    let g = m.get(clave);
+    if (!g) {
+      g = { clave, lat: p.lat, lon: p.lon, titulo: "", etiqueta: "", nivel: "débil", soloSuperadas: true, pts: [], docs: {} };
+      m.set(clave, g);
+    }
+    g.pts.push(p);
+    if (a.docs[p.doc]) g.docs[p.doc] = a.docs[p.doc];
+  }
+  for (const g of m.values()) {
+    const vig = g.pts.filter((p) => !p.superada_por);
+    g.soloSuperadas = !vig.length;
+    g.nivel = (vig.length ? vig : g.pts).map((p) => (p.nivel ?? "débil") as NivelL)
+      .sort((x, y) => (R_NIV[x] ?? 9) - (R_NIV[y] ?? 9))[0];
+    g.etiqueta = rangos(g.pts.map((p) => p.n));
+    const conNombre = g.pts.find((p) => p.lugar && !/^utm/i.test(p.lugar));
+    g.titulo = conNombre?.lugar ?? (String(g.pts[0].metodo ?? "").startsWith("punto de estudio")
+      ? "Punto de estudio del informe técnico" : /^utm/i.test(g.pts[0].lugar ?? "") ? "UTM escrita en el texto" : g.pts[0].como);
+  }
+  return [...m.values()];
+}
+
+/** Dónde nombra el documento el lugar respecto de la mención («misma oración», «mismo párrafo»…); el punto de estudio
+ *  del informe técnico solo si el título del lugar no lo dice ya. */
+function donde(p: PuntoLocal, titulo: string): string {
+  if (String(p.metodo ?? "").startsWith("punto de estudio")) return titulo.startsWith("Punto de estudio") ? "" : "punto de estudio";
+  return p.como.match(/\(([^()]*)\)\s*$/)?.[1] ?? "";
+}
+
+const CLAVE_MAPA_LOCAL = "prospector-rmi:locales-en-mapa";
+const VISIBLES = 5;
+
 /** Tira de la hoja de resultados: lo que dicen los estudios locales de ESTA cuadrícula (nivel, puesto, citas con su
- *  documento y página, cómo se ubicó cada una). Plegada: una línea; sin estudios locales no se muestra. */
-export function LocalCelda({ material, codigo, onRanking }: { material: string; codigo: string; onRanking: () => void }) {
+ *  documento y página) y la UBICACIÓN de sus puntos (31/12/2026, pedido del usuario: «no me aparece la ubicación; me sale
+ *  luego, cuando ya estoy en el PDF»): cada lugar con coordenadas en grados y UTM, la unidad de la carta en el punto y
+ *  sus menciones, numeradas como en el informe (se piden con las mismas unidades), y los puntos en el mapa. En una
+ *  concesión, los de todas las cuadrículas que toca. Sin estudios locales no se muestra. */
+export function LocalCelda({ material, codigo, onRanking, area, unidades, onLugares, onIr }: {
+  material: string; codigo: string; onRanking: () => void;
+  /** área analizada (cuadrícula o concesión) y unidades del informe, para pedir los puntos numerados como en el PDF */
+  area?: Celda | null; unidades?: string[];
+  onLugares?: (g: LugarLocal[] | null) => void; onIr?: (g: LugarLocal) => void;
+}) {
   const [f, setF] = useState<(FilaLocal & { total: number; documentos: Record<string, DocLocal> }) | null>(null);
+  const [a, setA] = useState<AreaLocal | null>(null);
+  const [errA, setErrA] = useState<string | null>(null);
+  const [enMapa, setEnMapa] = useState(() => { try { return localStorage.getItem(CLAVE_MAPA_LOCAL) !== "0"; } catch { return true; } });
+  const [todos, setTodos] = useState(false);
+  const [copiado, setCopiado] = useState<string | null>(null);
+  const caja = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     let vivo = true;
     setF(null);
@@ -280,34 +346,126 @@ export function LocalCelda({ material, codigo, onRanking }: { material: string; 
       .then((r) => (r.ok ? r.json() : null)).then((x) => { if (vivo) setF(x); }).catch(() => { /* sin datos: no se muestra */ });
     return () => { vivo = false; };
   }, [material, codigo]);
-  if (!f) return null;
-  const pdf = (c: string, pagina: number) => {
-    const a = f.documentos[c]?.archivo;
-    return a ? `${API_URL}/biblioteca/pdf/${encodeURIComponent(a)}#page=${pagina}` : undefined;
+  const claveUn = (unidades ?? []).join("|");
+  useEffect(() => {
+    if (!area) { setA(null); return; }
+    let vivo = true;
+    setA(null); setErrA(null); setTodos(false);
+    const conc = area.escala === "CONC" && area.poligono ? { poligono: area.poligono, nombre: area.nombre, base: area.base } : {};
+    api.localArea({ material, unidades: unidades ?? [],
+      celda: { codigo: area.codigo, sur: area.sur, oeste: area.oeste, norte: area.norte, este: area.este, ...conc } })
+      .then((x) => { if (vivo) setA(x); }).catch((e) => { if (vivo) setErrA((e as Error).message); });
+    return () => { vivo = false; };
+  }, [material, area?.codigo, claveUn]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const lugares = useMemo(() => (a?.disponible ? lugaresLocales(a) : []), [a]);
+  useEffect(() => { onLugares?.(enMapa && lugares.length ? lugares : null); }, [lugares, enMapa]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onLugares?.(null), []);   // eslint-disable-line react-hooks/exhaustive-deps
+  if (!f && !lugares.length) return null;
+  const docs = { ...(f?.documentos ?? {}), ...(a?.docs ?? {}) } as Record<string, DocLocal>;
+  const pdf = (c: string, pagina?: number | null) => {
+    const ar = docs[c]?.archivo;
+    return ar ? `${API_URL}/biblioteca/pdf/${encodeURIComponent(ar)}#page=${pagina ?? 1}` : undefined;
   };
+  function alternarMapa() {
+    const v = !enMapa;
+    setEnMapa(v);
+    try { localStorage.setItem(CLAVE_MAPA_LOCAL, v ? "1" : "0"); } catch { /* sin almacenamiento */ }
+  }
+  function ver(g: LugarLocal) {
+    if (!enMapa) alternarMapa();
+    if (caja.current) caja.current.open = false;          // la tira plegada deja ver el mapa (también en el celular)
+    setTimeout(() => onIr?.(g), 80);
+  }
+  async function copiar(g: LugarLocal) {
+    const u = g.pts[0].utm;
+    const ok = await copiarTexto(`${g.titulo}: ${g.lat.toFixed(5)}, ${g.lon.toFixed(5)} · UTM WGS 84 zona ${u.zona} S: ${u.este} E ${u.norte} N`);
+    if (ok) { setCopiado(g.clave); setTimeout(() => setCopiado((c) => (c === g.clave ? null : c)), 1500); }
+  }
+  const nPts = a?.puntos.length ?? 0;
+  const otras = Object.values(a?.otras ?? {}).reduce((s, n) => s + n, 0);
   return (
-    <details className="plegable materia-celda">
+    <details className="plegable materia-celda" ref={caja}>
       <summary>
-        <b>Estudios locales: <span className={`nv-${CLASE[f.nivel]}`}>{f.nivel}</span> · puesto {f.puesto} de {f.total}</b>
-        <small>{f.n_docs} {f.n_docs === 1 ? "documento" : "documentos"} · ubicación {f.certeza}
-          {f.grado_quimica ? ` · química citada ${f.grado_quimica}` : ""}</small>
+        {f ? <b>Estudios locales: <span className={`nv-${CLASE[f.nivel]}`}>{f.nivel}</span> · puesto {f.puesto} de {f.total}</b>
+          : <b>Estudios locales de las cuadrículas que toca</b>}
+        <small>{f ? `${f.n_docs} ${f.n_docs === 1 ? "documento" : "documentos"} · ubicación ${f.certeza}` : (a?.celdas ?? []).map((c) => `${c.codigo} ${c.nivel ?? ""}`).join(" · ")}
+          {f?.grado_quimica ? ` · química citada ${f.grado_quimica}` : ""}
+          {lugares.length ? ` · ${lugares.length} ${lugares.length === 1 ? "lugar" : "lugares"} con coordenadas` : ""}</small>
       </summary>
-      {f.evidencias.map((e, k) => {
+      {lugares.length > 0 && a && (
+        <div className="ubic-local">
+          <div className="ubic-cab">
+            <span className="eti">Ubicación de los puntos</span>
+            <small>{nPts}{a.resto ? ` de ${nPts + a.resto}` : ""} {nPts === 1 ? "punto" : "puntos"} · {lugares.length} {lugares.length === 1 ? "lugar" : "lugares"}</small>
+            <button className={enMapa ? "enlace on" : "enlace"} onClick={alternarMapa}>
+              <IconoMapa size={12} /> {enMapa ? "Quitar del mapa" : "Mostrar en el mapa"}</button>
+          </div>
+          {(todos ? lugares : lugares.slice(0, VISIBLES)).map((g) => {
+            const u = g.pts[0].utm, p0 = g.pts[0];
+            return (
+              <div key={g.clave} className="lugar-local">
+                <div className="lugar-cab">
+                  <span className={`pto-local nv-${CLASE[g.nivel] ?? "no"}${g.soloSuperadas ? " sup" : ""}`} aria-hidden />
+                  <b className="nums">{g.etiqueta}</b>
+                  <span className="tit">{g.titulo}</span>
+                </div>
+                <div className="coord-local">
+                  <code>{g.lat.toFixed(5)}, {g.lon.toFixed(5)}</code>
+                  <code>{u.este} E {u.norte} N · zona {u.zona} S</code>
+                </div>
+                {p0.carta && <small className="carta-local">Carta en el punto: {corta(p0.carta)} ({p0.carta_escala === "100K" ? "1:100 000" : "1:50 000"})</small>}
+                <ul className="menciones-local">
+                  {g.pts.map((p) => {
+                    const enl = pdf(p.doc, p.pagina);
+                    const r = `${p.doc}${p.anio ? ` (${p.anio})` : ""}, p. ${p.pagina ?? "—"}`;
+                    const dn = donde(p, g.titulo);
+                    return (
+                      <li key={p.n}>
+                        <b>{p.n}</b>{" "}
+                        {enl ? <a href={enl} target="_blank" rel="noreferrer" title={docs[p.doc]?.titulo}>{r}</a> : <span title={docs[p.doc]?.titulo}>{r}</span>}
+                        {dn && <> · {dn}</>}
+                        {" · "}<i className={`nv-${CLASE[p.nivel ?? "débil"] ?? "no"}`}>{p.nivel ?? "—"}</i>
+                        {p.unidad ? <> · {corta(p.unidad)}{p.no_analizada ? " (no analizada)" : ""}{p.coincide_txt ? ` (${p.coincide_txt})` : ""}</> : " · no nombra la unidad"}
+                        {p.superada_por && <> · superada por {p.superada_por}</>}
+                        {(p.km_area ?? 0) > 0.05 && <> · fuera del área, a {String(p.km_area).replace(".", ",")} km</>}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="acc-local">
+                  <button onClick={() => ver(g)}><MapPin size={12} /> Ver en el mapa</button>
+                  <button onClick={() => void copiar(g)}><Copy size={12} /> {copiado === g.clave ? "Copiado" : "Copiar coordenadas"}</button>
+                </div>
+              </div>
+            );
+          })}
+          {lugares.length > VISIBLES && (
+            <button className="enlace" onClick={() => setTodos((v) => !v)}>
+              {todos ? "Ver menos lugares" : `Ver los ${lugares.length - VISIBLES} lugares restantes`}</button>
+          )}
+          <small className="nota">Los números son los del informe PDF (antecedentes, «Puntos de los estudios locales»). Coordenadas
+            WGS 84 del lugar que nombra el documento (o del punto de estudio del informe técnico), no de una muestra medida en
+            campo.{a.resto ? ` Hay ${a.resto} puntos más que no entran en la lista del informe.` : ""}
+            {otras ? ` No se incluyen ${otras} ${otras === 1 ? "mención" : "menciones"} de unidades que no se analizan.` : ""}</small>
+        </div>
+      )}
+      {errA && !lugares.length && <small className="nota">No se pudo traer la ubicación de los puntos ({errA}).</small>}
+      {f?.evidencias.map((e, k) => {
         const enlace = pdf(e.doc, e.pagina);
         const r = `${e.doc}${e.anio ? ` (${e.anio})` : ""} p. ${e.pagina}`;
         return (
           <small key={k} className="cita-rk">
             <i className={`nv-${CLASE[e.nivel_ef]}`}>{e.nivel_ef}</i> «{e.cita.length > 260 ? e.cita.slice(0, 260) + "…" : e.cita}»{" "}
-            {enlace ? <a href={enlace} target="_blank" rel="noreferrer" title={f.documentos[e.doc]?.titulo}>{r}</a> : <span title={f.documentos[e.doc]?.titulo}>{r}</span>}
+            {enlace ? <a href={enlace} target="_blank" rel="noreferrer" title={docs[e.doc]?.titulo}>{r}</a> : <span title={docs[e.doc]?.titulo}>{r}</span>}
             <span className="ocr-bib"><MapPin size={9} /> {e.metodo}{e.lugar ? `: ${e.lugar}` : ""}</span>
             {e.unidad && <span className="ocr-bib">{corta(e.unidad)}</span>}
             {e.grado && <span className={`qrk ${e.grado}`}> <FlaskConical size={9} /> {textoQ(e.quimica)}</span>}
           </small>
         );
       })}
-      {f.antecedentes.length > 0 && (
-        <small className="otras-mt">Antecedente (mismo lugar): {f.antecedentes.map((a) =>
-          `${a.doc}${a.anio ? ` (${a.anio})` : ""} p. ${a.pagina} · ${a.nivel}${a.superada_por ? ` → vale ${a.superada_por.doc} (${a.superada_por.anio})` : ""}`).join(" · ")}</small>
+      {f && f.antecedentes.length > 0 && (
+        <small className="otras-mt">Antecedente (mismo lugar): {f.antecedentes.map((x) =>
+          `${x.doc}${x.anio ? ` (${x.anio})` : ""} p. ${x.pagina} · ${x.nivel}${x.superada_por ? ` → vale ${x.superada_por.doc} (${x.superada_por.anio})` : ""}`).join(" · ")}</small>
       )}
       <button className="enlace" onClick={onRanking}>Ver el ranking por estudios locales</button>
     </details>
